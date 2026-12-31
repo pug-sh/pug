@@ -7,6 +7,7 @@ import "common/v1/filters.proto";
 import "common/v1/time.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
+import "shared/insights/v1/insights.proto";
 import option "google/protobuf/cpp_features.proto";
 
 option features.default_symbol_visibility = STRICT;
@@ -33,11 +34,12 @@ service ProfilesService {
   rpc GetByExternalId(GetByExternalIdRequest) returns (GetByExternalIdResponse) {}
   // List streams the project's user profiles, one page per message: every page,
   // or a single page when page_size is set. It sends no message when no one
-  // matches. Server-streaming, so it is not exposed as an MCP tool. Derived
-  // anonymous persons whose traffic is all bot-tagged are omitted unless
-  // include_bots is true; an identified profile is always listed, with
-  // bot-tagged events left out of its activity summary. With event_condition
-  // it lists only the people who did an event in a time range.
+  // matches, except with funnel_condition. Server-streaming, so it is not
+  // exposed as an MCP tool. Derived anonymous persons whose traffic is all
+  // bot-tagged are omitted unless include_bots is true; an identified profile is
+  // always listed, with bot-tagged events left out of its activity summary. With
+  // event_condition it lists only the people who did an event in a time range,
+  // and with funnel_condition only those a funnel counts at some of its steps.
   rpc List(ListRequest) returns (stream ListResponse) {}
   // Delete erases a data subject identified by profile id. Like
   // DeleteDataSubject, it enqueues asynchronous hard erasure of the subject's
@@ -263,6 +265,68 @@ export message ProfileListEventCondition {
   ProfileListEventMeasure measure = 3;
 }
 
+// ProfileListFunnelCondition keeps the people that a funnel in insights counts at some of its
+// steps: exactly those, by its order of steps, filters, conversion window, bots and cookieless
+// visitors. Steps count from 1, and somebody is in it if the furthest one they got to is from
+// min_step to max_step. So min_step 3 keeps who completed step 3, 2 to 2 keeps who dropped off
+// before it, and max_step 2 keeps whoever began and never got to it.
+//
+// With same_properties, a funnel counts tries instead of people, such as orders. The condition then
+// keeps whoever has a try whose furthest step is one of these, so somebody who paid for an order and
+// left another is among those who completed the step and among those who dropped off before it.
+export message ProfileListFunnelCondition {
+  option (buf.validate.message).cel = {
+    id: "funnel_condition.funnel_only"
+    message: "funnel_condition needs the spec of a funnel"
+    expression: "!has(this.spec) || this.spec.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL"
+  };
+  // The longest a chart can have.
+  option (buf.validate.message).cel = {
+    id: "funnel_condition.max_range"
+    message: "funnel_condition takes a time range of at most 3652 days (~10 years)"
+    expression: "this.time_range.to - this.time_range.from <= duration('87660h')"
+  };
+  option (buf.validate.message).cel = {
+    id: "funnel_condition.steps"
+    message: "min_step and max_step have to be steps of the funnel, in this order"
+    expression:
+      "(!has(this.min_step) || this.min_step <= this.spec.events.size())"
+      "&& (!has(this.max_step) || (this.max_step <= this.spec.events.size() && this.min_step <= this.max_step))"
+  };
+  option (buf.validate.message).cel = {
+    id: "funnel_condition.breakdown"
+    message: "breakdown needs a value for each of the spec's breakdowns, or none at all"
+    expression:
+      "this.spec.breakdowns.size() > 5 || this.breakdown.size() == 0"
+      "|| (this.breakdown.size() == this.spec.breakdowns.size()"
+      "&& this.spec.breakdowns.all(b, b.property in this.breakdown))"
+  };
+  // The chart's query as it was asked.
+  shared.insights.v1.InsightQuerySpec spec = 1 [(buf.validate.field).required = true];
+  // The chart's dates.
+  common.v1.TimeRange time_range = 2 [(buf.validate.field).required = true];
+  // Optional. 1 unless set.
+  int32 min_step = 3 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 20
+  }];
+  // Optional. The last step unless set.
+  int32 max_step = 4 [(buf.validate.field).int32 = {
+    gte: 1
+    lte: 20
+  }];
+  // Optional. One of the chart's FunnelSeries.breakdown, sent back, to keep only the people in that
+  // series. Nobody can be listed by "$others", the values beyond breakdown_limit together.
+  map<string, string> breakdown = 5 [(buf.validate.field).map = {
+    max_pairs: 5
+    values: {
+      string: {
+        not_in: ["$others"]
+      }
+    }
+  }];
+}
+
 export message ListRequest {
   option (buf.validate.message).cel = {
     id: "list_request.sort_property"
@@ -274,11 +338,16 @@ export message ListRequest {
     message: "event_condition is required with PROFILE_LIST_SORT_EVENT"
     expression: "this.sort != shared.profiles.v1.ProfileListSort.PROFILE_LIST_SORT_EVENT || has(this.event_condition)"
   };
+  option (buf.validate.message).cel = {
+    id: "list_request.one_condition"
+    message: "send event_condition or funnel_condition, not both"
+    expression: "!has(this.event_condition) || !has(this.funnel_condition)"
+  };
   // Opaque cursor from a previous response's next_page_token. Empty for the first page.
   // A token is bound to the order it was issued under (sort, sort_direction and
   // sort_property), since the seek predicate is built from it, and to the
-  // event_condition, dates included; send the same ones back, or restart from
-  // an empty token to change them.
+  // event_condition or funnel_condition, dates included; send the same ones
+  // back, or restart from an empty token to change them.
   // A person whose sort key changes mid-pagination can cross the cursor: into
   // the part of the order not yet returned, which lists them twice, or into the
   // part already returned, which misses them on that pass.
@@ -316,12 +385,39 @@ export message ListRequest {
   // A server from before this field ignores it and lists everybody, so check
   // that the people have an event_summary.
   ProfileListEventCondition event_condition = 9;
+  // Optional. Lists only the people a funnel counts at some of its steps. Not
+  // with event_condition, whose limits hold here too. The list includes bots if
+  // the funnel's spec does, whatever include_bots says. Cookieless visitors, AI
+  // crawlers and deleted people are never listed, and ListResponse.funnel_counts
+  // says how many of them the funnel counts.
+  // A server from before this field ignores it and lists everybody, so check
+  // that the first message has funnel_counts.
+  ProfileListFunnelCondition funnel_condition = 10;
 }
 
 export message ListResponse {
   repeated Profile profiles = 1;
   // Empty when there are no more pages.
   string next_page_token = 2;
+  // Set only in the first message for a request with a funnel_condition and no
+  // page_token. That message comes even when there is nobody to list.
+  ProfileListFunnelCounts funnel_counts = 3;
+}
+
+// ProfileListFunnelCounts is what a funnel counts at the steps of ListRequest.funnel_condition, and
+// why there are fewer people on the list. It leaves filter_groups out of account.
+export message ProfileListFunnelCounts {
+  // The funnel's own number: of people, or of tries with same_properties.
+  int64 count = 1;
+  // How many people that is.
+  int64 person_count = 2;
+  // Those of these people who are on no list, in three groups that don't overlap. First the
+  // visitors who haven't accepted tracking, whom a funnel counts only with include_cookieless.
+  int64 cookieless_person_count = 3;
+  // The AI crawlers that a site reported, which a funnel counts only with include_bots.
+  int64 crawler_person_count = 4;
+  // The people who were deleted. A funnel counts them until their events are erased.
+  int64 deleted_person_count = 5;
 }
 
 export message ProfileActivitySummary {
@@ -353,6 +449,16 @@ export message ProfileEventSummary {
   double value = 2;
 }
 
+// ProfileFunnelSummary says which of a person's tries ListRequest.funnel_condition is about, in a
+// funnel with same_properties.
+export message ProfileFunnelSummary {
+  // How many, at least 1.
+  int64 count = 1;
+  // What they go by, such as the IDs of the orders. The one begun first comes first, and there are
+  // at most 10.
+  repeated string values = 2;
+}
+
 export message Profile {
   google.protobuf.Timestamp create_time = 1;
   string external_id = 2;
@@ -363,4 +469,7 @@ export message Profile {
   ProfileActivitySummary activity = 7;
   // Set only by List, on every person, when the request has an event_condition.
   ProfileEventSummary event_summary = 8;
+  // Set only by List, on every person, when the request has a funnel_condition
+  // whose spec has same_properties.
+  ProfileFunnelSummary funnel_summary = 9;
 }

@@ -35,7 +35,7 @@ func TestNewServer_NilServicePanics(t *testing.T) {
 			t.Fatal("expected panic for nil service, got none")
 		}
 	}()
-	NewServer(nil)
+	NewServer(nil, nil)
 }
 
 func TestNewServer_NonNilService(t *testing.T) {
@@ -44,11 +44,11 @@ func TestNewServer_NonNilService(t *testing.T) {
 			t.Fatalf("unexpected panic: %v", r)
 		}
 	}()
-	NewServer(coreprofiles.NewService(nil, nil))
+	NewServer(coreprofiles.NewService(nil, nil), nil)
 }
 
 func TestDelete_Unauthenticated(t *testing.T) {
-	s := NewServer(coreprofiles.NewService(nil, nil))
+	s := NewServer(coreprofiles.NewService(nil, nil), nil)
 	id := proto.String("p1")
 	_, err := s.Delete(context.Background(), connect.NewRequest(profilesv1.DeleteRequest_builder{Id: id}.Build()))
 	if err == nil {
@@ -61,7 +61,7 @@ func TestDelete_Unauthenticated(t *testing.T) {
 }
 
 func TestGet_Unauthenticated(t *testing.T) {
-	s := NewServer(coreprofiles.NewService(nil, nil))
+	s := NewServer(coreprofiles.NewService(nil, nil), nil)
 	id := proto.String("p1")
 	_, err := s.Get(context.Background(), connect.NewRequest(profilesv1.GetRequest_builder{Id: id}.Build()))
 	if err == nil {
@@ -135,7 +135,7 @@ func TestDelete_SoftDeleteAndDeactivateDevices(t *testing.T) {
 		}
 	}
 
-	s := NewServer(coreprofiles.NewService(pg.PgW, nil))
+	s := NewServer(coreprofiles.NewService(pg.PgW, nil), nil)
 
 	// Delete the profile via the handler.
 	delID := proto.String(profileID)
@@ -193,7 +193,7 @@ func TestDelete_AlreadyDeleted(t *testing.T) {
 		t.Fatalf("upsert profile: %v", err)
 	}
 
-	s := NewServer(coreprofiles.NewService(pg.PgW, nil))
+	s := NewServer(coreprofiles.NewService(pg.PgW, nil), nil)
 
 	// First delete soft-deletes the profile and records a pending erasure request.
 	first, err := s.Delete(authCtx(projectID), connect.NewRequest(profilesv1.DeleteRequest_builder{Id: proto.String(profileID)}.Build()))
@@ -231,7 +231,7 @@ func TestDelete_NonExistent(t *testing.T) {
 	// the full resolution ladder (Postgres miss, then CH alias miss, then
 	// external_id miss, then activity-probe miss, then NotFound) rather than
 	// the removed nil-ch shortcut.
-	s := NewServer(coreprofiles.NewService(pg.PgW, ch.Conn))
+	s := NewServer(coreprofiles.NewService(pg.PgW, ch.Conn), nil)
 
 	delID := proto.String("nonexistent-id")
 	_, err := s.Delete(authCtx(projectID), connect.NewRequest(profilesv1.DeleteRequest_builder{Id: delID}.Build()))
@@ -261,7 +261,7 @@ func TestList_ExactPageSizeOmitsNextPageToken(t *testing.T) {
 
 	seedCHProfiles(t, ctx, ch, projectID, pageSize)
 
-	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn)), projectID)
+	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn), nil), projectID)
 	stream, err := client.List(ctx, connect.NewRequest(&profilesv1.ListRequest{}))
 	if err != nil {
 		t.Fatalf("List: %v", err)
@@ -297,7 +297,7 @@ func TestList_MoreThanPageSizeStreamsSecondPage(t *testing.T) {
 
 	seedCHProfiles(t, ctx, ch, projectID, pageSize+1)
 
-	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn)), projectID)
+	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn), nil), projectID)
 	stream, err := client.List(ctx, connect.NewRequest(&profilesv1.ListRequest{}))
 	if err != nil {
 		t.Fatalf("List: %v", err)
@@ -329,7 +329,7 @@ func TestList_MoreThanPageSizeStreamsSecondPage(t *testing.T) {
 }
 
 func TestList_RejectsUnsupportedFilterSources(t *testing.T) {
-	s := NewServer(coreprofiles.NewService(nil, nil))
+	s := NewServer(coreprofiles.NewService(nil, nil), nil)
 	err := s.List(authCtx("proj_1"), connect.NewRequest(profilesv1.ListRequest_builder{
 		FilterGroups: []*profilesv1.FilterGroup{
 			profilesv1.FilterGroup_builder{
@@ -381,7 +381,7 @@ func TestList_FiltersProfilesByProperties(t *testing.T) {
 		"subscribed": false,
 	})
 
-	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn)), projectID)
+	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn), nil), projectID)
 	stream, err := client.List(ctx, connect.NewRequest(profilesv1.ListRequest_builder{
 		FilterGroups: []*profilesv1.FilterGroup{
 			profilesv1.FilterGroup_builder{
@@ -442,7 +442,7 @@ func TestList_FilteredPagination(t *testing.T) {
 	}
 	seedCHProfileRows(t, ctx, ch, projectID, profiles)
 
-	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn)), projectID)
+	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn), nil), projectID)
 	stream, err := client.List(ctx, connect.NewRequest(profilesv1.ListRequest_builder{
 		FilterGroups: []*profilesv1.FilterGroup{
 			profilesv1.FilterGroup_builder{
@@ -552,7 +552,7 @@ func TestGet_ReturnsProfile(t *testing.T) {
 		"age":  42,
 	})
 
-	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn)), projectID)
+	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn), nil), projectID)
 	resp, err := client.Get(ctx, connect.NewRequest(profilesv1.GetRequest_builder{Id: proto.String(profileID)}.Build()))
 	if err != nil {
 		t.Fatalf("Get: %v", err)
@@ -590,7 +590,7 @@ func TestGetByExternalId_ReturnsProfile(t *testing.T) {
 		"score":    99.5,
 	})
 
-	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn)), projectID)
+	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn), nil), projectID)
 	resp, err := client.GetByExternalId(ctx, connect.NewRequest(profilesv1.GetByExternalIdRequest_builder{
 		ExternalId: proto.String("bob@example.com"),
 	}.Build()))
@@ -632,7 +632,7 @@ func TestList_BoolPropertyExcludedFromNumericFilter(t *testing.T) {
 		"score":    42,
 	})
 
-	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn)), projectID)
+	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn), nil), projectID)
 
 	// Numeric filter on Bool-stored property: zero matches.
 	verifiedStream, err := client.List(ctx, connect.NewRequest(profilesv1.ListRequest_builder{
@@ -706,7 +706,7 @@ func TestList_FilterGroupsORRouting(t *testing.T) {
 	seedCHProfileWithProperties(t, ctx, ch, projectID, "carol@example.com", map[string]any{"plan": "free", "region": "us"})
 	seedCHProfileWithProperties(t, ctx, ch, projectID, "dave@example.com", map[string]any{"plan": "free", "region": "ap"})
 
-	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn)), projectID)
+	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn), nil), projectID)
 	stream, err := client.List(ctx, connect.NewRequest(profilesv1.ListRequest_builder{
 		FilterGroupsOperator: commonv1.LogicalOperator_LOGICAL_OPERATOR_OR.Enum(),
 		FilterGroups: []*profilesv1.FilterGroup{
@@ -875,7 +875,7 @@ func TestIncludeBots_ReachesTheReader(t *testing.T) {
 	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, "anon-crawler", "page_view",
 		uuid.NewString(), crawler, map[string]string{}, now.Add(-time.Hour))
 
-	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn)), projectID)
+	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn), nil), projectID)
 
 	listIDs := func(includeBots bool) map[string]bool {
 		t.Helper()
@@ -903,7 +903,7 @@ func TestIncludeBots_ReachesTheReader(t *testing.T) {
 
 	// Get and GetByExternalId go straight at the server: the test client carries no apperr
 	// interceptor, so a NotFound would arrive as connect's "unknown".
-	srv := NewServer(coreprofiles.NewService(nil, ch.Conn))
+	srv := NewServer(coreprofiles.NewService(nil, ch.Conn), nil)
 	srvCtx := authCtx(projectID)
 
 	_, err := srv.Get(srvCtx, connect.NewRequest(profilesv1.GetRequest_builder{Id: proto.String("anon-crawler")}.Build()))

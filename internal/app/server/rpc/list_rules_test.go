@@ -24,6 +24,7 @@ import (
 	shareddashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
+	profilesv1 "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1"
 )
 
 var listRuleDay = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -250,6 +251,21 @@ func TestListRulesSkipListsOverTheirCap(t *testing.T) {
 			}
 			s.SetBreakdowns(breakdownsOf(props...))
 			return s
+		}},
+		{name: "breakdowns of a funnel whose part is asked for", limit: 5, refused: "funnel_condition.spec.breakdowns: repeated.max_items", build: func(n int) proto.Message {
+			s := specOf(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL, eventQueries(2))
+			props := make([]string, n)
+			for i := range props {
+				props[i] = fmt.Sprintf("p%d", i)
+			}
+			s.SetBreakdowns(breakdownsOf(props...))
+			return profilesv1.ListRequest_builder{FunnelCondition: profilesv1.ProfileListFunnelCondition_builder{
+				Spec: s,
+				TimeRange: commonv1.TimeRange_builder{
+					From: timestamppb.New(listRuleDay), To: timestamppb.New(listRuleDay.Add(time.Hour)),
+				}.Build(),
+				Breakdown: map[string]string{"p0": "a"},
+			}.Build()}.Build()
 		}},
 		{name: "activity feed events", limit: 50, refused: "events: repeated.max_items", build: func(n int) proto.Message {
 			return activityv1.GetActivityFeedRequest_builder{DistinctId: proto.String("u"), Events: eventFilters(n)}.Build()

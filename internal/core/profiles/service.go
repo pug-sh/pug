@@ -97,12 +97,14 @@ type ProfileActivitySummary struct {
 
 // ListParams configures one page of List. After, when set, is the previous
 // page's last ListedProfile.Key under the same Order, and the page starts
-// past it. Event, when set, keeps the people who did it.
+// past it. Event, when set, keeps the people who did it, and Funnel those it
+// is about. At most one of the two is set.
 type ListParams struct {
 	ProjectID   string
 	PageSize    int32
 	Filter      chq.Condition
 	Event       *ListEvent
+	Funnel      *ListFunnel
 	IncludeBots bool
 	Order       ListOrder
 	After       *ListKey
@@ -110,11 +112,26 @@ type ListParams struct {
 
 // ListedProfile is a List row: the profile and its key in the list's order,
 // as the query selected it. The next page seeks past exactly that key, so the
-// seek cannot drift from the ORDER BY. Event is set when ListParams.Event is.
+// seek cannot drift from the ORDER BY. Event is set when ListParams.Event is,
+// and Funnel when ListParams.Funnel is.
 type ListedProfile struct {
 	Profile
-	Key   ListKey
-	Event *EventSummary
+	Key    ListKey
+	Event  *EventSummary
+	Funnel *FunnelSummary
+}
+
+// overEvents names a list that reads the project's events, for the logs, and is
+// empty for any other. Such a list reads events over any range, so it runs
+// within the limits of an insight query.
+func (p ListParams) overEvents() string {
+	switch {
+	case p.Event != nil:
+		return "list profiles by event"
+	case p.Funnel != nil:
+		return "list profiles by funnel"
+	}
+	return ""
 }
 
 type Service struct {
@@ -160,7 +177,8 @@ func (s *Service) List(ctx context.Context, params ListParams) ([]ListedProfile,
 	if s == nil || s.ch == nil {
 		return nil, listNotSent(ctx, params, errors.New("profiles: clickhouse conn is nil"))
 	}
-	if params.Event != nil && s.limited == nil {
+	what := params.overEvents()
+	if what != "" && s.limited == nil {
 		return nil, listNotSent(ctx, params, errors.New("profiles: limited reader is nil"))
 	}
 	keys, err := listKeyExprsFor(params.Order)
@@ -178,10 +196,13 @@ func (s *Service) List(ctx context.Context, params ListParams) ([]ListedProfile,
 	}
 
 	q := personsQuery(params.ProjectID, params.IncludeBots)
-	if params.Event != nil {
+	switch {
+	case params.Event != nil:
 		if q, err = withListEvent(q, params.ProjectID, *params.Event, params.IncludeBots); err != nil {
 			return nil, listNotSent(ctx, params, err)
 		}
+	case params.Funnel != nil:
+		q = withListFunnel(q, *params.Funnel)
 	}
 	sql, args, err := q.
 		Select(keys.selects()...).
@@ -198,9 +219,13 @@ func (s *Service) List(ctx context.Context, params ListParams) ([]ListedProfile,
 		var has, isText uint8
 		var item ListedProfile
 		var dests []any
-		if params.Event != nil {
+		switch {
+		case params.Event != nil:
 			item.Event = &EventSummary{}
 			dests = append(dests, &item.Event.Count, &item.Event.Value)
+		case params.Funnel != nil:
+			item.Funnel = &FunnelSummary{}
+			dests = append(dests, &item.Funnel.Count, &item.Funnel.Values)
 		}
 		profile, err := scanProfile(ctx, rows, append(dests, keys.dests(&item.Key, &has, &isText)...)...)
 		if err != nil {
@@ -213,8 +238,8 @@ func (s *Service) List(ctx context.Context, params ListParams) ([]ListedProfile,
 		items = append(items, item)
 		return nil
 	}
-	if params.Event != nil {
-		err = s.limited.EachRow(ctx, "list profiles by event", params.ProjectID, sql, args, scan)
+	if what != "" {
+		err = s.limited.EachRow(ctx, what, params.ProjectID, sql, args, scan)
 	} else {
 		err = s.eachRow(ctx, sql, args, scan)
 	}
@@ -224,12 +249,12 @@ func (s *Service) List(ctx context.Context, params ListParams) ([]ListedProfile,
 	return items, nil
 }
 
-// listNotSent logs and returns why List sent no query. For a list by event
+// listNotSent logs and returns why List sent no query. For a list over events
 // nobody else does: its reader logs only the queries it gets. Any other list's
 // failures are logged by the caller.
 func listNotSent(ctx context.Context, params ListParams, err error) error {
-	if params.Event != nil {
-		slog.ErrorContext(ctx, "failed building a list by event", slogx.Error(err), slog.String("project_id", params.ProjectID))
+	if what := params.overEvents(); what != "" {
+		slog.ErrorContext(ctx, "failed building a query", slogx.Error(err), slog.String("query", what), slog.String("project_id", params.ProjectID))
 		telemetry.RecordError(ctx, err)
 	}
 	return err
@@ -305,10 +330,14 @@ func LatestProfileAliasesCTE(projectID string) *chq.Query {
 // GROUP BY over every distinct_id in the project on every page
 // (TestPersonReadsComputeAnonymousPeopleOnce pins the scans).
 func personsQuery(projectID string, includeBots bool) *chq.Query {
-	q := chq.NewQuery().
+	return withPersons(projectID, includeBots).
 		Select(profileSelectColumns()...).
 		From("persons p")
-	return WithIdentityUnion(q, projectID).
+}
+
+// withPersons is an empty query that has persons and the CTEs it reads.
+func withPersons(projectID string, includeBots bool) *chq.Query {
+	return WithIdentityUnion(chq.NewQuery(), projectID).
 		With("claimed_ids", claimedIDsCTE()).
 		With("anon_persons", anonPersonsCTE(projectID, includeBots)).
 		With("identified_activity", profileActivitySummaryCTE(projectID, includeBots)).
