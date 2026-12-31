@@ -6388,6 +6388,8 @@ type Comparison struct {
 	xxx_hidden_Earlier     *[]*ComparedWindow     `protobuf:"bytes,2,rep,name=earlier"`
 	xxx_hidden_Usual       bool                   `protobuf:"varint,3,opt,name=usual"`
 	xxx_hidden_Annotations *[]*Annotation         `protobuf:"bytes,4,rep,name=annotations"`
+	xxx_hidden_UsualLow    float64                `protobuf:"fixed64,5,opt,name=usual_low,json=usualLow"`
+	xxx_hidden_UsualHigh   float64                `protobuf:"fixed64,6,opt,name=usual_high,json=usualHigh"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -6451,6 +6453,20 @@ func (x *Comparison) GetAnnotations() []*Annotation {
 	return nil
 }
 
+func (x *Comparison) GetUsualLow() float64 {
+	if x != nil {
+		return x.xxx_hidden_UsualLow
+	}
+	return 0
+}
+
+func (x *Comparison) GetUsualHigh() float64 {
+	if x != nil {
+		return x.xxx_hidden_UsualHigh
+	}
+	return 0
+}
+
 func (x *Comparison) SetAfter(v *ComparedWindow) {
 	x.xxx_hidden_After = v
 }
@@ -6461,11 +6477,21 @@ func (x *Comparison) SetEarlier(v []*ComparedWindow) {
 
 func (x *Comparison) SetUsual(v bool) {
 	x.xxx_hidden_Usual = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
 }
 
 func (x *Comparison) SetAnnotations(v []*Annotation) {
 	x.xxx_hidden_Annotations = &v
+}
+
+func (x *Comparison) SetUsualLow(v float64) {
+	x.xxx_hidden_UsualLow = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *Comparison) SetUsualHigh(v float64) {
+	x.xxx_hidden_UsualHigh = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
 }
 
 func (x *Comparison) HasAfter() bool {
@@ -6482,6 +6508,20 @@ func (x *Comparison) HasUsual() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
+func (x *Comparison) HasUsualLow() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *Comparison) HasUsualHigh() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
 func (x *Comparison) ClearAfter() {
 	x.xxx_hidden_After = nil
 }
@@ -6491,6 +6531,16 @@ func (x *Comparison) ClearUsual() {
 	x.xxx_hidden_Usual = false
 }
 
+func (x *Comparison) ClearUsualLow() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_UsualLow = 0
+}
+
+func (x *Comparison) ClearUsualHigh() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_UsualHigh = 0
+}
+
 type Comparison_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -6498,14 +6548,23 @@ type Comparison_builder struct {
 	// The 4 windows like it before the note, nearest first, with the ones that
 	// don't count and why.
 	Earlier []*ComparedWindow
-	// Whether after's value is within the usual range of the earlier ones that
-	// count. Unset when none does, and for a figure that isn't a count, such as a
-	// bounce rate.
+	// Whether after's value is usual: from usual_low to usual_high or, where those
+	// are unset, within the range of the earlier ones that count, widened for
+	// ordinary noise. Unset when none counts, and for a figure that isn't a count,
+	// such as a bounce rate. On a chart of the project's visitors it is false
+	// whatever the range where pug wrote a note that they stayed far below usual,
+	// for a day or longer of which it covers at least half, if they are fewer than
+	// the earlier ones had on average.
 	Usual *bool
 	// The other notes that start up to 24 hours before after's time_range or
 	// overlap it, the nearest to its start first. At most 20: when more are near,
 	// notes people wrote are kept before those pug wrote.
 	Annotations []*Annotation
+	// The lowest and the highest value that is usual for after: the range that the
+	// chart draws there with include_usual_range. Set with usual where after is
+	// exactly one hour, day or week that is over, and the chart has a range for it.
+	UsualLow  *float64
+	UsualHigh *float64
 }
 
 func (b0 Comparison_builder) Build() *Comparison {
@@ -6515,10 +6574,18 @@ func (b0 Comparison_builder) Build() *Comparison {
 	x.xxx_hidden_After = b.After
 	x.xxx_hidden_Earlier = &b.Earlier
 	if b.Usual != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
 		x.xxx_hidden_Usual = *b.Usual
 	}
 	x.xxx_hidden_Annotations = &b.Annotations
+	if b.UsualLow != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		x.xxx_hidden_UsualLow = *b.UsualLow
+	}
+	if b.UsualHigh != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		x.xxx_hidden_UsualHigh = *b.UsualHigh
+	}
 	return m0
 }
 
@@ -6929,13 +6996,16 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x0fCompareResponse\x12D\n" +
 	"\n" +
 	"comparison\x18\x01 \x01(\v2$.dashboard.annotations.v1.ComparisonR\n" +
-	"comparisonX\x02\"\xf0\x01\n" +
+	"comparisonX\x02\"\xac\x02\n" +
 	"\n" +
 	"Comparison\x12>\n" +
 	"\x05after\x18\x01 \x01(\v2(.dashboard.annotations.v1.ComparedWindowR\x05after\x12B\n" +
 	"\aearlier\x18\x02 \x03(\v2(.dashboard.annotations.v1.ComparedWindowR\aearlier\x12\x14\n" +
 	"\x05usual\x18\x03 \x01(\bR\x05usual\x12F\n" +
-	"\vannotations\x18\x04 \x03(\v2$.dashboard.annotations.v1.AnnotationR\vannotationsX\x02\"\xbf\x01\n" +
+	"\vannotations\x18\x04 \x03(\v2$.dashboard.annotations.v1.AnnotationR\vannotations\x12\x1b\n" +
+	"\tusual_low\x18\x05 \x01(\x01R\busualLow\x12\x1d\n" +
+	"\n" +
+	"usual_high\x18\x06 \x01(\x01R\tusualHighX\x02\"\xbf\x01\n" +
 	"\x0eComparedWindow\x123\n" +
 	"\n" +
 	"time_range\x18\x01 \x01(\v2\x14.common.v1.TimeRangeR\ttimeRange\x12\x14\n" +
