@@ -12,6 +12,7 @@ import (
 
 	"github.com/pug-sh/pug/internal/cookieless"
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	"github.com/pug-sh/pug/internal/core/insights/usual"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/tzx"
 )
@@ -326,7 +327,7 @@ func usualOf(hours []time.Time, days []pastDay) *insightsv1.UsualRangeResult {
 					visitors = append(visitors, p.visitors)
 				}
 			}
-			if len(visitors) == 0 || median(visitors) < usualBusy {
+			if len(visitors) == 0 || usual.Median(visitors) < usualBusy {
 				continue
 			}
 			for d := range days {
@@ -346,7 +347,7 @@ func usualOf(hours []time.Time, days []pastDay) *insightsv1.UsualRangeResult {
 				ns, sizes = append(ns, n), append(sizes, day.size)
 			}
 		}
-		if len(ns) < atLeast || median(sizes) < usualFloor {
+		if len(ns) < atLeast || usual.Median(sizes) < usualFloor {
 			return nil
 		}
 		return ns
@@ -361,7 +362,7 @@ func usualOf(hours []time.Time, days []pastDay) *insightsv1.UsualRangeResult {
 		return days[d].total, true
 	})
 	if len(totals) > 0 {
-		result.SetUsualTotal(median(totals))
+		result.SetUsualTotal(usual.Median(totals))
 	}
 	for h, hour := range hours {
 		band := withoutOdd(counts(usualBandDays, func(d int) (float64, bool) {
@@ -386,7 +387,7 @@ func withoutOdd(counts []float64) []float64 {
 	if len(counts) == 0 {
 		return nil
 	}
-	middle := median(counts)
+	middle := usual.Median(counts)
 	var kept []float64
 	for _, n := range counts {
 		if n <= middle*usualOdd && n*usualOdd >= middle {
@@ -397,11 +398,4 @@ func withoutOdd(counts []float64) []float64 {
 		return counts
 	}
 	return kept
-}
-
-// median returns the middle one of values, or the mean of the middle two. There must be one.
-func median(values []float64) float64 {
-	sorted := slices.Sorted(slices.Values(values))
-	n := len(sorted)
-	return (sorted[(n-1)/2] + sorted[n/2]) / 2
 }
