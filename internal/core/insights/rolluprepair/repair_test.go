@@ -214,12 +214,6 @@ func TestIntegration_RepairLeavesNothingOff(t *testing.T) {
 			d.exec("SYSTEM START MERGES events")
 			d.exec("OPTIMIZE TABLE events FINAL")
 		},
-		// In a part of events of its own, which a limit in whole seconds would leave out.
-		"copies in the last half second of a half hour and a day": func(d db) {
-			e := event("2026-12-09T18:29:59Z", "DE", long)
-			e.OccurTime = e.OccurTime.Add(500 * time.Millisecond)
-			d.twice(e)
-		},
 		"a copy from another country": func(d db) {
 			e := event(at, "DE", long)
 			d.send(e)
@@ -285,6 +279,33 @@ func TestIntegration_RepairWritesTheSameCorrectionTwice(t *testing.T) {
 	}
 }
 
+// Another repair can come between Find and Correct, and most values of a half hour are right anyway.
+func TestIntegration_CorrectWritesOnlyWhatIsOff(t *testing.T) {
+	d := setup(t)
+	d.onBoth("SYSTEM STOP MERGES %[1]s")
+	d.twice(event("2026-12-09T10:05:00Z", "DE", long))
+	d.send(event("2026-12-09T10:06:00Z", "FR", long))
+	for _, r := range both {
+		rows := func() (n uint64) {
+			if err := d.Conn.QueryRow(t.Context(), "SELECT count() FROM "+r.Table).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			return n
+		}
+		before := rows()
+		groups := d.repair(r, december)
+		if n := rows() - before; n != 21 { // each dimension's value of the copy, and not France
+			t.Errorf("%s: the correction has %d rows, want 21", r.Table, n)
+		}
+		if err := rolluprepair.New(d.Conn).Correct(t.Context(), r, groups); err != nil {
+			t.Fatal(err)
+		}
+		if n := rows() - before; n != 21 {
+			t.Errorf("%s: a second correction wrote %d rows", r.Table, n-21)
+		}
+	}
+}
+
 // An insert reaches events before the rollups, so a value with a new event may be about to be counted.
 func TestIntegration_RepairLeavesAValueWithANewEvent(t *testing.T) {
 	d := setup(t)
@@ -340,7 +361,9 @@ func TestIntegration_FindKeepsToItsScope(t *testing.T) {
 	signup := event("2026-12-09T10:05:00Z", "DE", long)
 	signup.Kind = "signup"
 	d.twice(signup)
-	d.twice(event("2026-12-09T20:05:00Z", "DE", long))        // the 10th in Kolkata
+	d.twice(event("2026-12-09T18:30:00Z", "DE", long)) // the 10th begins in Kolkata
+	d.twice(event("2026-12-09T23:59:59.5Z", "DE", long))
+	d.twice(event("2026-12-10T00:00:00Z", "DE", long))        // and in UTC
 	d.twice(event("2026-12-12T10:05:00Z", "DE", 3*time.Hour)) // came long before the others
 
 	purchases := rolluprepair.Scope{ProjectID: "acme", Kind: "purchase"}
@@ -348,19 +371,25 @@ func TestIntegration_FindKeepsToItsScope(t *testing.T) {
 	lately.Since = time.Now().Add(-time.Hour)
 	ninth := purchases
 	ninth.From, ninth.To = day("2026-12-09"), day("2026-12-10")
+	latelyOnNinth := ninth
+	latelyOnNinth.Since = lately.Since
 	for name, c := range map[string]struct {
 		scope           rolluprepair.Scope
 		halfHours, days []string
 	}{
 		"everything": {rolluprepair.Scope{},
-			[]string{"acme purchase 09 10:00", "acme signup 09 10:00", "globex purchase 09 10:00", "acme purchase 09 20:00", "acme purchase 12 10:00"},
+			[]string{"acme purchase 09 10:00", "acme signup 09 10:00", "globex purchase 09 10:00", "acme purchase 09 18:30", "acme purchase 09 23:30",
+				"acme purchase 10 00:00", "acme purchase 12 10:00"},
 			[]string{"acme purchase 09 00:00", "acme signup 09 00:00", "globex purchase 09 00:00", "acme purchase 10 00:00", "acme purchase 12 00:00"}},
 		"a project": {rolluprepair.Scope{ProjectID: "globex"}, []string{"globex purchase 09 10:00"}, []string{"globex purchase 09 00:00"}},
 		"an event":  {rolluprepair.Scope{Kind: "signup"}, []string{"acme signup 09 10:00"}, []string{"acme signup 09 00:00"}},
 		// The day is the rollup's own: UTC's, and for the daily one ClickHouse's.
-		"a day": {ninth, []string{"acme purchase 09 10:00", "acme purchase 09 20:00"}, []string{"acme purchase 09 00:00"}},
+		"a day": {ninth, []string{"acme purchase 09 10:00", "acme purchase 09 18:30", "acme purchase 09 23:30"}, []string{"acme purchase 09 00:00"}},
 		"what got events lately": {lately,
-			[]string{"acme purchase 09 10:00", "acme purchase 09 20:00"}, []string{"acme purchase 09 00:00", "acme purchase 10 00:00"}},
+			[]string{"acme purchase 09 10:00", "acme purchase 09 18:30", "acme purchase 09 23:30", "acme purchase 10 00:00"},
+			[]string{"acme purchase 09 00:00", "acme purchase 10 00:00"}},
+		"what got events lately on a day": {latelyOnNinth,
+			[]string{"acme purchase 09 10:00", "acme purchase 09 18:30", "acme purchase 09 23:30"}, []string{"acme purchase 09 00:00"}},
 	} {
 		for r, want := range map[rolluprepair.Rollup][]string{rolluprepair.HalfHours: c.halfHours, rolluprepair.Days: c.days} {
 			groups, err := rolluprepair.New(d.Conn).Find(t.Context(), r, c.scope)
@@ -428,7 +457,9 @@ func TestIntegration_CorrectRefusesASecondOneAtOnce(t *testing.T) {
 	}
 	err = rolluprepair.New(d.Conn).Correct(t.Context(), rolluprepair.HalfHours, groups)
 	cancel()
-	_ = <-ended
+	if err := <-ended; err == nil {
+		t.Error("the first one had ended by itself")
+	}
 	if !errors.Is(err, rolluprepair.ErrRunning) {
 		t.Fatalf("Correct beside another one: %v, want ErrRunning", err)
 	}
