@@ -59,12 +59,7 @@ func buildTries(req *insightsv1.QueryRequest, projectID string, now time.Time) (
 	ranked.Select("row_number() OVER (ORDER BY " + strings.Join(order, ", ") + " ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS rn")
 
 	if req.GetSpec().GetIncludeStepTiming() {
-		if stepsCanShareEvent(req.GetSpec().GetEvents()) {
-			tries.Select(fmt.Sprintf("groupArrayArrayIf(places, %s) AS path", scan.named.SQL())) // the places that level goes by
-		} else {
-			place := placeExpr(stepExprs, req.GetTimeRange().GetFrom().AsTime())
-			tries.SelectExpr(fmt.Sprintf("groupArrayIf(%s, %s) AS path", place, scan.named.SQL()), stepArgs...)
-		}
+		scan.selectPath(tries, req)
 		tries.Select("row_number() OVER (ORDER BY level < 2, try ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS nth")
 		parts.Select(fmt.Sprintf("groupArrayIf(path, level >= 2 AND nth <= %d) AS timed", maxTimedTries))
 		ranked.Select("timed")

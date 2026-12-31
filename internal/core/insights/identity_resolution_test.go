@@ -154,7 +154,7 @@ func TestIdentityResolution(t *testing.T) {
 		}
 
 		// Count rows reaching the final step rather than len(users): the timing
-		// pre-filter already drops anyone matching under two steps, so an unstitched
+		// query already drops anyone matching under two steps, so an unstitched
 		// split_ext is absent and the row count looks correct while the person is not.
 		finalStep := int64(len(req.GetSpec().GetEvents()) - 1)
 		reachedFinal := 0
@@ -726,8 +726,8 @@ func seedIdentitySplit(t *testing.T, ctx context.Context, ch *testutil.TestClick
 
 // A distinct_id can be claimed by two profiles: one's external_id is the
 // other's alias. identity_union resolves that to the lowest profile id, which
-// matters because the builders run two independent identity joins per query
-// (retention: cohorts + return_events; funnel timing: pre-filter + tagged):
+// matters because an answer comes from two independent identity joins
+// (retention: cohorts + return_events; a funnel: its counts and its times):
 // were the winner arbitrary, the two could disagree and the failure would be
 // silent and total: retention drops to 0%, the person vanishes from timing.
 func TestIdentityResolutionCollision(t *testing.T) {

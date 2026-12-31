@@ -370,8 +370,8 @@ func TestFunnelWithStepTiming(t *testing.T) {
 	}
 	sql, args := q.SQL(), q.Args()
 
-	if !strings.Contains(sql, "tagged AS (") {
-		t.Errorf("expected tagged CTE in SQL, got: %s", sql)
+	if !strings.Contains(sql, "funnel AS (") {
+		t.Errorf("expected funnel CTE in SQL, got: %s", sql)
 	}
 	if !strings.Contains(sql, "multiIf(") {
 		t.Errorf("expected multiIf step tagging in SQL, got: %s", sql)
@@ -382,24 +382,20 @@ func TestFunnelWithStepTiming(t *testing.T) {
 	if !strings.Contains(sql, "step_matches") {
 		t.Errorf("expected step_matches array in output, got: %s", sql)
 	}
-	// Pre-filter: windowFunnel IN subquery restricts to users who progressed,
-	// keyed by the canonical user key like the tagged CTE (both scans identity-joined).
-	if !strings.Contains(sql, "if(i.profile_id = '', e.distinct_id, i.profile_id) IN (") {
-		t.Errorf("expected user-key pre-filter IN subquery in SQL, got: %s", sql)
+	// Only users who progressed have times, and windowFunnel says who that is in the same scan.
+	if !strings.Contains(sql, "windowFunnel(") || !strings.Contains(sql, "FROM funnel\nWHERE level >= 2") {
+		t.Errorf("expected only those who windowFunnel has at step 2, got: %s", sql)
 	}
-	if !strings.Contains(sql, "windowFunnel(") {
-		t.Errorf("expected windowFunnel in pre-filter, got: %s", sql)
-	}
-	if got := strings.Count(sql, "events e LEFT ANY JOIN identity_union i ON i.project_id = e.project_id AND i.distinct_id = e.distinct_id"); got != 2 {
-		t.Errorf("expected identity join in both scans (pre-filter + tagged), got %d: %s", got, sql)
+	if got := strings.Count(sql, "events e LEFT ANY JOIN identity_union i ON i.project_id = e.project_id AND i.distinct_id = e.distinct_id"); got != 1 {
+		t.Errorf("expected one identity-joined scan, got %d: %s", got, sql)
 	}
 	if !strings.Contains(sql, "GROUP BY user_key") {
 		t.Errorf("expected grouping by user_key, got: %s", sql)
 	}
 
-	// Args: identity CTEs (2) + tagged CTE (multiIf: 2 + OR: 2 + WHERE: 3 + pre-filter subquery: 3+2+2 = 7) = 16
-	if len(args) != 16 {
-		t.Errorf("expected 16 args for 2-step timing funnel with pre-filter, got %d: %v", len(args), args)
+	// Args: identity CTEs (2) + funnel CTE (windowFunnel: 2 + multiIf: 2 + WHERE: 3 + OR: 2) = 11
+	if len(args) != 11 {
+		t.Errorf("expected 11 args for 2-step timing funnel, got %d: %v", len(args), args)
 	}
 }
 
@@ -2336,9 +2332,9 @@ func TestFunnelTimingWithBreakdown(t *testing.T) {
 	if strings.Contains(sql, "top_vals") {
 		t.Error("unexpected top_vals CTE in SQL")
 	}
-	// tagged CTE for step tagging.
-	if !strings.Contains(sql, "tagged") {
-		t.Error("expected tagged CTE")
+	// The CTE that the counts start from, which has the breakdown values.
+	if !strings.Contains(sql, "funnel AS (") {
+		t.Error("expected funnel CTE")
 	}
 	if !strings.Contains(sql, "argMinIf(") {
 		t.Error("expected the breakdown value of the first step")

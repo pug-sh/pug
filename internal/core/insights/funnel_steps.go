@@ -210,9 +210,25 @@ func placed(place uint64, from time.Time) (time.Time, int64) {
 	return time.UnixMilli(from.UnixMilli() + int64(place/placesPerMilli)), int64(31 - place%32)
 }
 
-// placedEventsExprs is SQL for a person's places in order, as the time and the step (from 0) of each.
+// selectPath adds the places of each person's or try's events to q, which has a level for each of them, as path. An event
+// is in it once for each step that it fits.
+func (s funnelScan) selectPath(q *chq.Query, req *insightsv1.QueryRequest) {
+	var onlyIf, condition string
+	if !s.named.IsZero() {
+		onlyIf, condition = "If", ", "+s.named.SQL()
+	}
+	if stepsCanShareEvent(req.GetSpec().GetEvents()) {
+		q.Select("groupArrayArray" + onlyIf + "(places" + condition + ") AS path") // the places that level goes by
+		return
+	}
+	stepExprs, stepArgs := s.stepSQL()
+	place := placeExpr(stepExprs, req.GetTimeRange().GetFrom().AsTime())
+	q.SelectExpr("groupArray"+onlyIf+"("+place+condition+") AS path", stepArgs...)
+}
+
+// placedEventsExprs is SQL for a path in order, as the time and the step (from 0) of each of its places.
 func placedEventsExprs(from time.Time) (times, stepMatches string) {
-	const places = "arraySort(groupArrayArray(places))"
+	const places = "arraySort(path)"
 	return fmt.Sprintf("arrayMap(p -> fromUnixTimestamp64Milli(%d + toInt64(intDiv(p, %d))), %s)", from.UnixMilli(), placesPerMilli, places),
 		fmt.Sprintf("arrayMap(p -> toInt64(31 - p %% 32), %s)", places)
 }

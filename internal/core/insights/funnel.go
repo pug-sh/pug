@@ -281,7 +281,7 @@ func firstBestTry(u FunnelUserEvents, numSteps int, window time.Duration) time.T
 // MergeFunnelCountsAndTiming combines step counts from a windowFunnel query with
 // timing statistics from QueryFunnelTiming. Counts (Value) come from countRows
 // (accurate, from all users). Timing comes from timingRows (computed from the
-// pre-filtered set of users who actually progressed).
+// users who actually progressed).
 //
 // Matching is by (step_index, breakdown_key). Count rows without timing keep nil Timing.
 // Timing rows without a corresponding count row are dropped (shouldn't happen in practice).
