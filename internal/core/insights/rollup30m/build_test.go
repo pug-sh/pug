@@ -4,6 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -115,6 +118,41 @@ func checkTotals(ctx context.Context, t *testing.T, conn driver.Conn, project st
 	}
 	if gotUsers != users {
 		t.Errorf("users = %d, want %d", gotUsers, users)
+	}
+}
+
+// checkCountries fails unless the rollup counts exactly want per country for project.
+func checkCountries(ctx context.Context, t *testing.T, conn driver.Conn, project string, want map[string]uint64) {
+	t.Helper()
+	rows, err := conn.Query(ctx,
+		`SELECT dim_value, sum(cnt) FROM dashboard_event_rollup_30m
+		 WHERE project_id = ? AND dim_name = '$country' GROUP BY dim_value`, project)
+	if err != nil {
+		t.Fatalf("read countries: %v", err)
+	}
+	defer func() { _ = rows.Close() }()
+	got := map[string]uint64{}
+	for rows.Next() {
+		var country string
+		var n uint64
+		if err := rows.Scan(&country, &n); err != nil {
+			t.Fatalf("scan country: %v", err)
+		}
+		got[country] = n
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("country rows: %v", err)
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("countries = %v, want %v", got, want)
+	}
+}
+
+// keepCopies stops ClickHouse from merging events, so that an event sent twice keeps both its rows.
+func keepCopies(ctx context.Context, t *testing.T, conn driver.Conn) {
+	t.Helper()
+	if err := conn.Exec(ctx, "SYSTEM STOP MERGES events"); err != nil {
+		t.Fatalf("stop merges: %v", err)
 	}
 }
 
@@ -251,6 +289,132 @@ func TestIntegration_BuildCountsEachEventOnce(t *testing.T) {
 		t.Fatalf("build with Truncate: %v", err)
 	}
 	check("build with Truncate")
+}
+
+// A client that gets no answer sends its events again, and events holds both copies until ClickHouse
+// merges them. A build before that merge counts each event once, as its newest copy has it.
+func TestIntegration_BuildCountsAnEventSentTwiceOnce(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	db := open(t, ch)
+	const project = "proj_sent_twice"
+
+	if err := rollup30m.Drop(ctx, db); err != nil {
+		t.Fatalf("Drop: %v", err)
+	}
+	keepCopies(ctx, t, ch.Conn)
+	events := make([]testutil.Event, 5)
+	for i := range events {
+		events[i] = testutil.Event{
+			EventID: uuid.NewString(), ProjectID: project, DistinctID: fmt.Sprintf("u%d", i), Kind: "purchase", SessionID: uuid.NewString(),
+			Auto: map[string]string{"$country": "DE"}, OccurTime: at(t, "2026-12-09T10:05:00Z").Add(time.Duration(i) * time.Second),
+		}
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn, events...)
+	// They come again in reverse order, one of them from another country by then.
+	slices.Reverse(events)
+	events[0].Auto = map[string]string{"$country": "FR"}
+	testutil.InsertEvents(ctx, t, ch.Conn, events...)
+	if n := count(ctx, t, db, "SELECT count() FROM events WHERE project_id = '"+project+"'"); n != 10 {
+		t.Fatalf("events holds %d rows, want both copies of 5 events", n)
+	}
+
+	if err := rollup30m.Build(ctx, db, rollup30m.Options{
+		Wait: func(context.Context, time.Time) error { return nil },
+	}); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	checkTotals(ctx, t, ch.Conn, project, map[time.Time]uint64{at(t, "2026-12-09T10:00:00Z"): 5}, 5)
+	checkCountries(ctx, t, ch.Conn, project, map[string]uint64{"DE": 4, "FR": 1})
+}
+
+// An event can have a copy on each side of the cutover. The view counts the one stamped from the
+// cutover on, so the backfill leaves out the one stamped before it.
+func TestIntegration_BuildCountsAnEventSentAcrossTheCutoverOnce(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	db := open(t, ch)
+	const project = "proj_across_cutover"
+
+	if err := rollup30m.Drop(ctx, db); err != nil {
+		t.Fatalf("Drop: %v", err)
+	}
+	keepCopies(ctx, t, ch.Conn)
+	event := testutil.Event{
+		EventID: uuid.NewString(), ProjectID: project, DistinctID: "u1", Kind: "purchase", SessionID: uuid.NewString(),
+		Auto: map[string]string{"$country": "DE"}, OccurTime: at(t, "2026-12-09T10:05:00Z"),
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn, event)
+
+	const settle = time.Minute
+	if err := rollup30m.Build(ctx, db, rollup30m.Options{
+		Settle: settle,
+		Wait: func(_ context.Context, until time.Time) error {
+			event.InsertTime = until.Add(-settle)
+			event.Auto = map[string]string{"$country": "FR"}
+			testutil.InsertEvents(ctx, t, ch.Conn, event)
+			return nil
+		},
+	}); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if n := count(ctx, t, db, "SELECT count() FROM events WHERE project_id = '"+project+"'"); n != 2 {
+		t.Fatalf("events holds %d rows, want both copies of the event", n)
+	}
+	checkTotals(ctx, t, ch.Conn, project, map[time.Time]uint64{at(t, "2026-12-09T10:00:00Z"): 1}, 1)
+	checkCountries(ctx, t, ch.Conn, project, map[string]uint64{"FR": 1})
+}
+
+// A month's backfill reads that month's events alone, so a build reads each event once however many
+// months there are.
+func TestIntegration_BackfillReadsItsMonthAlone(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	db := open(t, ch)
+
+	if err := rollup30m.Drop(ctx, db); err != nil {
+		t.Fatalf("Drop: %v", err)
+	}
+	var events []testutil.Event
+	want := []uint64{10, 20, 30} // by month
+	for month, n := range want {
+		for i := range n {
+			events = append(events, testutil.Event{
+				EventID: uuid.NewString(), ProjectID: fmt.Sprintf("proj_%d", i%2), DistinctID: "u1", Kind: "page_view", SessionID: uuid.NewString(),
+				OccurTime: at(t, "2026-10-09T10:05:00Z").AddDate(0, month, 0),
+			})
+		}
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn, events...)
+	if err := rollup30m.Build(ctx, db, rollup30m.Options{
+		Wait: func(context.Context, time.Time) error { return nil },
+	}); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	if err := ch.Conn.Exec(ctx, "SYSTEM FLUSH LOGS query_log"); err != nil {
+		t.Fatalf("flush the query log: %v", err)
+	}
+	var got []uint64
+	if err := ch.Conn.QueryRow(ctx,
+		`SELECT groupArray(read_rows) FROM (
+			SELECT read_rows FROM system.query_log
+			WHERE type = 'QueryFinish' AND current_database = currentDatabase() AND startsWith(query, 'INSERT INTO dashboard_event_rollup_30m')
+			ORDER BY event_time_microseconds)`).Scan(&got); err != nil {
+		t.Fatalf("read the query log: %v", err)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the backfills read %v rows, want %v, a month each", got, want)
+	}
 }
 
 // TestIntegration_BuildWaitsForClickHouseClock runs a build with no stand-in
