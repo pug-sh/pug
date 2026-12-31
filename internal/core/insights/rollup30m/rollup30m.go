@@ -149,12 +149,14 @@ func DimTuples() string {
 	return "[" + strings.Join(tuples, ", ") + "]"
 }
 
-// Select is what the view and the backfill both run over events, before their
-// WHERE and GROUP BY: one row per event and dimension, bucketed on a 30-minute
-// UTC grid. The dimensions are the daily rollup's; insights'
-// TestRollup30mDimsMatchDailyMV pins them to migration 012's, tuple for tuple,
-// and TestDimColumnsMatchSelect pins dims to them.
-const Select = `SELECT
+// Select is what the view runs over events, before its WHERE and GROUP BY: one
+// row per event and dimension, bucketed on a 30-minute UTC grid. The backfill
+// reads the same columns and dimensions with FINAL. The dimensions are the daily
+// rollup's; insights' TestRollup30mDimsMatchDailyMV pins them to migration 012's,
+// tuple for tuple, and TestDimColumnsMatchSelect pins dims to them.
+const Select = selectRows + "\nFROM events\n" + joinDims // puglint:exempt (part of a CREATE, and the builder only writes SELECTs)
+
+const selectRows = `SELECT
     project_id,
     toDateTime(toStartOfInterval(occur_time, INTERVAL 30 MINUTE, 'UTC'), 'UTC') AS bucket,
     kind,
@@ -163,9 +165,9 @@ const Select = `SELECT
     toUInt8(startsWith(distinct_id, 'cookieless-')) AS cookieless,
     toUInt8(bot) AS bot,
     count() AS cnt,
-    uniqState(distinct_id) AS uniq_state
-FROM events
-ARRAY JOIN [
+    uniqState(distinct_id) AS uniq_state`
+
+const joinDims = `ARRAY JOIN [
     ('$__total__', ''),
     ('$country', coalesce(country, '')),
     ('$region', coalesce(region, '')),
@@ -187,7 +189,7 @@ ARRAY JOIN [
     ('$utmContent', coalesce(utm_content, '')),
     ('$browserVersion', coalesce(browser_version, '')),
     ('$osVersion', coalesce(os_version, ''))
-] AS dim` // puglint:exempt (part of a CREATE and an INSERT, and the builder only writes SELECTs)
+] AS dim`
 
 // Keys are the columns Select groups by: every column but the aggregates.
 const Keys = "project_id, bucket, kind, dim_name, dim_value, cookieless, bot"
@@ -466,16 +468,24 @@ func insertsRunning(ctx context.Context, db *sql.DB) (bool, error) {
 	return n > 0, nil
 }
 
-// backfillQuery inserts the rows of one UTC month of occur_time stamped before
+// backfillQuery inserts the events of one UTC month of occur_time stamped before
 // the cutover; its arguments are the cutover, the month's first instant, the
-// next month's and max_memory_usage. The bounds compare as DateTime64, because
-// ClickHouse prunes parts by a whole-second toDateTime bound on occur_time as if
-// it were a second earlier: a part whose rows all sit in a month's last second
-// would fall out of both months.
-const backfillQuery = "INSERT INTO " + Table + " (" + Columns + ")\n" + Select +
+// next month's and max_memory_usage.
+//
+// FINAL counts an event that was sent twice once, as its newest copy has it, even
+// while events holds both copies. It drops the older copies before the WHERE reads
+// insert_time, so an event sent again after the cutover is left to the view, which
+// counts that copy. An event's copies share its minute, and so its partition, so
+// FINAL merges each partition on its own. Without that setting it would read every
+// partition for each month.
+//
+// The bounds compare as DateTime64, because ClickHouse prunes parts by a
+// whole-second toDateTime bound on occur_time as if it were a second earlier: a
+// part whose rows all sit in a month's last second would fall out of both months.
+const backfillQuery = "INSERT INTO " + Table + " (" + Columns + ")\n" + selectRows + "\nFROM events FINAL\n" + joinDims +
 	"\nWHERE insert_time < toDateTime64(?, 3, 'UTC')" +
 	" AND occur_time >= toDateTime64(?, 3, 'UTC') AND occur_time < toDateTime64(?, 3, 'UTC')\n" +
-	groupBy + "\nSETTINGS max_memory_usage = ?"
+	groupBy + "\nSETTINGS max_memory_usage = ?, do_not_merge_across_partitions_select_final = 1"
 
 // backfillMonths lists the UTC months of occur_time among rows stamped before
 // the cutover, oldest first.

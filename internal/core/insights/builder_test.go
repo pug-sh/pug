@@ -168,7 +168,7 @@ func TestFunnel(t *testing.T) {
 		TimeRange: timeRange("2024-01-01T00:00:00Z", "2024-01-07T23:59:59Z"),
 	}.Build()
 
-	q, err := insights.BuildFunnelCountsQuery(req, "proj_123")
+	q, err := insights.BuildFunnelCountsQuery(req, "proj_123", time.Now())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -309,7 +309,7 @@ func TestFunnelWithConversionWindow(t *testing.T) {
 		TimeRange: timeRange("2024-01-01T00:00:00Z", "2024-01-07T23:59:59Z"),
 	}.Build()
 
-	q, err := insights.BuildFunnelCountsQuery(req, "proj_123")
+	q, err := insights.BuildFunnelCountsQuery(req, "proj_123", time.Now())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -333,7 +333,7 @@ func TestFunnelDefaultWindowIsTimeRange(t *testing.T) {
 		TimeRange: timeRange("2024-01-01T00:00:00Z", "2024-01-08T00:00:00Z"), // 7 days = 604800 seconds
 	}.Build()
 
-	q, err := insights.BuildFunnelCountsQuery(req, "proj_123")
+	q, err := insights.BuildFunnelCountsQuery(req, "proj_123", time.Now())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -358,7 +358,7 @@ func TestFunnelWithStepTiming(t *testing.T) {
 		TimeRange: timeRange("2024-01-01T00:00:00Z", "2024-01-07T23:59:59Z"),
 	}.Build()
 
-	q, err := insights.BuildFunnelTimingQuery(req, "proj_123")
+	q, err := insights.BuildFunnelTimingQuery(req, "proj_123", req.GetTimeRange().GetTo().AsTime())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -422,7 +422,7 @@ func TestFunnelWithFilterGroups(t *testing.T) {
 		TimeRange: timeRange("2024-01-01T00:00:00Z", "2024-01-07T23:59:59Z"),
 	}.Build()
 
-	q, err := insights.BuildFunnelCountsQuery(req, "proj_123")
+	q, err := insights.BuildFunnelCountsQuery(req, "proj_123", time.Now())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -2225,7 +2225,7 @@ func TestFunnelWithPerStepFilters(t *testing.T) {
 		TimeRange: timeRange("2024-01-01T00:00:00Z", "2024-01-07T23:59:59Z"),
 	}.Build()
 
-	q, err := insights.BuildFunnelCountsQuery(req, "proj_123")
+	q, err := insights.BuildFunnelCountsQuery(req, "proj_123", time.Now())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -2275,7 +2275,7 @@ func TestFunnelWithBreakdown(t *testing.T) {
 		TimeRange: timeRange("2024-01-01T00:00:00Z", "2024-01-31T23:59:59Z"),
 	}.Build()
 
-	q, err := insights.BuildFunnelCountsQuery(req, "proj_123")
+	q, err := insights.BuildFunnelCountsQuery(req, "proj_123", time.Now())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -2318,7 +2318,7 @@ func TestFunnelTimingWithBreakdown(t *testing.T) {
 		TimeRange: timeRange("2024-01-01T00:00:00Z", "2024-01-31T23:59:59Z"),
 	}.Build()
 
-	q, err := insights.BuildFunnelTimingQuery(req, "proj_123")
+	q, err := insights.BuildFunnelTimingQuery(req, "proj_123", time.Now())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -2600,7 +2600,7 @@ func TestBuildFunnelCountsQuery_MultiBreakdown(t *testing.T) {
 		TimeRange: timeRange("2024-01-01T00:00:00Z", "2024-01-31T23:59:59Z"),
 	}.Build()
 
-	q, err := insights.BuildFunnelCountsQuery(req, "proj_123")
+	q, err := insights.BuildFunnelCountsQuery(req, "proj_123", time.Now())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -3283,7 +3283,7 @@ func TestAnalyticsCacheSettings(t *testing.T) {
 						Events:      []*insightsv1.EventQuery{pageView, pageView},
 					}.Build(),
 					TimeRange: tr,
-				}.Build(), "proj_test")
+				}.Build(), "proj_test", time.Now())
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
 				}
@@ -3301,7 +3301,7 @@ func TestAnalyticsCacheSettings(t *testing.T) {
 						Events:      []*insightsv1.EventQuery{pageView, pageView},
 					}.Build(),
 					TimeRange: tr,
-				}.Build(), "proj_test")
+				}.Build(), "proj_test", time.Now())
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
 				}

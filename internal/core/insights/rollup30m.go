@@ -146,10 +146,10 @@ func canUseEventRollup30m(req *insightsv1.QueryRequest, now time.Time) bool {
 	return tzx.OffsetsAligned(loc, rollup30mGrain, tr.GetFrom().AsTime(), tr.GetTo().AsTime())
 }
 
-// rollup30mLiveSlack is how far before now a to still reads as live. The app
-// sends a live to from the browser's clock, which the server's now has passed by
-// the request's flight time.
-const rollup30mLiveSlack = 2 * time.Minute
+// liveSlack is how far before now a to still reads as live. The app sends a live
+// to from the browser's clock, which the server's now has passed by the
+// request's flight time.
+const liveSlack = 2 * time.Minute
 
 // rollup30mSplit is a window cut at the 30-minute grid: the whole buckets
 // [bodyFrom, bodyTo), which the table serves, and the partial buckets at its
@@ -166,7 +166,7 @@ type timeSpan struct{ from, to time.Time }
 
 // splitRollup30m cuts tr at the 30-minute grid, and reports false when no whole
 // bucket lies inside it, leaving nothing for the table to serve. A to at or
-// after now less rollup30mLiveSlack is live: it counts as the boundary at or
+// after now less liveSlack is live: it counts as the boundary at or
 // after it, so there is no edge there. The table then also counts what lies
 // between to and that boundary: events of the request's flight time, and any
 // dated ahead of the clock (device clock skew puts some there). Raw stops at to.
@@ -174,7 +174,7 @@ func splitRollup30m(tr *commonv1.TimeRange, now time.Time) (rollup30mSplit, bool
 	from := tr.GetFrom().AsTime().UTC()
 	to := tr.GetTo().AsTime().UTC()
 	s := rollup30mSplit{bodyFrom: ceil30m(from), bodyTo: to.Truncate(rollup30mGrain)}
-	if !s.bodyTo.Equal(to) && !to.Before(now.Add(-rollup30mLiveSlack)) {
+	if !s.bodyTo.Equal(to) && !to.Before(now.Add(-liveSlack)) {
 		s.bodyTo = ceil30m(to)
 	}
 	if !s.bodyFrom.Before(s.bodyTo) {
