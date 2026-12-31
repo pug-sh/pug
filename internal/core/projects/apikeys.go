@@ -102,7 +102,7 @@ func (s *Service) apiKeyTokens(ctx context.Context, projectID string) ([]string,
 }
 
 // invalidateCacheTimeout bounds the detached invalidation below: a Redis
-// round-trip per token, plus the token listing on the invalidateProject path.
+// round-trip per token, plus the token listing on the Refresh path.
 // Generous for that — the budget exists so a wedged Redis cannot pin the
 // goroutine forever, and the alternative to finishing is a revoked key that keeps
 // authenticating.

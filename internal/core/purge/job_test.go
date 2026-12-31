@@ -479,6 +479,8 @@ func (f *fixture) seedProject(t *testing.T, name string) string {
 			[]any{annotationID, p.ID}},
 		{"insert into customers (id, display_name, email, password_hash, picture_uri) values ($1, 'Ann', $2, '', '')",
 			[]any{customerID, customerID + "@example.com"}},
+		{"insert into endpoints (id, project_id, kind, address) values ($1, $2, 'proxy', 'www.example.com/data')",
+			[]any{xid.New().String(), p.ID}},
 		{"insert into alert_subscriptions (customer_id, project_id, subscribed) values ($1, $2, true)",
 			[]any{customerID, p.ID}},
 		{`insert into alert_emails (id, annotation_id, customer_id, unsubscribe_token, state, next_attempt_time, create_time)
