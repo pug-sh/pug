@@ -361,7 +361,7 @@ func profileFilterCondition(projectID string, f *commonv1.PropertyFilter, alias 
 		return Condition{}, err
 	}
 	membership := "IN"
-	if matchesNoValue(f) {
+	if MatchesNoValue(f) {
 		membership, innerCond = "NOT IN", RawCond("NOT ("+innerCond.SQL()+")", innerCond.Args()...)
 	}
 
@@ -394,9 +394,9 @@ func profileFilterCondition(projectID string, f *commonv1.PropertyFilter, alias 
 	return RawCond(sql, args...), nil
 }
 
-// matchesNoValue reports whether f matches somebody without the property, who reads as the empty
+// MatchesNoValue reports whether f matches somebody without the property, who reads as the empty
 // string. The proto rules allow an empty string in a list of values and refuse one as the only value.
-func matchesNoValue(f *commonv1.PropertyFilter) bool {
+func MatchesNoValue(f *commonv1.PropertyFilter) bool {
 	switch f.GetOperator() {
 	case commonv1.FilterOperator_FILTER_OPERATOR_NOT_EQUALS,
 		commonv1.FilterOperator_FILTER_OPERATOR_NOT_CONTAINS,

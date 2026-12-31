@@ -59,7 +59,8 @@ type SavedEventsServiceClient interface {
 	// Preview counts events as one saved event would, over the last 30 days, without saving it. Use it before
 	// create_saved_event. An event with no count hasn't come in: say so, since its name or its filter may be wrong. When
 	// overlapping_user_count is close to a user_count, the same people do both, so a chart's total counts them twice: tell the
-	// person, and let them choose whether to leave one out.
+	// person, and let them choose whether to leave one out. What only bots do, such as a crawler_request, counts too, and a
+	// chart of it needs include_bots.
 	Preview(context.Context, *connect.Request[v1.PreviewRequest]) (*connect.Response[v1.PreviewResponse], error)
 	// Create saves a name for events that mean the same, for the whole project. A project has at most 50. Create one only
 	// when the person asks for it or agrees to it. For a page, use kind page_view with $pathname in both forms, "/welcome"
@@ -165,7 +166,8 @@ type SavedEventsServiceHandler interface {
 	// Preview counts events as one saved event would, over the last 30 days, without saving it. Use it before
 	// create_saved_event. An event with no count hasn't come in: say so, since its name or its filter may be wrong. When
 	// overlapping_user_count is close to a user_count, the same people do both, so a chart's total counts them twice: tell the
-	// person, and let them choose whether to leave one out.
+	// person, and let them choose whether to leave one out. What only bots do, such as a crawler_request, counts too, and a
+	// chart of it needs include_bots.
 	Preview(context.Context, *connect.Request[v1.PreviewRequest]) (*connect.Response[v1.PreviewResponse], error)
 	// Create saves a name for events that mean the same, for the whole project. A project has at most 50. Create one only
 	// when the person asks for it or agrees to it. For a page, use kind page_view with $pathname in both forms, "/welcome"
