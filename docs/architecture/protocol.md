@@ -85,8 +85,8 @@ CheckCompatibility versions seven, all at minor 1: `sdk.events.v1`, `sdk.profile
 not served (`sdk.devices.v1`, `shared.campaigns.v1`, `shared.delivery.v1`):
 `protocol.json` lists them as `unserved`, and each gets a version, starting at
 1, in the release that serves it. `shared.findings.v1`, `shared.annotations.v1`,
-`shared.goals.v1`, `shared.trackinghealth.v1`, `shared.alerts.v1`, `shared.ideas.v1` and
-`sdk.recordings.v1` have joined since, each at minor 1.
+`shared.goals.v1`, `shared.trackinghealth.v1`, `shared.alerts.v1`, `shared.ideas.v1`,
+`shared.savedevents.v1` and `sdk.recordings.v1` have joined since, each at minor 1.
 
 A package's major is the version in its name, `v1` in `sdk.events.v1`. A new
 major is a new package, with minors of its own.
@@ -122,8 +122,8 @@ So, with today's imports:
 - a new value type in `common/v1/property_value.proto` raises `sdk.events.v1`,
   which imports it, and nothing else;
 - a new filter in `common/v1/filters.proto` raises `shared.activity.v1`,
-  `shared.goals.v1`, `shared.ideas.v1`, `shared.insights.v1` and
-  `shared.profiles.v1`, which import it, and `shared.dashboards.v1` and
+  `shared.goals.v1`, `shared.ideas.v1`, `shared.insights.v1`, `shared.profiles.v1` and
+  `shared.savedevents.v1`, which import it, and `shared.dashboards.v1` and
   `shared.findings.v1`, which import insights, but not `sdk.events.v1`;
 - `shared.dashboards.v1` and `shared.findings.v1` import
   `shared/insights/v1/insights.proto`, because a dashboard's tiles and a finding
