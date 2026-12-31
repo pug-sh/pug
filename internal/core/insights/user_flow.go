@@ -18,6 +18,10 @@ const (
 	defaultUserFlowMaxNodes = 20 // per step (per depth)
 	defaultUserFlowMaxLinks = 250
 
+	// With after or before. People get to an event and away from it on many ways, and more of them are a tangle.
+	defaultPathMaxHops  = 4
+	defaultPathMaxNodes = 7
+
 	// defaultUserFlowNodeKind is the resolved value when NodeKind is UNSPECIFIED.
 	// Not a silent fallback: resolved explicitly in resolveUserFlowParams, not via
 	// a switch fallthrough.
@@ -45,11 +49,15 @@ func resolveUserFlowParams(uf *insightsv1.UserFlowQuery) userFlowResolved {
 	if r.nodeKind == insightsv1.UserFlowQuery_NODE_KIND_UNSPECIFIED {
 		r.nodeKind = defaultUserFlowNodeKind
 	}
+	hops, nodes := int32(defaultUserFlowMaxHops), int32(defaultUserFlowMaxNodes)
+	if picksEvent(uf) {
+		hops, nodes = defaultPathMaxHops, defaultPathMaxNodes
+	}
 	if r.maxHops == 0 {
-		r.maxHops = defaultUserFlowMaxHops
+		r.maxHops = hops
 	}
 	if r.maxNodes == 0 {
-		r.maxNodes = defaultUserFlowMaxNodes
+		r.maxNodes = nodes
 	}
 	if r.maxLinks == 0 {
 		r.maxLinks = defaultUserFlowMaxLinks

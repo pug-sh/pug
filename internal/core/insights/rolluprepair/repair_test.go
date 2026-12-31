@@ -266,8 +266,11 @@ func TestIntegration_RepairLeavesNothingOff(t *testing.T) {
 func TestIntegration_RepairWritesTheSameCorrectionTwice(t *testing.T) {
 	d := setup(t)
 	d.onBoth("ALTER TABLE %[1]s MODIFY SETTING non_replicated_deduplication_window = 100")
-	// ClickHouse then drops what a query inserts again, as it did by default before 26.1.
-	dropping := db{&testutil.TestClickHouse{Conn: d.with("deduplicate_insert_select", "enable_even_for_bad_queries"), URL: d.URL}, t}
+	// ClickHouse then drops what a query inserts again, as it did by default before 26.1. It knows the rows again only in the same
+	// order, which one thread keeps.
+	dropping := db{&testutil.TestClickHouse{
+		Conn: d.with("deduplicate_insert_select", "enable_even_for_bad_queries", "max_threads", "1"), URL: d.URL,
+	}, t}
 	e := event("2026-12-09T10:05:00Z", "DE", long)
 	d.twice(e)
 	for round := range 2 {
@@ -586,6 +589,17 @@ func TestIntegration_Losses(t *testing.T) {
 	}
 
 	d.send(again(again(again(thrice)...)...)...)
+	// Initech's December would lose 3 of 4, and get 3 on the next day that the views missed.
+	for range 3 {
+		missed := event("2026-12-10T10:05:00Z", "DE", long)
+		missed.ProjectID = "initech"
+		d.send(missed)
+	}
+	d.onBoth("ALTER TABLE %[1]s DELETE WHERE project_id = 'initech' SETTINGS mutations_sync = 2")
+	copied := event("2026-12-09T10:05:00Z", "DE", long)
+	copied.ProjectID = "initech"
+	d.twice(copied)
+	d.twice(copied)
 	for _, r := range both {
 		repairer := rolluprepair.New(d.Conn)
 		groups, err := repairer.Find(t.Context(), r, rolluprepair.Scope{})
@@ -596,7 +610,11 @@ func TestIntegration_Losses(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := []rolluprepair.Loss{{ProjectID: "acme", Month: day("2026-12-01"), Counted: 5, TooMany: 3}}; !slices.Equal(losses, want) {
+		want := []rolluprepair.Loss{
+			{ProjectID: "acme", Month: day("2026-12-01"), Counted: 5, TooMany: 3},
+			{ProjectID: "initech", Month: day("2026-12-01"), Counted: 4, TooMany: 3},
+		}
+		if !slices.Equal(losses, want) {
 			t.Errorf("%s: losses = %v, want %v", r.Table, losses, want)
 		}
 	}

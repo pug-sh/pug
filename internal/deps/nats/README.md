@@ -6,6 +6,7 @@ Generic NATS worker with Nak-based retry functionality.
 
 - Generic message processor interface
 - Nak-based message redelivery for failed processing
+- Waiting while the store that messages go to is down
 - Concurrent message processing
 - Durable consumer support
 - Graceful shutdown
@@ -83,3 +84,4 @@ func main() {
 - `MaxDeliver`: Maximum number of delivery attempts for a message (default: 3)
 - `AckWait`: Time to wait for an acknowledgment before redelivering (default: 30s)
 - `BatchSize`, `BatchBytes`, `BatchWait`: `NewBatchWorker` only. A fetch ends at whichever comes first, and its messages go to one `BatchProcessor` call, except a message on its last delivery, which is processed alone, so the attempt that exhausts its retries is its own. `BatchBytes` is raised to the server's max payload plus 64 KiB, or a message bigger than it would stall the consumer.
+- `CheckStore`: Returns an error while the store takes no writes, given the error a try failed with. The worker then holds its messages, fetches no more, and logs an error every minute. Once it returns nil, the worker tries them again in the same delivery, once. Unset, every failed try counts

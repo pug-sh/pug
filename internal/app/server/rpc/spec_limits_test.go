@@ -97,6 +97,15 @@ func profileGroups(groups, filters int) []*profilesv1.FilterGroup {
 	return out
 }
 
+// flowWithout asks what people did after a page view, without the steps of these names.
+func flowWithout(names ...string) *insightsv1.QueryRequest {
+	return trendsQuery(func(s *insightsv1.InsightQuerySpec) {
+		s.SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW)
+		s.SetEvents(nil)
+		s.SetUserFlow(insightsv1.UserFlowQuery_builder{After: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(), LeaveOut: names}.Build())
+	})
+}
+
 // peopleWho lists the people who did event on a day, with the sum of property.
 func peopleWho(event *commonv1.EventFilter, property string) *profilesv1.ListRequest {
 	return profilesv1.ListRequest_builder{EventCondition: profilesv1.ProfileListEventCondition_builder{
@@ -165,6 +174,12 @@ func TestSpecLimits(t *testing.T) {
 		}},
 		{name: "an event kind", limit: 255, want: "spec.events.event.kind: string.max_len", build: func(n int) proto.Message {
 			return trendsQuery(func(s *insightsv1.InsightQuerySpec) { s.SetEvents([]*insightsv1.EventQuery{eventOn(long(n))}) })
+		}},
+		{name: "steps left out of a user flow", limit: 50, want: "spec.user_flow.leave_out: repeated.max_items", build: func(n int) proto.Message {
+			return flowWithout(valuesN(n)...)
+		}},
+		{name: "a step left out of a user flow", limit: 1024, want: "spec.user_flow.leave_out: string.max_len", build: func(n int) proto.Message {
+			return flowWithout(long(n))
 		}},
 		{name: "a breakdown's property", limit: 1024, want: "spec.breakdowns.property: string.max_len", build: func(n int) proto.Message {
 			return trendsQuery(func(s *insightsv1.InsightQuerySpec) { s.SetBreakdowns(breakdownsOf(long(n))) })

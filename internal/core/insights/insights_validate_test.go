@@ -311,6 +311,56 @@ func TestUserFlowQueryValidation(t *testing.T) {
 	}
 }
 
+// A user flow that starts or ends at an event says which, and what else it asks is about that event.
+func TestUserFlowAtAnEventValidation(t *testing.T) {
+	event := func(kind string, filters ...*commonv1.PropertyFilter) *commonv1.EventFilter {
+		return commonv1.EventFilter_builder{Kind: &kind, Filters: filters}.Build()
+	}
+	viewed, bought := event("page_view"), event("purchase")
+	within := func(d time.Duration) *durationpb.Duration { return durationpb.New(d) }
+	for name, tc := range map[string]struct {
+		flow insightsv1.UserFlowQuery_builder
+		rule string // empty for a valid one
+	}{
+		"after":                  {insightsv1.UserFlowQuery_builder{After: viewed}, ""},
+		"before":                 {insightsv1.UserFlowQuery_builder{Before: bought}, ""},
+		"between":                {insightsv1.UserFlowQuery_builder{After: viewed, Before: bought}, ""},
+		"from one to the next":   {insightsv1.UserFlowQuery_builder{After: bought, Before: bought}, ""},
+		"who didn't get there":   {insightsv1.UserFlowQuery_builder{After: viewed, Before: bought, DidNotArrive: proto.Bool(true)}, ""},
+		"any kind with a filter": {insightsv1.UserFlowQuery_builder{After: event("", equals("page", "pricing"))}, ""},
+		"a second":               {insightsv1.UserFlowQuery_builder{After: viewed, Within: within(time.Second)}, ""},
+		"thirty days":            {insightsv1.UserFlowQuery_builder{Before: bought, Within: within(30 * 24 * time.Hour)}, ""},
+		"a step left out":        {insightsv1.UserFlowQuery_builder{Before: bought, LeaveOut: []string{"page_view"}}, ""},
+		"one move":               {insightsv1.UserFlowQuery_builder{After: viewed, MaxHops: proto.Int32(1)}, ""},
+		"two moves between":      {insightsv1.UserFlowQuery_builder{After: viewed, Before: bought, MaxHops: proto.Int32(2)}, ""},
+		"after nothing":          {insightsv1.UserFlowQuery_builder{After: event("")}, "event_named"},
+		"before nothing":         {insightsv1.UserFlowQuery_builder{Before: event("")}, "event_named"},
+		"by session":             {insightsv1.UserFlowQuery_builder{After: viewed, GroupBy: insightsv1.UserFlowQuery_GROUP_BY_SESSION.Enum()}, "event_counts_people"},
+		"no event to be within":  {insightsv1.UserFlowQuery_builder{Within: within(time.Hour)}, "within_with_event"},
+		"half a second":          {insightsv1.UserFlowQuery_builder{After: viewed, Within: within(time.Second / 2)}, "duration.gte"},
+		"a second and a half":    {insightsv1.UserFlowQuery_builder{After: viewed, Within: within(3 * time.Second / 2)}, "within.whole_seconds"},
+		"more than thirty days":  {insightsv1.UserFlowQuery_builder{After: viewed, Within: within(30*24*time.Hour + time.Second)}, "duration.gte_lte"},
+		"left out of a visit":    {insightsv1.UserFlowQuery_builder{LeaveOut: []string{"page_view"}}, "leave_out_with_event"},
+		"no name to leave out":   {insightsv1.UserFlowQuery_builder{After: viewed, LeaveOut: []string{""}}, "string.min_len"},
+		"left out twice":         {insightsv1.UserFlowQuery_builder{After: viewed, LeaveOut: []string{"a", "a"}}, "repeated.unique"},
+		"nowhere to arrive":      {insightsv1.UserFlowQuery_builder{After: viewed, DidNotArrive: proto.Bool(true)}, "did_not_arrive_with_both"},
+		"nowhere to come from":   {insightsv1.UserFlowQuery_builder{Before: bought, DidNotArrive: proto.Bool(true)}, "did_not_arrive_with_both"},
+		"no room for a step":     {insightsv1.UserFlowQuery_builder{After: viewed, Before: bought, MaxHops: proto.Int32(1)}, "between_max_hops"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			req := validUserFlowQueryRequest()
+			req.GetSpec().SetUserFlow(tc.flow.Build())
+			err := protovalidate.Validate(req)
+			if tc.rule == "" && err != nil {
+				t.Errorf("refused: %v", err)
+			}
+			if tc.rule != "" && !hasRule(err, tc.rule) {
+				t.Errorf("want %s, got %v", tc.rule, err)
+			}
+		})
+	}
+}
+
 // TestMapQueryValidation exercises the map-specific CEL rules on
 // InsightQuerySpec. The country dimension is implied by the insight type, so the
 // rules exist to keep everything that would compete with it unrepresentable.
@@ -2043,6 +2093,86 @@ func TestNestBreakdownsValidation(t *testing.T) {
 			c.mutate(req.GetSpec())
 			checkRule(t, protovalidate.Validate(req), c.wantRule)
 		})
+	}
+}
+
+func TestUsualRangeOfATrendValidation(t *testing.T) {
+	type spec = insightsv1.InsightQuerySpec
+	session := func(metric insightsv1.SessionMetric) func(*spec) {
+		return func(s *spec) {
+			s.SetEvents(nil)
+			s.SetSession(insightsv1.SessionQuery_builder{Metric: metric.Enum()}.Build())
+		}
+	}
+	// formulas gives s two events, both hidden, and formulas over them.
+	formulas := func(s *spec, expressions ...string) {
+		s.SetEvents(append(s.GetEvents(), proto.CloneOf(s.GetEvents()[0])))
+		for _, e := range s.GetEvents() {
+			e.SetHidden(true)
+		}
+		for _, expression := range expressions {
+			s.SetFormulas(append(s.GetFormulas(), insightsv1.Formula_builder{Expression: proto.String(expression)}.Build()))
+		}
+	}
+	const rule = "usual_range_one_line"
+	for _, c := range []struct {
+		name     string
+		mutate   func(*spec)
+		wantRule string
+	}{
+		{"an event", func(*spec) {}, ""},
+		{"visitors", func(s *spec) {
+			s.GetEvents()[0].SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS)
+		}, ""},
+		{"an average", func(s *spec) {
+			s.GetEvents()[0].SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_AVG)
+			s.GetEvents()[0].SetAggregationProperty("price")
+		}, ""},
+		{"filters", func(s *spec) { s.SetFilterGroups([]*insightsv1.FilterGroup{countryIsUS()}) }, ""},
+		{"events of every kind in one line", func(s *spec) {
+			s.GetEvents()[0].ClearEvent()
+			s.GetEvents()[0].SetCombineKinds(true)
+		}, ""},
+		{"how many sessions", session(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS), ""},
+		{"the bounce rate", session(insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE), ""},
+		{"a formula whose events are hidden", func(s *spec) { formulas(s, "B / A") }, ""},
+
+		{"a line for each kind", func(s *spec) { s.GetEvents()[0].ClearEvent() }, rule},
+		{"no event", func(s *spec) { s.SetEvents(nil) }, rule},
+		{"two events", func(s *spec) { s.SetEvents(append(s.GetEvents(), s.GetEvents()[0])) }, rule},
+		{"two formulas", func(s *spec) { formulas(s, "B / A", "A / B") }, rule},
+		{"a formula beside an event", func(s *spec) {
+			formulas(s, "B / A")
+			s.GetEvents()[0].ClearHidden()
+		}, rule},
+		{"a formula with a line for each kind in it", func(s *spec) {
+			formulas(s, "B / A")
+			s.GetEvents()[1].ClearEvent()
+		}, rule},
+		{"a breakdown", func(s *spec) { s.SetBreakdowns(splitBy("$channel")) }, rule},
+		{"sessions by a breakdown", func(s *spec) {
+			session(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS)(s)
+			s.SetBreakdowns(splitBy("$channel"))
+		}, rule},
+		{"one number", func(s *spec) { s.SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION) }, rule},
+		{"a funnel", func(s *spec) { s.SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL) }, rule},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			req := validQueryRequest()
+			req.GetSpec().SetIncludeUsualRange(true)
+			c.mutate(req.GetSpec())
+			checkRule(t, protovalidate.Validate(req), c.wantRule)
+		})
+	}
+	// A board can switch a saved tile to any of them, and the tile has to go on.
+	for _, g := range []insightsv1.Granularity{insightsv1.Granularity_GRANULARITY_MINUTE, insightsv1.Granularity_GRANULARITY_MONTH} {
+		req := validQueryRequest()
+		req.GetSpec().SetIncludeUsualRange(true)
+		req.SetGranularity(g)
+		if g == insightsv1.Granularity_GRANULARITY_MINUTE {
+			req.GetTimeRange().SetTo(timestamppb.New(validQueryAnchor.Add(time.Hour)))
+		}
+		checkRule(t, protovalidate.Validate(req), "")
 	}
 }
 

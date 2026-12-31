@@ -74,7 +74,7 @@ func TestList_ByEvent(t *testing.T) {
 	}
 	testutil.InsertEvents(ctx, t, ch.Conn, events...)
 	service := coreprofiles.NewService(nil, ch.Conn).WithLimitedReader(insights.NewExecutor(ch.Conn))
-	client := newProfilesTestClient(t, NewServer(service), projectID)
+	client := newProfilesTestClient(t, NewServer(service, nil), projectID)
 
 	req := profilesv1.ListRequest_builder{
 		Sort:           profilesv1.ProfileListSort_PROFILE_LIST_SORT_EVENT.Enum(),
@@ -138,7 +138,7 @@ func TestList_ByEventAndTrait(t *testing.T) {
 	}
 	testutil.InsertEvents(ctx, t, ch.Conn, events...)
 	service := coreprofiles.NewService(nil, ch.Conn).WithLimitedReader(insights.NewExecutor(ch.Conn))
-	client := newProfilesTestClient(t, NewServer(service), projectID)
+	client := newProfilesTestClient(t, NewServer(service, nil), projectID)
 
 	notPro := []*commonv1.PropertyFilter{commonv1.PropertyFilter_builder{
 		Property: proto.String("plan"),
@@ -198,20 +198,20 @@ func TestList_RejectsTokenFromAnotherEvent(t *testing.T) {
 		{"no event before", nil, purchases},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			digest, err := eventDigest(tc.issued)
+			digest, err := conditionDigest(profilesv1.ListRequest_builder{EventCondition: tc.issued}.Build())
 			if err != nil {
-				t.Fatalf("eventDigest: %v", err)
+				t.Fatalf("conditionDigest: %v", err)
 			}
 			token, err := profileListCursor{
-				Order: coreprofiles.ListOrder{Sort: coreprofiles.ListSortCreateTime},
-				Event: digest,
-				Key:   coreprofiles.ListKey{ID: "anon-1", HasValue: true},
+				Order:     coreprofiles.ListOrder{Sort: coreprofiles.ListSortCreateTime},
+				Condition: digest,
+				Key:       coreprofiles.ListKey{ID: "anon-1", HasValue: true},
 			}.encode()
 			if err != nil {
 				t.Fatalf("encode: %v", err)
 			}
 
-			s := NewServer(coreprofiles.NewService(nil, nil))
+			s := NewServer(coreprofiles.NewService(nil, nil), nil)
 			err = s.List(authCtx("proj_1"), connect.NewRequest(profilesv1.ListRequest_builder{
 				PageToken: proto.String(token), EventCondition: tc.sent,
 			}.Build()), nil)
@@ -231,7 +231,7 @@ func (r failingReader) EachRow(context.Context, string, string, string, []any, f
 // reader, and says which limit it hit.
 func TestList_EventPastItsLimit(t *testing.T) {
 	tooSlow := &insights.LimitError{Reason: commonerrorsv1.ErrorReason_ERROR_REASON_QUERY_TOO_SLOW, Message: "It ran too long."}
-	s := NewServer(coreprofiles.NewService(nil, &countingConn{}).WithLimitedReader(failingReader{tooSlow}))
+	s := NewServer(coreprofiles.NewService(nil, &countingConn{}).WithLimitedReader(failingReader{tooSlow}), nil)
 	err := s.List(authCtx("proj_1"), connect.NewRequest(profilesv1.ListRequest_builder{
 		EventCondition: didOn("purchase", 7, nil),
 	}.Build()), nil)
@@ -249,7 +249,7 @@ func TestList_RejectsEventFilter(t *testing.T) {
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_GT.Enum(),
 		Value:    proto.String("many"),
 	}.Build()})
-	s := NewServer(coreprofiles.NewService(nil, nil))
+	s := NewServer(coreprofiles.NewService(nil, nil), nil)
 	err := s.List(authCtx("proj_1"), connect.NewRequest(profilesv1.ListRequest_builder{EventCondition: did}.Build()), nil)
 	wantRefused(t, err, connect.CodeInvalidArgument, apperr.ReasonInvalidProfileFilter)
 }
@@ -269,7 +269,7 @@ func TestList_RejectsOversizedEventList(t *testing.T) {
 		}.Build(),
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := NewServer(coreprofiles.NewService(nil, nil))
+			s := NewServer(coreprofiles.NewService(nil, nil), nil)
 			err := s.List(authCtx("proj_1"), connect.NewRequest(req), nil)
 			got := wantRefused(t, err, connect.CodeInvalidArgument, apperr.ReasonInvalidProfileFilter)
 			if !strings.Contains(got, "256 KiB") {

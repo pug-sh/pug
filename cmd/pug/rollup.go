@@ -163,7 +163,8 @@ func repairOptions(cmd *cobra.Command) (rolluprepair.Options, error) {
 			continue
 		}
 		day, err := time.Parse(time.DateOnly, *v)
-		if err != nil {
+		// ClickHouse's dates begin in 1970, and it takes the year 0 for this one. Go's zero time would mean no limit.
+		if err != nil || day.Year() < 1970 {
 			return rolluprepair.Options{}, fmt.Errorf("--%s must be a YYYY-MM-DD date, got %q", f.name, *v)
 		}
 		*f.to = day

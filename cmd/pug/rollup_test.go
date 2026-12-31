@@ -24,6 +24,10 @@ func TestRepairRollupsOptions(t *testing.T) {
 		{[]string{"--project", ""}, rolluprepair.Options{}, "--project must not be empty"},
 		{[]string{"--event", ""}, rolluprepair.Options{}, "--event must not be empty"},
 		{[]string{"--from", ""}, rolluprepair.Options{}, `--from must be a YYYY-MM-DD date, got ""`},
+		// Go's zero time means no limit, and the limit of --to is the day after it.
+		{[]string{"--from", "0001-01-01"}, rolluprepair.Options{}, `--from must be a YYYY-MM-DD date, got "0001-01-01"`},
+		{[]string{"--to", "0001-01-01", "--apply"}, rolluprepair.Options{}, `--to must be a YYYY-MM-DD date, got "0001-01-01"`},
+		{[]string{"--to", "0000-12-31", "--apply"}, rolluprepair.Options{}, `--to must be a YYYY-MM-DD date, got "0000-12-31"`},
 	} {
 		cmd := newRepairRollupsCmd()
 		if err := cmd.ParseFlags(tc.args); err != nil {

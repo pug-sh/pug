@@ -258,6 +258,8 @@ func TestExplain_ANoteWithoutAChart(t *testing.T) {
 	nested := proto.CloneOf(byCountry)
 	nested.SetBreakdowns(append(nested.GetBreakdowns(), insightsv1.Breakdown_builder{Property: proto.String("$os")}.Build()))
 	nested.SetNestBreakdowns(true)
+	ranged := proto.CloneOf(signUps)
+	ranged.SetIncludeUsualRange(true)
 	two := proto.CloneOf(signUps)
 	two.SetEvents(append(two.GetEvents(), signUps.GetEvents()...))
 	average := proto.CloneOf(byCountry)
@@ -286,6 +288,7 @@ func TestExplain_ANoteWithoutAChart(t *testing.T) {
 	}{
 		{"sign-ups by country", byCountry, web, signUps, nil},
 		{"sign-ups by country, and by system within each", nested, web, signUps, nil},
+		{"sign-ups with their usual range", ranged, web, signUps, nil},
 		{"two events", two, web, visitors("page_view"), two},
 		{"an average by country", average, web, visitors("page_view"), average},
 		{"a bounce rate", bounces, web, visitors("page_view"), bounces},
