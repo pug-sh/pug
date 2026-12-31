@@ -188,6 +188,7 @@ type ListResponse struct {
 	state                    protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Endpoints     *[]*Endpoint           `protobuf:"bytes,1,rep,name=endpoints"`
 	xxx_hidden_UnlistedProxy bool                   `protobuf:"varint,2,opt,name=unlisted_proxy,json=unlistedProxy"`
+	xxx_hidden_RegularChecks bool                   `protobuf:"varint,3,opt,name=regular_checks,json=regularChecks"`
 	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
 	XXX_presence             [1]uint32
 	unknownFields            protoimpl.UnknownFields
@@ -235,13 +236,25 @@ func (x *ListResponse) GetUnlistedProxy() bool {
 	return false
 }
 
+func (x *ListResponse) GetRegularChecks() bool {
+	if x != nil {
+		return x.xxx_hidden_RegularChecks
+	}
+	return false
+}
+
 func (x *ListResponse) SetEndpoints(v []*Endpoint) {
 	x.xxx_hidden_Endpoints = &v
 }
 
 func (x *ListResponse) SetUnlistedProxy(v bool) {
 	x.xxx_hidden_UnlistedProxy = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *ListResponse) SetRegularChecks(v bool) {
+	x.xxx_hidden_RegularChecks = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
 }
 
 func (x *ListResponse) HasUnlistedProxy() bool {
@@ -251,9 +264,21 @@ func (x *ListResponse) HasUnlistedProxy() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
+func (x *ListResponse) HasRegularChecks() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
 func (x *ListResponse) ClearUnlistedProxy() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
 	x.xxx_hidden_UnlistedProxy = false
+}
+
+func (x *ListResponse) ClearRegularChecks() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_RegularChecks = false
 }
 
 type ListResponse_builder struct {
@@ -263,6 +288,9 @@ type ListResponse_builder struct {
 	// Whether the project has no endpoint, but got events through a proxy in the last day. Until it is entered, Pug takes the
 	// proxy for the visitor, as after Delete. This doesn't say where the proxy runs, since anybody could make that up.
 	UnlistedProxy *bool
+	// Whether Pug calls the endpoints by itself every few minutes, and emails people about them. It is false when the job that
+	// does this hasn't run in the last hour, as on a server where nobody has set it up.
+	RegularChecks *bool
 }
 
 func (b0 ListResponse_builder) Build() *ListResponse {
@@ -271,8 +299,12 @@ func (b0 ListResponse_builder) Build() *ListResponse {
 	_, _ = b, x
 	x.xxx_hidden_Endpoints = &b.Endpoints
 	if b.UnlistedProxy != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
 		x.xxx_hidden_UnlistedProxy = *b.UnlistedProxy
+	}
+	if b.RegularChecks != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_RegularChecks = *b.RegularChecks
 	}
 	return m0
 }
@@ -986,10 +1018,11 @@ var File_dashboard_endpoints_v1_endpoints_proto protoreflect.FileDescriptor
 const file_dashboard_endpoints_v1_endpoints_proto_rawDesc = "" +
 	"\n" +
 	"&dashboard/endpoints/v1/endpoints.proto\x12\x16dashboard.endpoints.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x0f\n" +
-	"\vListRequestX\x02\"w\n" +
+	"\vListRequestX\x02\"\x9e\x01\n" +
 	"\fListResponse\x12>\n" +
 	"\tendpoints\x18\x01 \x03(\v2 .dashboard.endpoints.v1.EndpointR\tendpoints\x12%\n" +
-	"\x0eunlisted_proxy\x18\x02 \x01(\bR\runlistedProxyX\x02\"8\n" +
+	"\x0eunlisted_proxy\x18\x02 \x01(\bR\runlistedProxy\x12%\n" +
+	"\x0eregular_checks\x18\x03 \x01(\bR\rregularChecksX\x02\"8\n" +
 	"\rCreateRequest\x12%\n" +
 	"\aaddress\x18\x01 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\x18\xf4\x03R\aaddressX\x02\"P\n" +
 	"\x0eCreateResponse\x12<\n" +

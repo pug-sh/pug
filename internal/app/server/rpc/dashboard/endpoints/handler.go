@@ -17,12 +17,18 @@ import (
 	endpointsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/endpoints/v1"
 )
 
+// passesLast is how long after its last run the job still counts as one that runs, every five minutes when it does.
+const passesLast = time.Hour
+
 type Server struct {
-	service *coreendpoints.Service
+	service  *coreendpoints.Service
+	lastPass func(context.Context) (time.Time, error)
 }
 
-func NewServer(service *coreendpoints.Service) *Server {
-	return &Server{service: service}
+// NewServer serves a project's endpoints. lastPass says when the job that calls them began its last run that worked, which is
+// zero when none has.
+func NewServer(service *coreendpoints.Service, lastPass func(context.Context) (time.Time, error)) *Server {
+	return &Server{service: service, lastPass: lastPass}
 }
 
 func (s *Server) List(ctx context.Context, _ *connect.Request[endpointsv1.ListRequest]) (*connect.Response[endpointsv1.ListResponse], error) {
@@ -34,12 +40,18 @@ func (s *Server) List(ctx context.Context, _ *connect.Request[endpointsv1.ListRe
 	if err != nil {
 		return nil, endpointError(err)
 	}
+	passed, err := s.lastPass(ctx)
+	if err != nil {
+		return nil, endpointError(err)
+	}
 	now := time.Now()
 	answer := make([]*endpointsv1.Endpoint, len(list))
 	for i, e := range list {
 		answer[i] = encode(e, now)
 	}
-	return connect.NewResponse(endpointsv1.ListResponse_builder{Endpoints: answer, UnlistedProxy: proto.Bool(unlisted)}.Build()), nil
+	return connect.NewResponse(endpointsv1.ListResponse_builder{
+		Endpoints: answer, UnlistedProxy: proto.Bool(unlisted), RegularChecks: proto.Bool(now.Sub(passed) < passesLast),
+	}.Build()), nil
 }
 
 func (s *Server) Create(ctx context.Context, req *connect.Request[endpointsv1.CreateRequest]) (*connect.Response[endpointsv1.CreateResponse], error) {

@@ -215,8 +215,11 @@ func start(ctx context.Context, d *deps) error {
 	}
 	endpointPath, endpointHandler := endpointv1connect.NewEndpointServiceHandler(endpointAnswers, handlerOpts)
 	endpointsSvc := coreendpoints.NewService(d.pgW, d.redis.Unwrap(), projectsSvc, endpointChecker)
+	endpointsJob := cron.NewState(d.pgRo, d.pgW, cron.JobEndpoints)
 	endpointsPath, endpointsHandler := endpointsv1connect.NewEndpointsServiceHandler(
-		endpointsrpc.NewServer(endpointsSvc), handlerOpts)
+		endpointsrpc.NewServer(endpointsSvc, func(ctx context.Context) (time.Time, error) {
+			return endpointsJob.LastRun(ctx, cron.TaskCheckEndpoints)
+		}), handlerOpts)
 	insightSharesSvc := coreinsightshares.NewService(d.pgW)
 	insightSharesPath, insightSharesHandler := insightsharesv1connect.NewInsightSharesServiceHandler(
 		insightsharesrpc.NewServer(insightSharesSvc), handlerOpts)

@@ -37,6 +37,9 @@ export message ListResponse {
   // Whether the project has no endpoint, but got events through a proxy in the last day. Until it is entered, Pug takes the
   // proxy for the visitor, as after Delete. This doesn't say where the proxy runs, since anybody could make that up.
   bool unlisted_proxy = 2;
+  // Whether Pug calls the endpoints by itself every few minutes, and emails people about them. It is false when the job that
+  // does this hasn't run in the last hour, as on a server where nobody has set it up.
+  bool regular_checks = 3;
 }
 
 export message CreateRequest {
