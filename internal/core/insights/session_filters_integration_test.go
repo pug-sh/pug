@@ -288,6 +288,7 @@ func TestIntegration_SessionsOfASite(t *testing.T) {
 		saw("ann", page("/start", append(docs, "$referrerDomain", "google.com")...), page("/pricing", shop...), page("/api", docs...)),
 		saw("bob", page("/pricing", shop...), page("/cart", shop...)),
 		saw("cat", page("/start", docs...)),
+		saw("dan", page("/cart", shop...)),
 	)...)
 
 	onDocs, notOnDocs := filterBy("$hostname", is, "docs.example.com"), filterBy("$hostname", isNot, "docs.example.com")
@@ -298,13 +299,13 @@ func TestIntegration_SessionsOfASite(t *testing.T) {
 		want   string
 	}{
 		{"a site", chosenBy(every(onDocs)), "ann: 2 in 4m0s, cat: 1 in 0s"},
-		{"not a site", chosenBy(every(notOnDocs)), "ann: 1 in 0s, bob: 2 in 1m0s"},
+		{"not a site", chosenBy(every(notOnDocs)), "ann: 1 in 0s, bob: 2 in 1m0s, dan: 1 in 0s"},
 		{"a site and a page on it", chosenBy(every(onDocs, api)), "ann: 2 in 4m0s"},
 		{"a site and a page elsewhere", chosenBy(every(onDocs, pricing)), ""},
 		{"a site and a source", chosenBy(every(onDocs), every(filterBy("$referrerDomain", is, "google.com"))), "ann: 2 in 4m0s"},
 		// Of its page views on that site, the first has no source.
-		{"another site and no source", chosenBy(every(notOnDocs, filterBy("$referrerDomain", isNotSet))), "ann: 1 in 0s, bob: 2 in 1m0s"},
-		{"one of two sites", chosenBy(either(onDocs, filterBy("$hostname", is, "shop.example.com"))), "ann: 3 in 4m0s, bob: 2 in 1m0s, cat: 1 in 0s"},
+		{"another site and no source", chosenBy(every(notOnDocs, filterBy("$referrerDomain", isNotSet))), "ann: 1 in 0s, bob: 2 in 1m0s, dan: 1 in 0s"},
+		{"one of two sites", chosenBy(either(onDocs, filterBy("$hostname", is, "shop.example.com"))), "ann: 3 in 4m0s, bob: 2 in 1m0s, cat: 1 in 0s, dan: 1 in 0s"},
 		{"a site or a page", chosenBy(either(onDocs, pricing)), "ann: 3 in 4m0s, bob: 2 in 1m0s, cat: 1 in 0s"},
 		// How a dashboard's filter on the site joins a chart's own "or".
 		{"a site and one of two pages", chosenByAny(every(api, onDocs), every(pricing, onDocs)), "ann: 2 in 4m0s"},
@@ -328,7 +329,7 @@ func TestIntegration_SessionsOfPeople(t *testing.T) {
 	e := insights.NewExecutor(ch.Conn)
 	for _, p := range [][2]string{{"ann", "pro"}, {"bob", "free"}, {"dan", "pro"}} {
 		if err := ch.Conn.Exec(t.Context(), `INSERT INTO profiles (id, project_id, external_id, properties, create_time, update_time, insert_time)
-			VALUES (?, 'acme', ?, ?, now64(3), now64(3), now64(3))`, "p-"+p[0], p[0], `{"plan":"`+p[1]+`","$channel":"Email"}`); err != nil {
+			VALUES (?, 'acme', ?, ?, now64(3), now64(3), now64(3))`, "p-"+p[0], p[0], `{"plan":"`+p[1]+`","$channel":"Email","$hostname":"example.com"}`); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -354,8 +355,9 @@ func TestIntegration_SessionsOfPeople(t *testing.T) {
 		{"nobody on pro", chosenBy(every(person("plan", isNot, "pro"))), "bob: 1 in 0s, cat: 2 in 1m0s"},
 		{"nobody with a plan", chosenBy(every(person("plan", isNotSet))), "cat: 2 in 1m0s"},
 		{"somebody on pro, or a page", chosenBy(either(person("plan", is, "pro"), filterBy("$pathname", is, "/pricing"))), "ann: 2 in 1m0s, cat: 2 in 1m0s, dan: 2 in 1m0s"},
-		// It isn't where the session came from, whatever its name.
+		// Whatever its name, it is neither where the session came from nor the site it was on.
 		{"somebody with a channel", chosenBy(every(person("$channel", is, "Email"))), "ann: 2 in 1m0s, bob: 1 in 0s, dan: 2 in 1m0s"},
+		{"somebody with a site", chosenBy(every(person("$hostname", is, "example.com"))), "ann: 2 in 1m0s, bob: 1 in 0s, dan: 2 in 1m0s"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := listSessions(t, e, "acme", tc.filter); got != tc.want {
