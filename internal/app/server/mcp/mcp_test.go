@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -598,6 +599,11 @@ func TestE2E_InputSchemasRequireValidatedFields(t *testing.T) {
 	tile := read(read(input("upsert_dashboard").Properties["tiles"]).Items)
 	if spec := read(tile.Properties["spec"]).Required; !slices.Contains(spec, "insight_type") {
 		t.Errorf("upsert_dashboard tiles[].spec requires %v, want insight_type among them", spec)
+	}
+	// Only the server sets one_of, and a call that does is refused.
+	event := read(read(read(query["spec"]).Properties["events"]).Items).Properties
+	if event["event"] == nil || event["one_of"] != nil {
+		t.Errorf("query_insights takes %v in an event, want event among them and not one_of", slices.Sorted(maps.Keys(event)))
 	}
 }
 

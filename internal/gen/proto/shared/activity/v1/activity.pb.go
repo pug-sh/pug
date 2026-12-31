@@ -3199,7 +3199,7 @@ var File_shared_activity_v1_activity_proto protoreflect.FileDescriptor
 
 const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\n" +
-	"!shared/activity/v1/activity.proto\x12\x12shared.activity.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xf4\x04\n" +
+	"!shared/activity/v1/activity.proto\x12\x12shared.activity.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x8b\x06\n" +
 	"\x16GetActivityFeedRequest\x12'\n" +
 	"\vdistinct_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
 	"distinctId\x12\x1d\n" +
@@ -3211,8 +3211,9 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\tpage_size\x18\x05 \x01(\x05B\n" +
 	"\xbaH\a\x1a\x05\x18\xe8\a(\x00R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\x06 \x01(\tR\tpageToken\x128\n" +
-	"\x06events\x18\a \x03(\v2\x16.common.v1.EventFilterB\b\xbaH\x05\x92\x01\x02\x102R\x06events\x12!\n" +
+	"page_token\x18\x06 \x01(\tR\tpageToken\x12\xce\x01\n" +
+	"\x06events\x18\a \x03(\v2\x16.common.v1.EventFilterB\x9d\x01\xbaH\x99\x01\x92\x01\x95\x01\x102\"\x90\x01\xba\x01\x8c\x01\n" +
+	"\x1asaved_event_only_in_charts\x12Ra saved event works only in the events of a trends, segmentation or funnel insight\x1a\x1a!this.kind.startsWith('@')R\x06events\x12!\n" +
 	"\finclude_bots\x18\b \x01(\bR\vincludeBots:\xe5\x01\xbaH\xe1\x01\x1a\xde\x01\n" +
 	"'activity_feed.events_non_empty_in_multi\x12Eeach event filter must specify a kind or at least one property filter\x1althis.events.size() > 50|| this.events.size() <= 1|| this.events.all(e, e.kind != '' || e.filters.size() > 0)X\x02\"\xc3\x02\n" +
 	"\rActivityEvent\x12\x19\n" +
@@ -3236,7 +3237,7 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"$utmSourceR\n" +
 	"$utmMediumR\f$utmCampaignR\t$pathnameR\t$hostnameR\t$referrerR\x0f$referrerDomainR\b$channelR\a$localeR\v$screenSizeR\b$utmTermR\v$utmContentR\n" +
 	"$pageTitleR\x04$botR\v$bot_reasonR\bproperty\x12>\n" +
-	"\x06source\x18\x02 \x01(\x0e2\x19.common.v1.PropertySourceB\v\xbaH\b\xc8\x01\x01\x82\x01\x02\x18\x01R\x06sourceX\x02\"\xc7\x10\n" +
+	"\x06source\x18\x02 \x01(\x0e2\x19.common.v1.PropertySourceB\v\xbaH\b\xc8\x01\x01\x82\x01\x02\x18\x01R\x06sourceX\x02\"\xde\x11\n" +
 	"\x17GetEventExplorerRequest\x12\x1f\n" +
 	"\vdistinct_id\x18\x01 \x01(\tR\n" +
 	"distinctId\x12\x1d\n" +
@@ -3248,8 +3249,9 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\tpage_size\x18\x05 \x01(\x05B\n" +
 	"\xbaH\a\x1a\x05\x18\xe8\a(\x00R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\x06 \x01(\tR\tpageToken\x128\n" +
-	"\x06events\x18\a \x03(\v2\x16.common.v1.EventFilterB\b\xbaH\x05\x92\x01\x02\x102R\x06events\x12!\n" +
+	"page_token\x18\x06 \x01(\tR\tpageToken\x12\xce\x01\n" +
+	"\x06events\x18\a \x03(\v2\x16.common.v1.EventFilterB\x9d\x01\xbaH\x99\x01\x92\x01\x95\x01\x102\"\x90\x01\xba\x01\x8c\x01\n" +
+	"\x1asaved_event_only_in_charts\x12Ra saved event works only in the events of a trends, segmentation or funnel insight\x1a\x1a!this.kind.startsWith('@')R\x06events\x12!\n" +
 	"\finclude_bots\x18\b \x01(\bR\vincludeBots\x12C\n" +
 	"\x04sort\x18\t \x01(\x0e2%.shared.activity.v1.EventExplorerSortB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04sort\x12_\n" +
 	"\x0esort_direction\x18\n" +

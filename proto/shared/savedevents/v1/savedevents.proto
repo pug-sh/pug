@@ -17,7 +17,9 @@ option go_package = "github.com/pug-sh/pug/internal/gen/proto/shared/savedevents
 // SavedEventsService keeps a project's saved events: one name for several events that mean the same.
 service SavedEventsService {
   // List returns the project's saved events, by name. A saved event is one name for up to 10 events that mean the same,
-  // such as "Signed up" for a view of /welcome or an account_created. An event that fits several of them counts once.
+  // such as "Signed up" for a view of /welcome or an account_created. To count one, give "@" and its id as an event's kind
+  // in a trends, segmentation or funnel insight of query_insights, or in a tile of upsert_dashboard. An event that fits
+  // several of its events counts once. The answer's event_names has its name: use that, not the id.
   rpc List(ListRequest) returns (ListResponse);
   // Preview counts events as one saved event would, over the last 30 days, without saving it. Use it before
   // create_saved_event. An event with no count hasn't come in: say so, since its name or its filter may be wrong. When
@@ -29,11 +31,13 @@ service SavedEventsService {
   // and "/welcome/". For a button, use kind click with its text. For anything else, use the event's own kind. Name it for
   // what the person did: "Signed up", "Asked for a demo".
   rpc Create(CreateRequest) returns (CreateResponse);
-  // Update changes a saved event's name, its events or both, for everyone. Send the id and etag from list_saved_events or
-  // your last call, and only what changes. Do it only when the person asks for it or agrees to it.
+  // Update changes a saved event's name, its events or both, for everyone. Other events change every tile and link that has
+  // it, the past too. Send the id and etag from list_saved_events or your last call, and only what changes. Do it only when
+  // the person asks for it or agrees to it.
   rpc Update(UpdateRequest) returns (UpdateResponse);
-  // Delete removes a saved event from the project, for everyone. Do it only when the person asks for it. Send the id and
-  // etag from list_saved_events or your last call.
+  // Delete removes a saved event from the project, for everyone. The tiles and links that have it then show an error in
+  // place of numbers, so tell the person first how many there are: tile_count and link_count of list_saved_events. Do it only
+  // when the person asks for it. Send the id and etag from there or your last call.
   rpc Delete(DeleteRequest) returns (DeleteResponse);
 }
 
@@ -54,8 +58,8 @@ export message PreviewRequest {
     items: {
       cel: {
         id: "saved_event_kind"
-        message: "each of a saved event's events needs a kind"
-        expression: "this.kind != ''"
+        message: "each of a saved event's events needs the kind of an event, not another saved event"
+        expression: "this.kind != '' && !this.kind.startsWith('@')"
       }
       cel: {
         id: "saved_event_not_profile"
@@ -104,8 +108,8 @@ export message CreateRequest {
     items: {
       cel: {
         id: "saved_event_kind"
-        message: "each of a saved event's events needs a kind"
-        expression: "this.kind != ''"
+        message: "each of a saved event's events needs the kind of an event, not another saved event"
+        expression: "this.kind != '' && !this.kind.startsWith('@')"
       }
       cel: {
         id: "saved_event_not_profile"
@@ -152,8 +156,8 @@ export message UpdateRequest {
     items: {
       cel: {
         id: "saved_event_kind"
-        message: "each of a saved event's events needs a kind"
-        expression: "this.kind != ''"
+        message: "each of a saved event's events needs the kind of an event, not another saved event"
+        expression: "this.kind != '' && !this.kind.startsWith('@')"
       }
       cel: {
         id: "saved_event_not_profile"
@@ -192,4 +196,8 @@ export message SavedEvent {
   string etag = 4;
   // Only a deleted one has it.
   google.protobuf.Timestamp delete_time = 5;
+  // How many of the project's dashboard tiles have it. Only List counts them.
+  int32 tile_count = 6;
+  // How many of the project's links to a chart have it. Only List counts them.
+  int32 link_count = 7;
 }

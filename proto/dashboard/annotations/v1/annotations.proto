@@ -723,6 +723,11 @@ export message CompareRequest {
       "  ])"
       "  : this.chart_query.events.size() == 1))"
   };
+  option (buf.validate.message).cel = {
+    id: "compare_request.no_saved_event"
+    message: "Compare doesn't take a chart of a saved event yet."
+    expression: "this.chart_query.events.size() > 50 || this.chart_query.events.all(e, !e.event.kind.startsWith('@'))"
+  };
 
   string id = 1 [(buf.validate.field) = {
     required: true

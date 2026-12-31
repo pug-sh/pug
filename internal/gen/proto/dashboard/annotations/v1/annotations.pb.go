@@ -6919,12 +6919,13 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\rDeleteRequest\x12(\n" +
 	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\x12(\n" +
 	"\x04etag\x18\x02 \x01(\tB\x14\xbaH\x11r\x0f2\r^[0-9]{1,20}$R\x04etagX\x02\"\x12\n" +
-	"\x0eDeleteResponseX\x02\"\xd8\x05\n" +
+	"\x0eDeleteResponseX\x02\"\x95\a\n" +
 	"\x0eCompareRequest\x12(\n" +
 	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\x12M\n" +
 	"\vchart_query\x18\x02 \x01(\v2$.shared.insights.v1.InsightQuerySpecB\x06\xbaH\x03\xc8\x01\x01R\n" +
-	"chartQuery:\xca\x04\xbaH\xc6\x04\x1a\xc3\x04\n" +
-	"\x1acompare_request.one_figure\x12aCompare takes a trends or segmentation chart of one event or one session metric, with no formula.\x1a\xc1\x03!has(this.chart_query) || (this.chart_query.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION] && this.chart_query.formulas.size() == 0 && (has(this.chart_query.session)  ? !(this.chart_query.session.metric in [    shared.insights.v1.SessionMetric.SESSION_METRIC_ENTRY,    shared.insights.v1.SessionMetric.SESSION_METRIC_EXIT  ])  : this.chart_query.events.size() == 1))X\x02\"Y\n" +
+	"chartQuery:\x87\x06\xbaH\x83\x06\x1a\xc3\x04\n" +
+	"\x1acompare_request.one_figure\x12aCompare takes a trends or segmentation chart of one event or one session metric, with no formula.\x1a\xc1\x03!has(this.chart_query) || (this.chart_query.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION] && this.chart_query.formulas.size() == 0 && (has(this.chart_query.session)  ? !(this.chart_query.session.metric in [    shared.insights.v1.SessionMetric.SESSION_METRIC_ENTRY,    shared.insights.v1.SessionMetric.SESSION_METRIC_EXIT  ])  : this.chart_query.events.size() == 1))\x1a\xba\x01\n" +
+	"\x1ecompare_request.no_saved_event\x122Compare doesn't take a chart of a saved event yet.\x1adthis.chart_query.events.size() > 50 || this.chart_query.events.all(e, !e.event.kind.startsWith('@'))X\x02\"Y\n" +
 	"\x0fCompareResponse\x12D\n" +
 	"\n" +
 	"comparison\x18\x01 \x01(\v2$.dashboard.annotations.v1.ComparisonR\n" +

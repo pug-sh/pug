@@ -127,6 +127,11 @@ export message ExplainRequest {
       "])"
   };
   option (buf.validate.message).cel = {
+    id: "explain_request.no_saved_event"
+    message: "Findings don't explain saved events yet. Pick one of the events that this one stands for."
+    expression: "this.spec.events.size() > 50 || this.spec.events.all(e, !e.event.kind.startsWith('@'))"
+  };
+  option (buf.validate.message).cel = {
     id: "explain_request.series_not_breakdown"
     message: "Pick one series to explain."
     expression: "this.spec.breakdowns.size() == 0"
