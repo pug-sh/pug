@@ -9,6 +9,7 @@ import (
 	"buf.build/go/protovalidate"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/nats-io/nats.go/jetstream"
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/deps/clickhouse"
 	natsworker "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
@@ -70,6 +71,9 @@ func StartWorker(ctx context.Context, ch driver.Conn, natsClient *natsworker.NAT
 		MaxDeliver:        consumerConfig.MaxDeliver,
 		AckWait:           30 * time.Second,
 		DLQSubject:        natsworker.DLQProfilesAliasSubject,
+		CheckStore: func(ctx context.Context, err error) error {
+			return chq.CheckWritable(ctx, ch, err)
+		},
 	}
 
 	worker, err := natsworker.NewWorker(config, messageProcessor, natsClient)

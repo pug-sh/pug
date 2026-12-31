@@ -141,12 +141,25 @@ User flow is a **step-indexed graph insight** (Sankey): for each session, the fi
 
 - **Builder:** `BuildUserFlowQuery`, two CTEs (`session_nodes`, `pairs`) over raw `events`; sort-then-slice node arrays (`groupArray`, then `arraySort`, then `arraySlice`), never `groupArray(N)` before sort. The `pairs` CTE keeps `toInt32(idx - 1) AS step`; the outer `count()` is `GROUP BY step, source, target`, and counts sessions because `pairs` has one row for each session and step. There is **no** `source != target` filter; consecutive identical events are a valid step from `d` to `d+1` (the endpoints are different-depth nodes), never a self-loop.
 - **Grouping:** `GroupUserFlowResult`, **per-step** top-N node retention and a **per-depth** `$others` bucket (each column ranks its own nodes independently, so a label pruned at one step can survive at another), then link truncation. No self-loop removal is needed (endpoints always differ in depth). Pure Go; no error return.
-- **Group by:** session-only (`GROUP_BY_SESSION`, and `UNSPECIFIED` read as session in the builder). Cross-session user grouping is not in the proto yet.
-- **Defaults:** `max_hops` 5 (6 columns), `max_nodes` 20 **per step**, `max_links` 250.
+- **Group by:** session-only (`GROUP_BY_SESSION`, and `UNSPECIFIED` read as session in the builder). With `after` or `before` a flow goes by people instead, see [below](#after-before-and-between-events).
+- **Defaults:** `max_hops` 5 (6 columns), `max_nodes` 20 **per step**, `max_links` 250. With `after` or `before`, 4 and 7.
 - **No rollup in v1**: always scans raw events (see [`user-flow.md`](user-flow.md), section 15).
 - **Accuracy:** queries omit `FINAL`; ReplacingMergeTree duplicate delivery may slightly inflate edge counts and, in the step model, shift a session's later steps by one (a redelivered event becomes an extra position). Window clipping (section 14.1 of the plan) means a session straddling the window start contributes a partial path beginning at its first in-window event, so unexpected events can appear in step 0. Both are accepted, same posture as other raw-event insights.
 
 Dashboard tiles use `DASHBOARD_TILE_VIEW_MODE_SANKEY`; the server stores and echoes view mode but does not enforce the pairing of insight and view_mode.
+
+### After, before and between events
+
+With `user_flow.after` or `user_flow.before` a flow is about an event, and counts **people**, each of them once: what they did from it on, up to it, or with both, between the two. `did_not_arrive` has the paths of those who didn't get from one to the other. It answers in the same nodes and links, plus `total`, `arrived`, `pending` and a `role` for the nodes that aren't steps.
+
+- **Which of somebody's events:** the first in `time_range`. Between two, the first `after` that led to a `before` in time, so an attempt that went nowhere doesn't hide a later one that worked. `filter_groups`, and a dashboard's filters with them, look at this one event: on every step they would tear holes into the paths.
+- **`total` and `arrived` are a funnel's two numbers** for the same events, if `within` is its `conversion_window` and neither has `filter_groups`. So somebody can go from a funnel's step to these paths and find the same people. Without `within` a path ends with its visit, which a funnel knows nothing of, and `filter_groups` look at every step of a funnel but only at the first event here. The rest needs its rules to the letter: whole seconds are compared if the two events exclude each other, milliseconds if one event could be both (`timeUnit`), an event is never both, and whoever started in the dates has the whole limit (`conversionEnd`). `TestIntegration_PathsCountAsAFunnelDoes` compares the two.
+- **How far:** `within`, or without it the same visit. A visit goes on until 30 minutes pass without any event of theirs, for 24 hours at most, and not by `session_id`: a customer's server can send one for everybody. The event itself has to be in the dates, its path can go past either end of them.
+- **Steps:** the same name in a row is one step, and so is a name with nothing but left-out events in between. With `within`, a longer pause is a step of its own ("came back later"). The picked events have a role instead of a name and take in steps of their own kind and name beside them. By page, a purchase doesn't take in the view of its page.
+- **Columns:** between two events the last column is `before`, however many steps somebody took: those who took fewer go through `ROLE_ARRIVED`, those who took more through `ROLE_MORE_STEPS`.
+- **Query:** `paths.go` ends in the CTE `walks`, one row for each person, and `paths_answer.go` counts it. "Before" is "after" with the events in reverse. Each event of a person is one element of an array, and of a large project's events only numbers fit into memory there: an array of strings or tuples takes a piece of memory for each element. So an event is a number of 128 bits (its time, hashes of its id and its name, five flags), and at the end `names` asks what the steps on the chart are called. A lambda that looks into an array from outside copies it for every element, so the arrays go in side by side as arguments. The steps are ranked in SQL, since pages with an id in their address can have more of them than a server should hold.
+- **Checked by a second way to the same answer:** `paths_walk_test.go` goes through made-up people's events one by one, by the rules above and with nothing from the query.
+- **Not on dashboards or in links yet:** `tile.user_flow_drawable` and `insight_tile.user_flow_drawable` refuse a tile and `chartURL` gives no link, until the app draws these.
 
 ## Top K
 
@@ -255,6 +268,16 @@ A public link leaves out what its page doesn't draw, and charts that list people
 - **The handler adds it to the finished answer**, so no stored dashboard answer holds one.
 - **It is `chart_url` because that comes before `result`.** An assistant gets an answer's fields in alphabetical order, and a client can cut a long answer short.
 - **`testdata/link-cases.json` is in the app too**, whose tests open the same links. Change both.
+
+## Guides for Assistants
+
+Clients cut a tool's description at 4,096 characters without saying so, and `query_insights`' was nearly that long. So it has a line for each insight type, with the question that type answers, and `get_insights_guide` (`InsightsService.GetGuide`) hands out the rest: how to ask for one type and how to read its answer. What a tool answers can be far longer than its description. The guide reads nothing of the project, but takes a `project_id` like every other tool.
+
+- **Three places for what an assistant has to know.** What holds for every type is in the comment on `rpc Query`: the time range, bots, `max_age`, `chart_url`. Which events and properties there are, and how to filter by them, is in the one on `rpc GetFilterSchema`. What concerns one type is in its guide, `internal/core/insights/guide/<type>.md`, which is built into the server.
+- **A new type needs both**, its guide (`TestEveryTypeHasAGuide`) and its line (`TestQueryInsightsHasALineForEveryType`). A new option of a type needs a sentence in the type's guide, and nothing in the line.
+- **A name in backticks has to exist** (`TestGuidesNameWhatExists`): a field that `query_insights` takes or answers, an enum value, a tool, or one of pug's own events and properties. So whoever renames one hears of the guide. Made-up names, such as "signup", are in quotes. The first value of an enum is written whole, as a request needs it, and the ones after it without their prefix.
+- **Each guide ends with a request that works**, which a test sends through the tool (`TestE2E_GuidesShowARequestThatWorks`). It leaves out `project_id`, which the tool's schema asks for and the test adds.
+- **An assistant can skip the guide.** So what a request gets wrong still has to be said by the rule that refuses it.
 
 ## Insights Filter Model
 
