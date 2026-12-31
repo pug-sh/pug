@@ -174,18 +174,23 @@ func TestIntegration_RollupCorrections(t *testing.T) {
 		WHERE project_id = 'once'`)
 	same("without rows", "deleted", "no events")
 
-	// The same, but only before the day that the finding is about.
-	for _, project := range []string{"one day", "one day left"} {
-		onBoth(`INSERT INTO %[1]s (project_id, %[2]s, kind, dim_name, dim_value, cookieless, bot, cnt, uniq_state)
-			SELECT '` + project + `', %[2]s, kind, dim_name, dim_value, cookieless, bot, cnt, uniq_state
+	// The same, but only before the day that the finding is about, and then only on that day.
+	for _, c := range []struct{ when, project, has, hasnt string }{
+		{"without rows in the earlier weeks", "one day", "=", "<"},
+		{"without rows on the day itself", "earlier weeks", "<", "="},
+	} {
+		for _, project := range []string{c.project, c.project + " left"} {
+			onBoth(`INSERT INTO %[1]s (project_id, %[2]s, kind, dim_name, dim_value, cookieless, bot, cnt, uniq_state)
+				SELECT '` + project + `', %[2]s, kind, dim_name, dim_value, cookieless, bot, cnt, uniq_state
+				FROM %[1]s
+				WHERE project_id = 'once' AND toDate(%[2]s) ` + c.has + ` '2026-04-07'`)
+		}
+		onBoth(`INSERT INTO %[1]s (project_id, %[2]s, kind, dim_name, dim_value, cookieless, bot, correction)
+			SELECT DISTINCT '` + c.project + ` left', %[2]s, kind, dim_name, dim_value, cookieless, bot, -3
 			FROM %[1]s
-			WHERE project_id = 'once' AND toDate(%[2]s) = '2026-04-07'`)
+			WHERE project_id = 'once' AND toDate(%[2]s) ` + c.hasnt + ` '2026-04-07'`)
+		same(c.when, c.project+" left", c.project, "windows", "windows of a country", "dimensions")
 	}
-	onBoth(`INSERT INTO %[1]s (project_id, %[2]s, kind, dim_name, dim_value, cookieless, bot, correction)
-		SELECT DISTINCT 'one day left', %[2]s, kind, dim_name, dim_value, cookieless, bot, -3
-		FROM %[1]s
-		WHERE project_id = 'once' AND toDate(%[2]s) < '2026-04-07'`)
-	same("without rows in the earlier weeks", "one day left", "one day", "windows", "windows of a country", "dimensions")
 
 	onBoth("SYSTEM START MERGES %[1]s")
 	onBoth("OPTIMIZE TABLE %[1]s FINAL")
