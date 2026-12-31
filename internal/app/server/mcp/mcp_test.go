@@ -1357,7 +1357,7 @@ func TestE2E_CheckTrackingHealth(t *testing.T) {
 	for _, c := range got.Checks {
 		said = append(said, strings.TrimPrefix(c.Kind, "TRACKING_CHECK_KIND_")+" "+strings.TrimPrefix(c.State, "TRACKING_CHECK_STATE_"))
 	}
-	if want := []string{"OLD_BROWSER_SDK OK", "EMAIL_ADDRESSES OK", "CLOCKS_AHEAD OK", "BEFORE_PROJECT OK", "STOPPED_EVENTS INFO", "NONSTANDARD_NAMES INFO"}; !slices.Equal(said, want) {
+	if want := []string{"OLD_BROWSER_SDK OK", "EMAIL_ADDRESSES OK", "CLOCKS_AHEAD OK", "BEFORE_PROJECT OK", "STOPPED_EVENTS INFO", "NONSTANDARD_NAMES INFO", "REPEATED_PAGE_VIEWS OK"}; !slices.Equal(said, want) {
 		t.Fatalf("checks = %q, want %q", said, want)
 	}
 	last := noon.AddDate(0, 0, -10).Format(time.RFC3339)

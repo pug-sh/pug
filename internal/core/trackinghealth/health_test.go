@@ -26,10 +26,10 @@ import (
 func TestMain(m *testing.M) { testutil.Main(m) }
 
 const (
-	// checkCount is how many checks there are. The last one, of names, reads
-	// twice, so emptyReads is how often they read a project with no events.
-	checkCount = 6
-	emptyReads = 7
+	// checkCount is how many checks there are, and emptyReads how often they read
+	// a project with no events.
+	checkCount = 7
+	emptyReads = 8
 )
 
 const (
@@ -56,8 +56,8 @@ func TestRunChecksKeepsTheAnswersOfTheOthers(t *testing.T) {
 	second := healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_EMAIL_ADDRESSES
 	passes := func(ctx context.Context) (*healthv1.TrackingCheck, error) {
 		deadline, set := ctx.Deadline()
-		if left := time.Until(deadline); !set || left > 9*time.Second || left < 7*time.Second {
-			t.Errorf("a check has %v left, set %t, want 9 seconds", left, set)
+		if left := time.Until(deadline); !set || left > 8*time.Second || left < 6*time.Second {
+			t.Errorf("a check has %v left, set %t, want 8 seconds", left, set)
 		}
 		return healthv1.TrackingCheck_builder{State: ok.Enum()}.Build(), nil
 	}
@@ -359,6 +359,8 @@ func TestCheckGoesOnAfterAPanic(t *testing.T) {
 }
 
 func TestAFailedReadCostsOnlyItsOwnCheck(t *testing.T) {
+	// The sixth check, of names, reads twice.
+	checkOf := [emptyReads]int{0, 1, 2, 3, 4, 5, 5, 6}
 	for fails := range emptyReads {
 		for _, partway := range []bool{false, true} {
 			fake := &fakeClickHouse{fails: fails, partway: partway}
@@ -367,7 +369,7 @@ func TestAFailedReadCostsOnlyItsOwnCheck(t *testing.T) {
 				t.Fatalf("read %d fails, partway %t: Check: %v", fails, partway, err)
 			}
 			want := slices.Repeat([]healthv1.TrackingCheckState{ok}, checkCount)
-			want[min(fails, checkCount-1)] = unknown
+			want[checkOf[fails]] = unknown
 			if got := states(resp.GetChecks()); !slices.Equal(got, want) {
 				t.Errorf("read %d fails, partway %t: states = %v, want %v", fails, partway, got, want)
 			}
