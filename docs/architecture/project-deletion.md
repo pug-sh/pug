@@ -281,9 +281,10 @@ Three things cover this, with no change to the ingest path.
    another round.
 3. **The 30-day watch.** 30 days is the streams' `max_age`. Until then, a worker
    coming back from a long outage, or a consumer recreated with
-   `deliver_policy: all`, could replay the project's messages. After it, no copy
-   exists anywhere in NATS. Only a worker that has waited for its database since
-   before then can still hold one.
+   `deliver_policy: all`, could replay the project's messages. After it, none is
+   left for a worker to read, and only a worker that has waited for its database
+   since before then can still hold one. A dead letter is kept for 30 days of its
+   own, so whatever sends one back to its stream must skip deleted projects.
 
 ## Usage and billing
 

@@ -54,12 +54,14 @@ func TestWorkersOutlastAStoreOutage(t *testing.T) {
 		stored[worker] = append(stored[worker], string(msg.Data()))
 		return nil
 	}
+	asked := make(chan struct{}, 2)
 	config := func(name string) natsdeps.WorkerConfig {
+		ask := sync.OnceFunc(func() { asked <- struct{}{} })
 		return natsdeps.WorkerConfig{
 			StreamName:        "events",
 			ConsumerName:      name,
 			DurableName:       name,
-			Concurrency:       2,
+			Concurrency:       1, // so one question says that the whole worker waits
 			ProcessingTimeout: 500 * time.Millisecond,
 			MaxDeliver:        2,
 			AckWait:           1500 * time.Millisecond,
@@ -70,27 +72,12 @@ func TestWorkersOutlastAStoreOutage(t *testing.T) {
 			DLQSubject:        natsdeps.DLQEventsSubject,
 			CheckStore: func(context.Context, error) error {
 				if down.Load() {
+					ask()
 					return errors.New("no answer")
 				}
 				return nil
 			},
 		}
-	}
-	batches, err := natsdeps.NewBatchWorker(config("batches"), func(_ context.Context, msgs []jetstream.Msg) []error {
-		errs := make([]error, len(msgs))
-		for i, msg := range msgs {
-			errs[i] = store("batches", msg)
-		}
-		return errs
-	}, client)
-	if err != nil {
-		t.Fatalf("NewBatchWorker: %v", err)
-	}
-	singles, err := natsdeps.NewWorker(config("singles"), func(_ context.Context, msg jetstream.Msg) error {
-		return store("singles", msg)
-	}, client)
-	if err != nil {
-		t.Fatalf("NewWorker: %v", err)
 	}
 	runCtx, stop := context.WithCancel(ctx)
 	var running sync.WaitGroup
@@ -98,16 +85,45 @@ func TestWorkersOutlastAStoreOutage(t *testing.T) {
 		stop()
 		running.Wait()
 	})
-	for _, w := range []natsdeps.Worker{batches, singles} {
-		natsdeps.SetStorePoll(w, 50*time.Millisecond)
-		running.Go(func() {
-			if err := w.Start(runCtx); err != nil {
-				t.Errorf("Start: %v", err)
+	// start returns once a new worker of each kind waits for the store.
+	start := func() {
+		t.Helper()
+		batches, err := natsdeps.NewBatchWorker(config("batches"), func(_ context.Context, msgs []jetstream.Msg) []error {
+			errs := make([]error, len(msgs))
+			for i, msg := range msgs {
+				errs[i] = store("batches", msg)
 			}
-		})
+			return errs
+		}, client)
+		if err != nil {
+			t.Fatalf("NewBatchWorker: %v", err)
+		}
+		singles, err := natsdeps.NewWorker(config("singles"), func(_ context.Context, msg jetstream.Msg) error {
+			return store("singles", msg)
+		}, client)
+		if err != nil {
+			t.Fatalf("NewWorker: %v", err)
+		}
+		for _, w := range []natsdeps.Worker{batches, singles} {
+			natsdeps.SetStorePoll(w, 50*time.Millisecond)
+			running.Go(func() {
+				if err := w.Start(runCtx); err != nil {
+					t.Errorf("Start: %v", err)
+				}
+			})
+		}
+		for range cap(asked) {
+			select {
+			case <-asked:
+			case <-time.After(20 * time.Second):
+				t.Fatal("a worker never asked for the store")
+			}
+		}
 	}
 
-	time.Sleep(3500 * time.Millisecond) // twice the ack wait and more
+	start()
+	time.Sleep(2 * time.Second) // past the ack wait
+	start()                     // NATS would hand these whatever the first ones don't hold
 	down.Store(false)
 
 	for _, worker := range []string{"batches", "singles"} {
