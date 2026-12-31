@@ -98,6 +98,11 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/dashboard.ideas.v1.IdeasService/Delete": authzspec.ProjGated(authz.ResourceIdea, authz.ActionDelete),
 	"/dashboard.ideas.v1.IdeasService/Test":   authzspec.ProjGated(authz.ResourceIdea, authz.ActionUpdate, "it stores what it finds, and reads up to a year"),
 
+	// --- dashboard.endpoints.v1.EndpointsService ---
+	"/dashboard.endpoints.v1.EndpointsService/List":   authzspec.ProjGated(authz.ResourceEndpoint, authz.ActionRead),
+	"/dashboard.endpoints.v1.EndpointsService/Create": authzspec.ProjGated(authz.ResourceEndpoint, authz.ActionCreate, "admin-only: pug then believes what the proxy says about visitors"),
+	"/dashboard.endpoints.v1.EndpointsService/Delete": authzspec.ProjGated(authz.ResourceEndpoint, authz.ActionDelete, "admin-only"),
+
 	// --- dashboard.insightshares.v1.InsightSharesService ---
 	"/dashboard.insightshares.v1.InsightSharesService/List":   authzspec.ProjGated(authz.ResourceInsightShare, authz.ActionRead),
 	"/dashboard.insightshares.v1.InsightSharesService/Create": authzspec.ProjGated(authz.ResourceInsightShare, authz.ActionCreate),

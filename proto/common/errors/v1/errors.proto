@@ -478,4 +478,17 @@ export enum ErrorReason {
   // recorded, it is still shorter than the project's minimum length, or it isn't
   // saved yet. Connect code is NOT_FOUND.
   ERROR_REASON_RECORDING_NOT_FOUND = 140;
+
+  // Endpoints.
+  // The project has no endpoint of that ID. Connect code is NOT_FOUND.
+  ERROR_REASON_ENDPOINT_NOT_FOUND = 154;
+  // The project already has all the endpoints it can have. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_ENDPOINT_LIMIT_REACHED = 155;
+  // The project already has an endpoint at that address. Connect code is
+  // ALREADY_EXISTS.
+  ERROR_REASON_ENDPOINT_TAKEN = 156;
+  // No proxy can run at that address: it isn't one, it has no path, or it isn't
+  // reached over https. Connect code is INVALID_ARGUMENT.
+  ERROR_REASON_ENDPOINT_ADDRESS_INVALID = 157;
 }

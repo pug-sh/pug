@@ -556,6 +556,10 @@ func TestRoleGatedRPCsAreGated(t *testing.T) {
 		"/dashboard.ideas.v1.IdeasService/Delete": true,
 		"/dashboard.ideas.v1.IdeasService/Test":   true,
 
+		"/dashboard.endpoints.v1.EndpointsService/List":   true,
+		"/dashboard.endpoints.v1.EndpointsService/Create": true,
+		"/dashboard.endpoints.v1.EndpointsService/Delete": true,
+
 		"/dashboard.insightshares.v1.InsightSharesService/List":   true,
 		"/dashboard.insightshares.v1.InsightSharesService/Create": true,
 		"/dashboard.insightshares.v1.InsightSharesService/Update": true,
@@ -634,6 +638,8 @@ func TestRoleGatedAdminOnlyRPCs(t *testing.T) {
 		"/dashboard.appverification.v1.AppVerificationService/Get":    true,
 		"/dashboard.appverification.v1.AppVerificationService/List":   true,
 		"/dashboard.appverification.v1.AppVerificationService/Revoke": true,
+		"/dashboard.endpoints.v1.EndpointsService/Create":             true,
+		"/dashboard.endpoints.v1.EndpointsService/Delete":             true,
 		"/dashboard.orgs.v1.OrgsService/UpdateDisplayName":            true,
 		"/dashboard.orgs.v1.OrgsService/InviteMember":                 true,
 		"/dashboard.orgs.v1.OrgsService/ResendInvite":                 true,
