@@ -818,6 +818,7 @@ func TestSelfWriteRPCs(t *testing.T) {
 		"/public.dashboards.v1.SharedDashboardsService/Query":            false,
 		"/public.dashboards.v1.SharedDashboardsService/Unlock":           false,
 		"/public.protocol.v1.ProtocolService/CheckCompatibility":         false,
+		"/public.endpoint.v1.EndpointService/Check":                      false,
 		"/dashboard.orgs.v1.OrgsService/List":                            false,
 		"/dashboard.orgs.v1.OrgsService/Create":                          true,
 		"/dashboard.orgs.v1.OrgsService/Leave":                           true,

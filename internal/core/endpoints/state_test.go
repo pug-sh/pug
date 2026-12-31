@@ -23,6 +23,12 @@ func TestState(t *testing.T) {
 		{"three failed calls after a right answer", Endpoint{
 			AnswerTime: ago(20 * time.Minute), Problem: ProblemUnreachable, ProblemTime: ago(15 * time.Minute), ProblemCount: 3,
 		}, Broken},
+		{"three failed calls in a few minutes", Endpoint{
+			AnswerTime: ago(20 * time.Minute), Problem: ProblemUnreachable, ProblemTime: ago(8*time.Minute - time.Second), ProblemCount: 3,
+		}, Ready},
+		{"three failed calls in eight minutes", Endpoint{
+			AnswerTime: ago(20 * time.Minute), Problem: ProblemUnreachable, ProblemTime: ago(8 * time.Minute), ProblemCount: 3,
+		}, Broken},
 		{"an event in the last day", Endpoint{EventTime: ago(24*time.Hour - time.Second)}, Working},
 		{"no event for a day", Endpoint{EventTime: ago(24 * time.Hour)}, Quiet},
 		{"no event for a day, but right answers", Endpoint{EventTime: ago(48 * time.Hour), AnswerTime: ago(time.Minute)}, Quiet},
@@ -44,6 +50,18 @@ func TestState(t *testing.T) {
 		{"one failed call, no event since", Endpoint{
 			EventTime: ago(55 * time.Minute), AnswerTime: ago(time.Hour), Problem: ProblemOtherAnswer, ProblemTime: ago(time.Minute), ProblemCount: 1,
 		}, Working},
+		{"some events after the site moved", Endpoint{
+			EventTime: ago(24*time.Hour - time.Second), AnswerTime: ago(26 * time.Hour), Problem: ProblemOtherAnswer, ProblemTime: ago(25 * time.Hour), ProblemCount: 300,
+		}, Working},
+		{"none for a day after those", Endpoint{
+			EventTime: ago(24 * time.Hour), AnswerTime: ago(26 * time.Hour), Problem: ProblemOtherAnswer, ProblemTime: ago(25 * time.Hour), ProblemCount: 300,
+		}, Broken},
+		{"a last event almost a day after the calls began to fail", Endpoint{
+			EventTime: ago(24*time.Hour + time.Second), AnswerTime: ago(49 * time.Hour), Problem: ProblemUnreachable, ProblemTime: ago(48 * time.Hour), ProblemCount: 300,
+		}, Broken},
+		{"a quiet weekend at a site that has refused the calls for longer", Endpoint{
+			EventTime: ago(24 * time.Hour), AnswerTime: ago(49 * time.Hour), Problem: ProblemRefused, ProblemTime: ago(48 * time.Hour), ProblemCount: 300,
+		}, Quiet},
 		{"it stopped passing on the visitor", Endpoint{
 			EventTime: ago(time.Minute), AnswerTime: ago(time.Hour), Problem: ProblemNoVisitor, ProblemTime: ago(2 * time.Minute), ProblemCount: 1,
 		}, Broken},

@@ -85,7 +85,11 @@ func open(t *testing.T) *office {
 	}
 	redis := testutil.SetupRedis(t).Client
 	repo := coreprojects.NewRepo(dbread.New(o.pg), redis)
-	o.service = coreendpoints.NewService(o.pg, redis, coreprojects.NewService(o.pg, o.pg, repo))
+	prover, err := coreendpoints.NewProver(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.service = coreendpoints.NewService(o.pg, redis, coreprojects.NewService(o.pg, o.pg, repo), coreendpoints.NewChecker(prover, false))
 	path, handler := endpointsv1connect.NewEndpointsServiceHandler(
 		NewServer(o.service), rpc.HandlerOptions(otel, authorizer, coreorgs.NewService(o.pg, o.pg, nil)))
 	mux := http.NewServeMux()

@@ -19,8 +19,10 @@ func (p Problem) certain() bool { return p == ProblemOtherPug || p == ProblemNoV
 const (
 	// eventsLast is how long an event proves that a proxy works.
 	eventsLast = 24 * time.Hour
-	// failuresInARow is how many calls have to fail before a proxy that worked counts as broken.
+	// failuresInARow is how many calls have to fail before a proxy that worked counts as broken, and failuresLast how long
+	// they have to go on, or somebody who asks for a call again and again would break it within seconds.
 	failuresInARow = 3
+	failuresLast   = 8 * time.Minute
 )
 
 // State is how a proxy is doing.
@@ -34,19 +36,25 @@ const (
 	Broken                   // it worked, and doesn't since ProblemTime
 )
 
+// callsMislead reports whether events still came a day after pug's calls began to fail, so that only the calls don't get
+// through. Before that, the events may be from visitors who still find a site at the place from which it moved.
+func (e Endpoint) callsMislead() bool { return e.EventTime.Sub(e.ProblemTime) >= eventsLast }
+
 // State goes by events before calls: a site can refuse pug's calls and still let every visitor through.
 func (e Endpoint) State(now time.Time) State {
 	if e.AnswerTime.IsZero() && e.EventTime.IsZero() {
 		return Waiting
 	}
-	stopped := e.ProblemCount >= failuresInARow && !e.AnswerTime.IsZero() && e.EventTime.Before(e.ProblemTime)
+	failing := e.ProblemCount >= failuresInARow && now.Sub(e.ProblemTime) >= failuresLast && !e.AnswerTime.IsZero()
 	switch {
-	case e.Problem.certain() || stopped:
+	case e.Problem.certain() || failing && e.EventTime.Before(e.ProblemTime):
 		return Broken
 	case e.EventTime.IsZero():
 		return Ready
 	case now.Sub(e.EventTime) < eventsLast:
 		return Working
+	case failing && !e.callsMislead():
+		return Broken
 	}
 	return Quiet
 }
