@@ -29,8 +29,12 @@ func TestEveryTypeHasAGuide(t *testing.T) {
 			continue
 		}
 		file := strings.ToLower(strings.TrimPrefix(insight.String(), "INSIGHT_TYPE_")) + ".md"
-		if strings.TrimSpace(guide.Text(insight)) == "" {
+		text := guide.Text(insight)
+		if strings.TrimSpace(text) == "" {
 			t.Errorf("%s has no guide: write internal/core/insights/guide/%s", insight, file)
+		}
+		if i := strings.IndexAny(text, "<>&"); i >= 0 {
+			t.Errorf("%s has a %q, which reaches assistants as an escape such as \\u003c", file, text[i])
 		}
 		files = slices.DeleteFunc(files, func(f string) bool { return f == file })
 	}

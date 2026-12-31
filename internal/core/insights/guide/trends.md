@@ -1,25 +1,76 @@
-Session insights (trends, segmentation or usual range with spec.session.metric, or session stats)
-take no events either, and only trends takes breakdowns: SESSION_METRIC_ENTRY and EXIT need exactly
-one.
+# Trends
 
-In trends, event_index is the event's index in spec.events. An event without a kind has a series per
-kind, or with combine_kinds one for all. With several events and a breakdown, every event keeps the
-values the first one counts most and adds the rest under "$others", so put first the event whose top
-values matter, not one without data.
+For each hour, day, week or month: how often an event happens, how many people do it, what a
+property of it adds up to, or a session metric. Also split by the values of properties.
 
-For what is typical of a property's values, trends and segmentation take AGGREGATION_TYPE_PERCENTILE
-(with percentile 50, the median), TRIMMED_AVG (the average without the lowest and the highest 5%),
-MODE (the most common value) and STDDEV, all of numbers. DISTINCT is how many different values there
-are, texts included. With these five, and with an average or a rate of sessions, each series of a
-trend has total, the number over all of time_range. Take it from there: it can't be made from the
-points, since a median of medians is no median.
+## How to ask
 
-To split a total by one property and each part by the next, such as revenue by $country and each
-country's by $city, set nest_breakdowns on a trend of one event's TOTAL or SUM, or of session.metric
-SESSIONS, with the breakdowns in that order. nested_totals then takes the place of series, over all
-of time_range: the first row is everything, and every row is followed by its parts, largest first.
-Each keeps breakdown_limit parts, and one with is_others adds up the rest. With three or more
-breakdowns ask for few, such as 5. By $channel and then $utmCampaign, split sessions, which have
-those of their first event. Don't split purchases by them: an event has those of its own page, and
-people usually buy on a later one than they land on. For what a campaign brought in, use retention
-as above.
+- `spec.events` has an entry for each line of the chart. `event.kind` names the event, and all of
+  `event.filters` have to fit. An event without a `kind` has a series per kind, or with
+  `combine_kinds` one for all.
+- `aggregation` says what to count: `AGGREGATION_TYPE_TOTAL`, how often, is what you get without
+  one. `UNIQUE_USERS` is how many people, and `PER_USER_AVG` how often each of them. `SUM`, `AVG`,
+  `MIN` and `MAX` go by the values of `aggregation_property`, such as the amount of a purchase.
+- For what is typical of those values, there are `PERCENTILE` (with `percentile` 50, the median),
+  `TRIMMED_AVG` (the average without the lowest and the highest 5%), `MODE` (the most common value)
+  and `STDDEV`, all of numbers. `DISTINCT` is how many different values there are, texts included.
+- `spec.breakdowns` splits each event by up to 5 properties. The 10 largest values are kept, or
+  `breakdown_limit` of them, and the rest are together under "$others". With an average and the
+  like, those with the most events count as largest. With several events, every event keeps the
+  values the first one counts most, so put first the event whose top values matter, not one without
+  data.
+- For sessions, set `spec.session.metric` and no events: `SESSION_METRIC_SESSIONS`, `AVG_DURATION`
+  in seconds, `BOUNCE_RATE` in percent or `AVG_EVENTS_PER_SESSION`. Breakdowns go by a session's
+  first event. `ENTRY` and `EXIT` count sessions by the value of their first or last one, and need
+  exactly one breakdown, such as `$pathname` for landing pages. `session.scope` says which events
+  count: with only `page_view`, a bounce is a visit of one page.
+- Only the page that a session begins on says where somebody came from. So by `$channel`,
+  `$referrerDomain` or `$utmCampaign`, split sessions and not purchases: an event has those of its
+  own page, and people usually buy on a later one than they land on. Don't filter sessions by them
+  either: `filter_groups` hold for each event, so only that page would be left. For what a campaign
+  brought in, take `INSIGHT_TYPE_RETENTION`.
+
+## How to read the answer
+
+- `trends.series` has an entry for each event and each combination of breakdown values.
+  `event_index` is the event's index in `spec.events`. A value in `breakdown` is empty for events
+  without the property.
+- `points` are by when an hour, day, week or month starts. One that is missing had no such event or
+  session. The last one is low as long as it isn't over.
+- Points of events and sessions can be added up, those of `UNIQUE_USERS` can't: somebody who came on
+  two days is in both. Ask `INSIGHT_TYPE_SEGMENTATION` for the people in all of `time_range`.
+- With `PERCENTILE`, `TRIMMED_AVG`, `MODE`, `DISTINCT`, `STDDEV`, and an average or a rate of
+  sessions, each series has `total`, the number over all of `time_range`. Take it from there: it
+  can't be made from the points, since a median of medians is no median.
+- `formulas` only tell a chart what to draw. Work their result out from the events' series.
+
+## Parts of parts
+
+To split a total by one property and each part by the next, such as revenue by `$country` and each
+country's by `$city`, set `nest_breakdowns` on a trend of one event's `TOTAL` or `SUM`, or of
+`session.metric` `SESSIONS`, with the breakdowns in that order. `nested_totals` then takes the place
+of `series`, over all of `time_range`: the first row is everything, and every row is followed by its
+parts, largest first. Each keeps `breakdown_limit` parts, and one with `is_others` adds up the rest.
+With three or more breakdowns ask for few, such as 5.
+
+## A request that works
+
+Revenue by day, for the five countries with the most and all others together. Take the project's own
+names.
+
+```json
+{
+  "spec": {
+    "insight_type": "INSIGHT_TYPE_TRENDS",
+    "events": [{
+      "event": {"kind": "purchase"},
+      "aggregation": "AGGREGATION_TYPE_SUM",
+      "aggregation_property": "amount"
+    }],
+    "breakdowns": [{"property": "$country"}],
+    "breakdown_limit": 5
+  },
+  "time_range": {"from": "2026-11-01T00:00:00+01:00", "to": "2026-12-01T00:00:00+01:00"},
+  "granularity": "GRANULARITY_DAY"
+}
+```

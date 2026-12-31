@@ -1,8 +1,11 @@
 // Package guide has a text for each type of insight that tells an assistant how to ask for it and
-// how to read the answer. Clients cut a tool's description at 4,096 characters, but not what a
-// tool answers, so query_insights has a line for each type and get_insights_guide hands out the
-// rest. What an assistant has to know about a type goes into the type's file here. An assistant
-// reads the whole file each time, so keep one to about 4,000 characters.
+// how to read the answer. Clients cut a tool's description at 4,096 characters, while its answer
+// can be far longer. So query_insights has a line for each type, and get_insights_guide hands out
+// the rest. What an assistant has to know about a type goes into the type's file here. It reads
+// the whole file each time, so keep one to about 4,000 characters.
+//
+// Names that an assistant has to spell right are in backticks, and have to exist. Made-up ones,
+// such as "signup", are in quotes. Each guide ends with a request that works.
 package guide
 
 import (

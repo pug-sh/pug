@@ -53,12 +53,42 @@ const (
 // InsightsServiceClient is a client for the shared.insights.v1.InsightsService service.
 type InsightsServiceClient interface {
 	// Query runs one insight over the project's events, by spec.insight_type. Before your
-	// first query of a type, read get_insights_guide for it.
-	// Link the numbers you give to chart_url, if set: it opens the same chart in pug.
-	// Per-granularity range caps apply. Leave max_age out for live numbers: with it, the
-	// answer can be from an earlier run, at computed_at.
-	// Bot traffic and crawler_request events are excluded unless spec.include_bots is true.
+	// first query of a type, read get_insights_guide for it: it says how to ask and how to
+	// read the answer.
+	//
+	// - INSIGHT_TYPE_TRENDS: how often something happens, how many people do it, what a
+	//   property of it adds up to, or a session metric, over time and by property values.
+	// - INSIGHT_TYPE_SEGMENTATION: any of these as one number for all of time_range.
+	// - INSIGHT_TYPE_FUNNEL: how many people go from one event to the next, and where they
+	//   stop.
+	// - INSIGHT_TYPE_RETENTION: who comes back after joining, or what they have paid since:
+	//   lifetime value (LTV) and return on ad spend (ROAS).
+	// - INSIGHT_TYPE_USER_FLOW: what people do in a session, step by step (a Sankey).
+	// - INSIGHT_TYPE_TOP_K: the most common values of a property, the events that happen
+	//   most, or the most active people.
+	// - INSIGHT_TYPE_MAP: a number for each country.
+	// - INSIGHT_TYPE_SESSION_STATS: how many sessions, how long, their bounce rate and their
+	//   events, all at once and beside an earlier period.
+	// - INSIGHT_TYPE_USUAL_RANGE: whether a count is normal for the time of day, such as
+	//   today's visitors so far.
+	// - INSIGHT_TYPE_HOW_OFTEN: how many times each person did something, or how much each
+	//   paid.
+	// - INSIGHT_TYPE_WEEKDAY_HOUR: in which hours of the week something happens.
+	//
 	// Call get_insights_filter_schema first for valid event kinds and property keys.
+	// Days, weeks (from Sunday) and months begin at midnight by the project's time_zone,
+	// which list_projects has. So give time_range in it, such as from
+	// 2026-11-01T00:00:00+01:00 to 2026-12-01T00:00:00+01:00 for all of November. Its end
+	// isn't included.
+	// Every type needs a granularity, and each allows a longest time_range:
+	// GRANULARITY_MINUTE 6 hours, HOUR 14 days, DAY 365 days, WEEK 1461 days and MONTH 3652
+	// days.
+	// Bot traffic and crawler_request events are excluded unless spec.include_bots is true.
+	// Visitors who refuse cookies get a new id every day, so counts of people leave them out
+	// unless spec.include_cookieless is true. Counts of events and sessions have them.
+	// Leave max_age out for live numbers: with it, the answer can be from an earlier run, at
+	// computed_at.
+	// Link the numbers you give to chart_url, if set: it opens the same chart in pug.
 	Query(context.Context, *connect.Request[v1.QueryRequest]) (*connect.Response[v1.QueryResponse], error)
 	// SegmentUsers returns a paginated page of the distinct ids of the users who
 	// performed a given set of events (with optional filters) in a time range: the
@@ -81,11 +111,11 @@ type InsightsServiceClient interface {
 	// operator's published ranges) or unchecked (no ranges or no usable IP to check).
 	//
 	// Amounts are added up as they are, since pug converts no currencies. When an event has
-	// a currency property, filter on one, spelled as the events have it: retention lists the
-	// codes it found as currency_codes, in upper case.
+	// a currency property, filter on one, spelled as the events have it.
 	//
-	// Web events have $utmCampaign only while the page's address does, so most sign-ups have
-	// none. pug's app SDKs send no $utmCampaign.
+	// On web events, $channel, $referrerDomain and the $utm properties are about the page an
+	// event happened on. So only the first page of a visit says where somebody came from, and
+	// most sign-ups have no $utmCampaign. pug's app SDKs send none at all.
 	// buf:lint:ignore RPC_REQUEST_STANDARD_NAME
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
@@ -180,12 +210,42 @@ func (c *insightsServiceClient) GetGuide(ctx context.Context, req *connect.Reque
 // InsightsServiceHandler is an implementation of the shared.insights.v1.InsightsService service.
 type InsightsServiceHandler interface {
 	// Query runs one insight over the project's events, by spec.insight_type. Before your
-	// first query of a type, read get_insights_guide for it.
-	// Link the numbers you give to chart_url, if set: it opens the same chart in pug.
-	// Per-granularity range caps apply. Leave max_age out for live numbers: with it, the
-	// answer can be from an earlier run, at computed_at.
-	// Bot traffic and crawler_request events are excluded unless spec.include_bots is true.
+	// first query of a type, read get_insights_guide for it: it says how to ask and how to
+	// read the answer.
+	//
+	// - INSIGHT_TYPE_TRENDS: how often something happens, how many people do it, what a
+	//   property of it adds up to, or a session metric, over time and by property values.
+	// - INSIGHT_TYPE_SEGMENTATION: any of these as one number for all of time_range.
+	// - INSIGHT_TYPE_FUNNEL: how many people go from one event to the next, and where they
+	//   stop.
+	// - INSIGHT_TYPE_RETENTION: who comes back after joining, or what they have paid since:
+	//   lifetime value (LTV) and return on ad spend (ROAS).
+	// - INSIGHT_TYPE_USER_FLOW: what people do in a session, step by step (a Sankey).
+	// - INSIGHT_TYPE_TOP_K: the most common values of a property, the events that happen
+	//   most, or the most active people.
+	// - INSIGHT_TYPE_MAP: a number for each country.
+	// - INSIGHT_TYPE_SESSION_STATS: how many sessions, how long, their bounce rate and their
+	//   events, all at once and beside an earlier period.
+	// - INSIGHT_TYPE_USUAL_RANGE: whether a count is normal for the time of day, such as
+	//   today's visitors so far.
+	// - INSIGHT_TYPE_HOW_OFTEN: how many times each person did something, or how much each
+	//   paid.
+	// - INSIGHT_TYPE_WEEKDAY_HOUR: in which hours of the week something happens.
+	//
 	// Call get_insights_filter_schema first for valid event kinds and property keys.
+	// Days, weeks (from Sunday) and months begin at midnight by the project's time_zone,
+	// which list_projects has. So give time_range in it, such as from
+	// 2026-11-01T00:00:00+01:00 to 2026-12-01T00:00:00+01:00 for all of November. Its end
+	// isn't included.
+	// Every type needs a granularity, and each allows a longest time_range:
+	// GRANULARITY_MINUTE 6 hours, HOUR 14 days, DAY 365 days, WEEK 1461 days and MONTH 3652
+	// days.
+	// Bot traffic and crawler_request events are excluded unless spec.include_bots is true.
+	// Visitors who refuse cookies get a new id every day, so counts of people leave them out
+	// unless spec.include_cookieless is true. Counts of events and sessions have them.
+	// Leave max_age out for live numbers: with it, the answer can be from an earlier run, at
+	// computed_at.
+	// Link the numbers you give to chart_url, if set: it opens the same chart in pug.
 	Query(context.Context, *connect.Request[v1.QueryRequest]) (*connect.Response[v1.QueryResponse], error)
 	// SegmentUsers returns a paginated page of the distinct ids of the users who
 	// performed a given set of events (with optional filters) in a time range: the
@@ -208,11 +268,11 @@ type InsightsServiceHandler interface {
 	// operator's published ranges) or unchecked (no ranges or no usable IP to check).
 	//
 	// Amounts are added up as they are, since pug converts no currencies. When an event has
-	// a currency property, filter on one, spelled as the events have it: retention lists the
-	// codes it found as currency_codes, in upper case.
+	// a currency property, filter on one, spelled as the events have it.
 	//
-	// Web events have $utmCampaign only while the page's address does, so most sign-ups have
-	// none. pug's app SDKs send no $utmCampaign.
+	// On web events, $channel, $referrerDomain and the $utm properties are about the page an
+	// event happened on. So only the first page of a visit says where somebody came from, and
+	// most sign-ups have no $utmCampaign. pug's app SDKs send none at all.
 	// buf:lint:ignore RPC_REQUEST_STANDARD_NAME
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
