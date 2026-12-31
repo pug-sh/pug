@@ -113,6 +113,8 @@ enum DashboardTileViewMode {
   // view turns its spec's nest_breakdowns on, if the spec can have it, and saving one with any
   // other view turns it off.
   DASHBOARD_TILE_VIEW_MODE_SUNBURST = 12;
+  // The only view a new and lost insight can take. A dashboard by the hour shows it by day.
+  DASHBOARD_TILE_VIEW_MODE_NEW_AND_LOST = 13;
 }
 
 // ComparePeriod selects an automatic comparison window for KPI / trend tiles.

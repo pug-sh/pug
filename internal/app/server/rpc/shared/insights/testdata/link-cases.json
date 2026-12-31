@@ -221,6 +221,43 @@
     "q": "rB-x6go_CAMSEgoQCg5wcm9kdWN0X3ZpZXdlZBIfCh0KCHB1cmNoYXNlEhEKBmFtb3VudBAKGgMxMDAoAjoECID1JEABEhAKBgio3rHYBhIGCJi90dkGGAM"
   },
   {
+    "name": "a funnel by how people pay, which its second step says",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_FUNNEL",
+        "events": [
+          {
+            "event": {
+              "kind": "product_viewed"
+            }
+          },
+          {
+            "event": {
+              "kind": "payment_started"
+            }
+          },
+          {
+            "event": {
+              "kind": "order_paid"
+            }
+          }
+        ],
+        "breakdowns": [
+          {
+            "property": "payment_method"
+          }
+        ],
+        "breakdownStep": 2
+      },
+      "timeRange": {
+        "from": "2026-12-01T00:00:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "zqnS1QpQCAMSEgoQCg5wcm9kdWN0X3ZpZXdlZBITChEKD3BheW1lbnRfc3RhcnRlZBIOCgwKCm9yZGVyX3BhaWQaEAoOcGF5bWVudF9tZXRob2S4AQISEAoGCICcuNgGEgYImL3R2QYYAw"
+  },
+  {
     "name": "a funnel that counts each try",
     "question": {
       "spec": {

@@ -1999,7 +1999,9 @@ type ProfileListFunnelCondition_builder struct {
 	// Optional. The last step unless set.
 	MaxStep *int32
 	// Optional. One of the chart's FunnelSeries.breakdown, sent back, to keep only the people in that
-	// series. Nobody can be listed by "$others", the values beyond breakdown_limit together.
+	// series. Nobody can be listed by "$others", the values beyond breakdown_limit together. With
+	// spec.breakdown_step, whoever never got to that step has no values: leave this out and set
+	// max_step to the step before it.
 	Breakdown map[string]string
 }
 

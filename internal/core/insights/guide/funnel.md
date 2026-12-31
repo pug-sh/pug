@@ -17,8 +17,12 @@ How many people go from one event to the next, and where they stop.
   time. Without it, every step has to be in `time_range`, and whoever starts shortly before its end
   has less time than the others.
 - `spec.breakdowns` compares people by the value of their first step, such as `$os`. The 10 largest
-  values are kept, or `breakdown_limit` of them, and the rest are together under "$others". A
-  property that only a later step has, such as how somebody paid, doesn't split them.
+  values are kept, or `breakdown_limit` of them, and the rest are together under "$others".
+- `spec.breakdown_step` takes these values from a later step, counted from 1. Set it if the first
+  step doesn't have the property, such as how somebody pays: that isn't known when they look at a
+  product. `get_insights_filter_schema` for a step's event says which properties it has. It can't be
+  the last step, since nothing comes after that one to compare. For that one, ask for a trend of its
+  event with the same breakdown.
 - `filter_groups` hold for every step. What only the first one has, such as `$referrerDomain` or
   `$utmCampaign`, goes into that step's `event.filters`.
 - `include_step_timing` adds how long people took from each step to the next.
@@ -32,6 +36,8 @@ How many people go from one event to the next, and where they stop.
 - `funnel.series` has an entry for each breakdown value, or a single one without breakdowns. It is
   empty if nobody did any of the steps, or with breakdowns the first one. That means 0 people, and
   nothing is missing from the answer.
+- With `breakdown_step`, everybody in a series got to that step, so divide the later steps by it and
+  not by the first. The series with `before_breakdown_step` is whoever began and never got there.
 - `total` in `steps` is how many people got to a step, so divide it by that of the first step, or by
   that of the step before to see where they stop.
 - `event_names` says what each saved event is called, by its `event.kind`. Say that, never the id.
