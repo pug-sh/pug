@@ -23,6 +23,8 @@ and how many of the period before were lost.
   in the period before, and `stayed_count` who did it then too. The three add up to everybody.
 - `lost_count` is who did it in the period before and not in this one. They can still come back
   later. It is absent until the period is over.
+- Only `new_count` can be added up over several periods. The others count somebody again each time
+  they stay, are lost or come back.
 - Whoever came only before `history_start_time` counts as new. So don't take the first periods after
   it for growth.
 - There is no `chart_url`.
