@@ -104,6 +104,9 @@ func everyInsight() map[string]*insightsv1.InsightQuerySpec {
 			},
 			NestBreakdowns: proto.Bool(true),
 		}.Build(),
+		"a usual range": insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(), Events: eventQueries("view"), IncludeUsualRange: proto.Bool(true),
+		}.Build(),
 		"lifetime value": insightsv1.InsightQuerySpec_builder{
 			InsightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION.Enum(), Events: spent,
 			RetentionMeasure: insightsv1.RetentionMeasure_RETENTION_MEASURE_PER_PERSON.Enum(),
