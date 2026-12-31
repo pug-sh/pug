@@ -2,7 +2,9 @@ package erasure
 
 import (
 	"database/sql"
+	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -77,13 +79,13 @@ func (f *fixture) known(t *testing.T) map[string]known {
 	return people
 }
 
-// late puts a row where one lands that the backfill read before somebody's erasure and
-// wrote after it.
-func (f *fixture) late(t *testing.T, distinctID string) {
+// late puts a row for each person where one lands that the backfill read before their
+// erasure and wrote after it.
+func (f *fixture) late(t *testing.T, distinctIDs ...string) {
 	t.Helper()
 	if err := f.ch.Conn.Exec(t.Context(), "INSERT INTO "+statesTable+" (project_id, distinct_id, bot, last_place_state)"+
-		" SELECT ?, ?, 0, argMaxState(('IN', '', 'Kochi'), now64(3))", f.projectID, distinctID); err != nil {
-		t.Fatalf("insert the late row: %v", err)
+		" SELECT ?, id, 0, argMaxState(('IN', '', 'Kochi'), now64(3)) FROM (SELECT arrayJoin(?) AS id) GROUP BY id", f.projectID, distinctIDs); err != nil {
+		t.Fatalf("insert the late rows: %v", err)
 	}
 }
 
@@ -162,48 +164,66 @@ func TestBackfillTakesBackWhatAnErasureMissed(t *testing.T) {
 	}
 }
 
-// TestBackfillTakesBackAfterACompletedRequest has a request complete before the
-// backfill writes its late row. Nothing holds that request open any more, and the row
-// goes all the same.
-func TestBackfillTakesBackAfterACompletedRequest(t *testing.T) {
+// TestBackfillTakesBackWhatNoRequestWaitsFor has a pass see the delete on the activity
+// table done before the backfill writes its late row. The request is still open then,
+// for events, and completes beside that row, since no pass looks at this table again.
+// The row goes all the same, once ClickHouse gets to it.
+func TestBackfillTakesBackWhatNoRequestWaitsFor(t *testing.T) {
 	f := newFixture(t)
 	pid := f.profile(t, "erased")
 	f.visit(t, "erased")
+	f.stopMerges(t, "events")
 	id := f.request(t, text(pid), text("erased"))
 	f.pass(t)
-	f.waitForDeletes(t)
-	f.pass(t)
-	f.wantCompleted(t, id)
+	f.waitForDeletesOn(t, statesTable)
+	f.passAt(t, time.Now().Add(6*time.Minute))
+	if o := f.outcome(t, id); o.completed || !slices.Contains(o.doneTables, statesTable) {
+		t.Fatalf("completed is %t and the request is done with %v, want an open one that is done with %s", o.completed, o.doneTables, statesTable)
+	}
 
 	f.late(t, "erased")
+	f.stopMerges(t, statesTable)
 	f.backfill(t)
+	f.startMerges(t, "events")
+	f.waitForDeletesOn(t, "events")
+	f.passAt(t, time.Now().Add(12*time.Minute))
+	f.wantCompleted(t, id)
+	if got, want := f.known(t), map[string]known{"erased": {place: "Kochi"}}; !maps.Equal(got, want) {
+		t.Errorf("beside the completed request the activity table says %v, want %v", got, want)
+	}
+	f.startMerges(t, statesTable)
 	f.waitForDeletes(t)
 	if got := f.known(t); len(got) != 0 {
 		t.Errorf("the activity table says %v, want nothing", got)
 	}
 }
 
-// TestBackfillTakesBackTheLongestDelete runs after an erasure whose delete is as long
-// as one gets, of identifiers that ClickHouse writes twice as long as they are. Listed
-// in system.mutations, it is longer than a statement may be unless a query says so.
-func TestBackfillTakesBackTheLongestDelete(t *testing.T) {
+// TestBackfillTakesBackAFullDelete runs after a delete of as many people as erasure
+// puts into one, by identifiers that ClickHouse writes almost twice as long as they
+// are. What takes their rows back is longer than a statement may be unless a query
+// says so.
+func TestBackfillTakesBackAFullDelete(t *testing.T) {
 	f := newFixture(t)
-	// The driver sends a newline as it is, and a quote with a backslash.
-	erased := strings.Repeat("\n", 2*len(longestIdentifier(f.projectID, f.svc.lim)))
-	f.visit(t, erased)
-	f.frozenRequest(t, f.projectID, "", erased)
+	erased := make([]string, f.svc.lim.tuples)
+	for i := range erased {
+		erased[i] = fmt.Sprintf("%03d%s", i, strings.Repeat("\n", 44))
+	}
+	f.frozenRequest(t, f.projectID, "", erased...)
 	f.pass(t)
 	f.waitForDeletesOn(t, statesTable)
-	var listed uint64
-	if err := f.ch.Conn.QueryRow(t.Context(), "SELECT max(length(command)) FROM system.mutations WHERE database = currentDatabase() AND table = ?",
-		statesTable).Scan(&listed); err != nil {
+	var deletes, listed uint64
+	if err := f.ch.Conn.QueryRow(t.Context(), "SELECT count(), max(length(command)) FROM system.mutations WHERE database = currentDatabase() AND table = ?",
+		statesTable).Scan(&deletes, &listed); err != nil {
 		t.Fatalf("measure the delete: %v", err)
 	}
-	if listed < 250<<10 {
-		t.Fatalf("the delete is listed with %d bytes, so this proves nothing", listed)
+	if deletes != 1 || listed < 200<<10 {
+		t.Fatalf("%d deletes of up to %d bytes, want a single long one", deletes, listed)
 	}
 
-	f.late(t, erased)
+	f.late(t, erased...)
+	if got := f.known(t); len(got) != len(erased) {
+		t.Fatalf("the activity table has %d people, want the %d late rows", len(got), len(erased))
+	}
 	f.backfill(t)
 	f.waitForDeletesOn(t, statesTable)
 	if got := f.known(t); len(got) != 0 {
