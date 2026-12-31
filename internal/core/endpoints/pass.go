@@ -108,9 +108,9 @@ func (w *Watcher) Pass(ctx context.Context, due []Due, now time.Time) (res PassR
 			continue
 		}
 		row, err := w.write.SetEndpointCheck(ctx, dbwrite.SetEndpointCheckParams{
-			Problem: string(f.problem), Proxy: f.proxy, ProjectID: f.projectID, ID: f.before.ID,
+			Problem: string(f.problem), Proxy: f.proxy, ProjectID: f.projectID, ID: f.before.ID, CheckTime: postgres.NewTimestamptz(f.before.CheckTime),
 		})
-		if errors.Is(err, pgx.ErrNoRows) { // deleted in the meantime
+		if errors.Is(err, pgx.ErrNoRows) { // deleted, or called again since, whose answer is the newer
 			continue
 		}
 		if err != nil {

@@ -247,7 +247,8 @@ type CheckResponse_builder struct {
 
 	// The challenge signed with a key of this pug's servers alone. Absent without a challenge.
 	Proof []byte
-	// Whether the call says who the visitor is, and names somebody else than whoever made the connection. Without that,
+	// Whether the call says who the visitor is. An address that can't be a visitor's doesn't count, and neither does one that
+	// X-Forwarded-For lists after the visitor's: that is the proxy's own, or a CDN's in front of the site. Without a visitor,
 	// everybody who comes this way gets the proxy's place and network.
 	VisitorPassedOn *bool
 	// The kind of proxy and its version, as cloudflare/1, if it says so.

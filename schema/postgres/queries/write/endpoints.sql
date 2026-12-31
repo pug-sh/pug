@@ -27,8 +27,8 @@ where project_id = @project_id and id = @id and (check_time is null or check_tim
 returning *;
 
 -- name: SetEndpointCheck :one
--- Notes what the call found: a problem, or '' for the right answer. seen_by is who sees it in Settings, and '' for a call that
--- nobody asked for.
+-- Notes what the call that began at check_time found: a problem, or '' for the right answer. No row if another has begun
+-- since, whose answer is the newer. seen_by is who sees it in Settings, and '' for a call that nobody asked for.
 update endpoints
 set problem = @problem::text,
   problem_time = case when @problem::text <> '' then coalesce(problem_time, now()) end,
@@ -36,7 +36,7 @@ set problem = @problem::text,
   answer_time = case when @problem::text <> '' then answer_time else now() end,
   told = case when told = '' and @problem::text = '' and created_by = @seen_by::text then 'works' else told end,
   proxy = coalesce(nullif(@proxy::text, ''), proxy)
-where project_id = @project_id and id = @id
+where project_id = @project_id and id = @id and check_time = @check_time
 returning *;
 
 -- name: SetEndpointTold :exec

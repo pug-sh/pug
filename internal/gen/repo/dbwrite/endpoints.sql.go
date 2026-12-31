@@ -93,7 +93,7 @@ set problem = $1::text,
   answer_time = case when $1::text <> '' then answer_time else now() end,
   told = case when told = '' and $1::text = '' and created_by = $2::text then 'works' else told end,
   proxy = coalesce(nullif($3::text, ''), proxy)
-where project_id = $4 and id = $5
+where project_id = $4 and id = $5 and check_time = $6
 returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, stop_told_time
 `
 
@@ -103,10 +103,11 @@ type SetEndpointCheckParams struct {
 	Proxy     string
 	ProjectID string
 	ID        string
+	CheckTime pgtype.Timestamptz
 }
 
-// Notes what the call found: a problem, or ” for the right answer. seen_by is who sees it in Settings, and ” for a call that
-// nobody asked for.
+// Notes what the call that began at check_time found: a problem, or ” for the right answer. No row if another has begun
+// since, whose answer is the newer. seen_by is who sees it in Settings, and ” for a call that nobody asked for.
 func (q *Queries) SetEndpointCheck(ctx context.Context, arg SetEndpointCheckParams) (Endpoint, error) {
 	row := q.db.QueryRow(ctx, setEndpointCheck,
 		arg.Problem,
@@ -114,6 +115,7 @@ func (q *Queries) SetEndpointCheck(ctx context.Context, arg SetEndpointCheckPara
 		arg.Proxy,
 		arg.ProjectID,
 		arg.ID,
+		arg.CheckTime,
 	)
 	var i Endpoint
 	err := row.Scan(

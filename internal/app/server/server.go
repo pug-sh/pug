@@ -118,6 +118,7 @@ import (
 	"github.com/pug-sh/pug/internal/gen/proto/shared/savedevents/v1/savedeventsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/trackinghealth/v1/sharedtrackinghealthv1connect"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/httpx"
 	"github.com/pug-sh/pug/internal/slogx"
 	"github.com/pug-sh/pug/internal/useragent"
 	"github.com/pug-sh/pug/internal/version"
@@ -455,7 +456,7 @@ func start(ctx context.Context, d *deps) error {
 	// the interceptor chain) carry an error_id too. ReadTimeout stays unset: it
 	// would cap the body as tightly as the headers, and WithRequestLimits already
 	// bounds the body's size and time.
-	api, err := forProxies(ctx, mux)
+	api, err := forProxies(ctx, mux, httpx.NewClient(10*time.Second))
 	if err != nil {
 		return err
 	}

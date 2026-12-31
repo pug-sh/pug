@@ -46,7 +46,7 @@ type file struct {
 
 // Files are the CDN's files, each fetched when it is first asked for. A version's files never change.
 type Files struct {
-	cdn      string // without a slash at the end
+	cdn      string // https, without a slash at the end
 	client   *http.Client
 	fetching singleflight.Group
 	fetches  chan struct{}
@@ -57,7 +57,20 @@ type Files struct {
 }
 
 func New(cdn string, client *http.Client) *Files {
-	return &Files{cdn: cdn, client: client, fetches: make(chan struct{}, maxFetches), files: map[string]*file{}}
+	secure := *client
+	secure.CheckRedirect = stayOnHTTPS
+	return &Files{cdn: cdn, client: &secure, fetches: make(chan struct{}, maxFetches), files: map[string]*file{}}
+}
+
+// stayOnHTTPS refuses a redirect to plain http, where anybody on the way could change the script that customers' sites run.
+func stayOnHTTPS(to *http.Request, before []*http.Request) error {
+	switch {
+	case to.URL.Scheme != "https":
+		return errors.New("the CDN redirects away from https")
+	case len(before) >= 10: // as net/http has it without a rule of ours
+		return errors.New("the CDN redirects in circles")
+	}
+	return nil
 }
 
 // Wrap answers for the files, and leaves every other request to next.
@@ -80,7 +93,7 @@ func (f *Files) Wrap(next http.Handler) http.Handler {
 		h := w.Header()
 		h.Set("Content-Type", "text/javascript; charset=utf-8")
 		h.Set("Cache-Control", "public, max-age=31536000, immutable")
-		// The script tag has a checksum, which a browser only looks at with this.
+		// A script tag with a checksum (integrity) runs only if every site may read the file.
 		h.Set("Access-Control-Allow-Origin", "*")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("ETag", found.etag)

@@ -48,7 +48,7 @@ func TestNewEndpointCheck(t *testing.T) {
 var theAPI = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "the API") })
 
 func TestSDKCallsThroughProxies(t *testing.T) {
-	cdn := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	cdn := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer cdn.Close()
 	forSDKs := []string{
 		"sdk.events.v1.EventsService", "sdk.profiles.v1.ProfilesSDKService", "sdk.recordings.v1.RecordingsService",
@@ -56,7 +56,7 @@ func TestSDKCallsThroughProxies(t *testing.T) {
 	}
 	for _, setting := range []string{"", cdn.URL} {
 		t.Setenv("PUG_SDK_CDN_URL", setting)
-		h, err := forProxies(t.Context(), theAPI)
+		h, err := forProxies(t.Context(), theAPI, cdn.Client())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -92,7 +92,7 @@ func TestSDKCallsThroughProxies(t *testing.T) {
 }
 
 func TestSDKFiles(t *testing.T) {
-	cdn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "from "+r.URL.Path) }))
+	cdn := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "from "+r.URL.Path) }))
 	defer cdn.Close()
 	for setting, want := range map[string]string{
 		"":              "the API",
@@ -100,7 +100,7 @@ func TestSDKFiles(t *testing.T) {
 		cdn.URL + "/x/": "from /x/v0.1.16/pug.min.js",
 	} {
 		t.Setenv("PUG_SDK_CDN_URL", setting)
-		h, err := forProxies(t.Context(), theAPI)
+		h, err := forProxies(t.Context(), theAPI, cdn.Client())
 		if err != nil {
 			t.Fatalf("%q: %v", setting, err)
 		}
@@ -112,10 +112,14 @@ func TestSDKFiles(t *testing.T) {
 			}
 		}
 	}
-	for _, setting := range []string{"cdn.example.com", "https://", "ftp://cdn.example.com", "https://cdn.example.com/?x=1", "https://cdn.example.com/#x", "https://cdn example"} {
+	for _, setting := range []string{
+		"cdn.example.com", "https://", "http://cdn.example.com", "ftp://cdn.example.com", "https://cdn.example.com/?x=1", "https://cdn.example.com/#x",
+		"https://cdn example", "https://acme:hunter2@cdn.example.com", "https://hunter2@cdn.example.com", "https://acme:hunter2@cdn example",
+	} {
 		t.Setenv("PUG_SDK_CDN_URL", setting)
-		if _, err := forProxies(t.Context(), theAPI); err == nil || !strings.Contains(err.Error(), "PUG_SDK_CDN_URL") {
-			t.Errorf("PUG_SDK_CDN_URL=%q: %v, want a startup error that names it", setting, err)
+		// A password may be in it, and the error goes into the log.
+		if _, err := forProxies(t.Context(), theAPI, cdn.Client()); err == nil || !strings.Contains(err.Error(), "PUG_SDK_CDN_URL") || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("PUG_SDK_CDN_URL=%q: %v, want a startup error that names it, without its value", setting, err)
 		}
 	}
 }

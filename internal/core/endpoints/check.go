@@ -144,14 +144,7 @@ func (s *Service) Check(ctx context.Context, projectID, customerID, id string) (
 	defer func() { recordFailure(ctx, "check", err) }()
 	due, err := s.write.StartEndpointCheck(ctx, dbwrite.StartEndpointCheckParams{ProjectID: projectID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
-		row, err := s.read.GetEndpoint(ctx, dbread.GetEndpointParams{ProjectID: projectID, ID: id})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return Endpoint{}, ErrNotFound
-		}
-		if err != nil {
-			return Endpoint{}, fmt.Errorf("read endpoint %s: %w", id, err)
-		}
-		return decode(row), nil
+		return s.get(ctx, projectID, id)
 	}
 	if err != nil {
 		return Endpoint{}, fmt.Errorf("start the check of endpoint %s: %w", id, err)
@@ -161,13 +154,25 @@ func (s *Service) Check(ctx context.Context, projectID, customerID, id string) (
 		return Endpoint{}, fmt.Errorf("call endpoint %s: %w", id, err)
 	}
 	row, err := s.write.SetEndpointCheck(ctx, dbwrite.SetEndpointCheckParams{
-		Problem: string(problem), Proxy: proxy, SeenBy: customerID, ProjectID: projectID, ID: id,
+		Problem: string(problem), Proxy: proxy, SeenBy: customerID, ProjectID: projectID, ID: id, CheckTime: due.CheckTime,
 	})
-	if errors.Is(err, pgx.ErrNoRows) { // deleted in the meantime
-		return Endpoint{}, ErrNotFound
+	if errors.Is(err, pgx.ErrNoRows) { // another call has begun since, or the endpoint is gone
+		return s.get(ctx, projectID, id)
 	}
 	if err != nil {
 		return Endpoint{}, fmt.Errorf("note the check of endpoint %s: %w", id, err)
 	}
 	return decode(dbread.Endpoint(row)), nil
+}
+
+// get returns an endpoint as pug last found it, or ErrNotFound.
+func (s *Service) get(ctx context.Context, projectID, id string) (Endpoint, error) {
+	row, err := s.read.GetEndpoint(ctx, dbread.GetEndpointParams{ProjectID: projectID, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Endpoint{}, ErrNotFound
+	}
+	if err != nil {
+		return Endpoint{}, fmt.Errorf("read endpoint %s: %w", id, err)
+	}
+	return decode(row), nil
 }
