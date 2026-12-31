@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
@@ -99,9 +100,12 @@ func ExecuteQuery(
 		resp.SetSegmentation(insightsv1.SegmentationResult_builder{Total: proto.Float64(value)}.Build())
 
 	case insightsv1.InsightType_INSIGHT_TYPE_FUNNEL:
-		result, err := executor.funnel(ctx, projectID, req)
+		result, err := executor.funnel(ctx, projectID, req, now)
 		if err != nil {
 			return nil, err
+		}
+		if final := finalTime(req.GetTimeRange().GetTo().AsTime(), req.GetSpec().GetConversionWindow().AsDuration(), now); !final.IsZero() {
+			result.SetFinalTime(timestamppb.New(final))
 		}
 		resp.SetFunnel(result)
 

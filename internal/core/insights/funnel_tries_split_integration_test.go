@@ -21,8 +21,8 @@ import (
 
 // stepEvents counts each step's events, and those of them that belong to no try, by a query of its own. A funnel by try
 // counts them along with everything else, and has to come to the same.
-func (e *Executor) stepEvents(ctx context.Context, projectID string, req *insightsv1.QueryRequest) ([]*insightsv1.FunnelStepEvents, error) {
-	sql, args, err := stepEventsQuery(req, projectID)
+func (e *Executor) stepEvents(ctx context.Context, projectID string, req *insightsv1.QueryRequest, now time.Time) ([]*insightsv1.FunnelStepEvents, error) {
+	sql, args, err := stepEventsQuery(req, projectID, now)
 	if err != nil {
 		return nil, err
 	}
@@ -42,8 +42,8 @@ func (e *Executor) stepEvents(ctx context.Context, projectID string, req *insigh
 	return steps, nil
 }
 
-func stepEventsQuery(req *insightsv1.QueryRequest, projectID string) (string, []any, error) {
-	scan, err := newFunnelScan(req, projectID)
+func stepEventsQuery(req *insightsv1.QueryRequest, projectID string, now time.Time) (string, []any, error) {
+	scan, err := newFunnelScan(req, projectID, now)
 	if err != nil {
 		return "", nil, err
 	}
@@ -125,7 +125,7 @@ func TestIntegration_ASplitFunnelTimesAPartOfAllItsTries(t *testing.T) {
 		t.Errorf("got  %v\nwant %v", got, want)
 	}
 
-	counted, err := executor.stepEvents(ctx, "proj", req)
+	counted, err := executor.stepEvents(ctx, "proj", req, storedNow)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -539,8 +539,10 @@ message InsightQuerySpec {
 
   // Funnel conversion window. Only used for INSIGHT_TYPE_FUNNEL.
   // The maximum time allowed from the first step to the last step per person, or
-  // per try with same_properties.
-  // Absent means use the full time range as the window (no constraint).
+  // per try with same_properties. The first step has to be in time_range, but the
+  // later ones also count after it, as long as this time isn't over. So the counts
+  // of a time_range that has just ended can still rise (see FunnelResult.final_time).
+  // Absent means that every step has to be in time_range, however long it took.
   // Must be a whole-second value of at least 1 second: windowFunnel only accepts
   // integer-second windows, so sub-second precision would be silently truncated.
   google.protobuf.Duration conversion_window = 7 [
@@ -1775,12 +1777,17 @@ message FunnelResult {
   repeated string same_properties = 2 [(buf.validate.field).repeated.items.string.pattern = "^\\$?[a-zA-Z0-9_.-]+$"];
   // One for each step, in their order. Only with same_properties, and also when no try was found.
   repeated FunnelStepEvents step_events = 3;
+  // When the counts will be final. time_range is over, but conversion_window isn't yet for those
+  // who took the first step at its end, so more of them can still get further. Absent once the
+  // counts are final, without a conversion_window, and for a time_range that goes on until now.
+  google.protobuf.Timestamp final_time = 6;
 }
 
 // FunnelStepEvents says how many events of a funnel's step belong to no try. With breakdowns, it
 // is about all series together.
 message FunnelStepEvents {
-  // The step's events in time_range that pass its filters and those of the spec.
+  // The step's events that pass its filters and those of the spec, in time_range and, for a later
+  // step, also after it for as long as conversion_window allows.
   int64 event_count = 1;
   // Those of them without a value of same_properties. They count for nothing.
   int64 skipped_event_count = 2;

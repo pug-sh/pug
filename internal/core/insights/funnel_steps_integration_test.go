@@ -310,6 +310,127 @@ func TestIntegration_FunnelTakesACopyForTheSameEvent(t *testing.T) {
 	}
 }
 
+// Whoever starts within the dates has the whole time limit to finish, after the dates too. funnelReq's end on March 16, and
+// it is March 20.
+func TestIntegration_AFunnelCountsWhoFinishesAfterTheDates(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	e := insights.NewExecutor(ch.Conn)
+
+	did := func(kind, user string, at time.Time) action {
+		return action{kind: kind, user: user, at: at, props: []string{"attempt_id", "1", "via", kind + " via"}}
+	}
+	open, add, buy := funnelStep("app_open"), funnelStep("add_to_cart"), funnelStep("purchase")
+	const day, second = 24 * time.Hour, time.Second
+	for i, tc := range []struct {
+		name       string
+		limit      time.Duration
+		steps      []*insightsv1.EventQuery
+		events     []action
+		want       string
+		wantEvents string // by try
+	}{
+		{"two days later, and after the limit", 3 * day, []*insightsv1.EventQuery{open, buy}, []action{
+			did("app_open", "ann", utc(3, 15, 10, 0)), did("purchase", "ann", utc(3, 17, 10, 0)),
+			did("app_open", "bob", utc(3, 15, 10, 0)), did("purchase", "bob", utc(3, 18, 10, 1)),
+		}, "2, 1 [172800]", "2 without 0, 2 without 0"},
+		{"to the second", day, []*insightsv1.EventQuery{open, buy}, []action{
+			did("app_open", "ann", utc(3, 15, 23, 59)), did("purchase", "ann", utc(3, 16, 23, 59)),
+			did("app_open", "bob", utc(3, 15, 23, 59)), did("purchase", "bob", utc(3, 16, 23, 59).Add(second)),
+		}, "2, 1 [86400]", "2 without 0, 2 without 0"},
+		{"nobody starts after the dates", 3 * day, []*insightsv1.EventQuery{open, buy}, []action{
+			did("app_open", "ann", utc(3, 16, 0, 0)), did("purchase", "ann", utc(3, 16, 1, 0)),
+			did("app_open", "bob", utc(3, 15, 23, 59)), did("app_open", "bob", utc(3, 17, 0, 0)), did("purchase", "bob", utc(3, 19, 0, 0)),
+		}, "1, 0 []", "1 without 0, 1 without 0"},
+		{"every later step", 3 * day, []*insightsv1.EventQuery{open, add, buy}, []action{
+			did("app_open", "ann", utc(3, 15, 10, 0)), did("add_to_cart", "ann", utc(3, 16, 10, 0)), did("purchase", "ann", utc(3, 17, 10, 0)),
+			did("app_open", "bob", utc(3, 15, 10, 0)), did("purchase", "bob", utc(3, 16, 10, 0)), did("add_to_cart", "bob", utc(3, 17, 10, 0)),
+		}, "2, 2 [86400 172800], 1 [86400]", "2 without 0, 2 without 0, 2 without 0"},
+		{"the same step again", 3 * day, []*insightsv1.EventQuery{buy, buy}, []action{
+			did("purchase", "ann", utc(3, 15, 10, 0)), did("purchase", "ann", utc(3, 16, 10, 0)),
+			did("purchase", "bob", utc(3, 16, 10, 0)), did("purchase", "bob", utc(3, 17, 10, 0)),
+			did("purchase", "cat", utc(3, 15, 10, 0)),
+		}, "2, 1 [86400]", "2 without 0, 5 without 0"},
+		{"a limit longer than the dates", 30 * day, []*insightsv1.EventQuery{buy, buy}, []action{
+			did("purchase", "ann", utc(3, 2, 0, 0)), did("purchase", "ann", utc(3, 19, 0, 0)), // 17 days, and the dates are 14
+		}, "1, 1 [1.4688e+06]", "1 without 0, 2 without 0"},
+		{"nothing dated after now", 7 * day, []*insightsv1.EventQuery{open, buy}, []action{
+			did("app_open", "ann", utc(3, 15, 0, 0)), did("purchase", "ann", utc(3, 19, 23, 59)),
+			did("app_open", "bob", utc(3, 15, 0, 0)), did("purchase", "bob", utc(3, 20, 0, 0)),
+		}, "2, 1 [431940]", "2 without 0, 1 without 0"},
+		{"without a limit, the funnel ends with its dates", 0, []*insightsv1.EventQuery{open, buy}, []action{
+			did("app_open", "ann", utc(3, 15, 10, 0)), did("purchase", "ann", utc(3, 16, 0, 0)),
+			did("app_open", "bob", utc(3, 15, 10, 0)), did("purchase", "bob", utc(3, 15, 11, 0)),
+		}, "2, 1 [3600]", "2 without 0, 1 without 0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project := fmt.Sprintf("project-%d", i)
+			insertActions(t, ch.Conn, project, tc.events...)
+			if got := funnel(t, e, project, funnelReq(tc.limit, tc.steps...)); got != tc.want {
+				t.Errorf("got  %s\nwant %s", got, tc.want)
+			}
+			result := askFunnel(t, e, project, byTry(funnelReq(tc.limit, tc.steps...), "attempt_id"))
+			if got := funnelText(result); got != tc.want {
+				t.Errorf("by try:\ngot  %s\nwant %s", got, tc.want)
+			}
+			if got := stepEvents(result); got != tc.wantEvents {
+				t.Errorf("the steps have %s events, want %s", got, tc.wantEvents)
+			}
+			// All of them are under what their first step had, not under what a later one did.
+			value := tc.steps[0].GetEvent().GetKind() + " via: "
+			if got := funnel(t, e, project, splitFunnel(funnelReq(tc.limit, tc.steps...), 0, "via")); got != value+tc.want {
+				t.Errorf("split:\ngot  %s\nwant %s", got, value+tc.want)
+			}
+		})
+	}
+}
+
+// As long as somebody who started in time can still finish, the answer says until when. Dates that go on until now never
+// say it, and "now" was a moment ago when the server gets them.
+func TestIntegration_AFunnelSaysUntilWhenItCanRise(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	e := insights.NewExecutor(testutil.SetupClickHouse(t).Conn)
+	const day = 24 * time.Hour
+	to := utc(3, 16, 0, 0)
+	for _, tc := range []struct {
+		name  string
+		limit time.Duration
+		now   time.Time
+		want  time.Time
+	}{
+		{"a day after the dates", 3 * day, utc(3, 17, 0, 0), utc(3, 19, 0, 0)},
+		{"a second before the limit is over", 3 * day, utc(3, 19, 0, 0).Add(-time.Second), utc(3, 19, 0, 0)},
+		{"once it is over", 3 * day, utc(3, 19, 0, 0), time.Time{}},
+		{"dates that end now", 3 * day, to, time.Time{}},
+		{"that ended two minutes ago", 3 * day, to.Add(2 * time.Minute), time.Time{}},
+		{"that ended just before", 3 * day, to.Add(2*time.Minute + time.Second), utc(3, 19, 0, 0)},
+		{"that end tomorrow", 3 * day, to.Add(-day), time.Time{}},
+		{"without a limit", 0, utc(3, 17, 0, 0), time.Time{}},
+	} {
+		for _, tries := range []bool{false, true} {
+			req := funnelReq(tc.limit, funnelStep("app_open"), funnelStep("purchase"))
+			if tries {
+				byTry(req, "attempt_id")
+			}
+			resp, err := insights.ExecuteQuery(t.Context(), e, "acme", req, tc.now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got time.Time
+			if resp.GetFunnel().HasFinalTime() {
+				got = resp.GetFunnel().GetFinalTime().AsTime()
+			}
+			if !got.Equal(tc.want) {
+				t.Errorf("%s, by try %v: it can rise until %v, want %v", tc.name, tries, got, tc.want)
+			}
+		}
+	}
+}
+
 // Random events in random funnels, by person and by try, whole and split, with and without steps that can share an event,
 // against a search that tries every start.
 func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
@@ -365,6 +486,14 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 			queries[i] = picked[i].query
 		}
 		req := funnelReq(window, queries...)
+		// The events are from the 90 seconds since ten o'clock.
+		at := func(n int) time.Time { return utc(3, 4, 10, 0).Add(seconds(n)) }
+		to, now := at(30+random.IntN(70)), at(30+random.IntN(100))
+		req.SetTimeRange(statsRange(at(random.IntN(20)), to))
+		from, end := req.GetTimeRange().GetFrom().AsTime(), to
+		if window > 0 && now.After(to) { // the later steps have it after the dates too
+			end = slices.MinFunc([]time.Time{to.Add(window), now}, time.Time.Compare)
+		}
 		tries := round%2 == 1
 		if tries {
 			byTry(req, "attempt_id")
@@ -379,13 +508,17 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 		type unit struct{ person, attempt string }
 		units := map[unit][]action{}
 		all, skipped := make([]int, len(picked)), make([]int, len(picked))
+		starts := func(a action) bool { return picked[0].fits(a) && a.at.Before(to) }
 		for _, a := range events {
+			if a.at.Before(from) || !a.at.Before(end) {
+				continue
+			}
 			u, fits := unit{person: strings.TrimPrefix(a.user, "visitor-")}, false
 			if tries {
 				u.attempt = prop(a, "attempt_id")
 			}
 			for i, s := range picked {
-				if s.fits(a) {
+				if i == 0 && starts(a) || i > 0 && s.fits(a) {
 					fits = true
 					all[i]++
 					if u.attempt == "" {
@@ -406,7 +539,7 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 		for _, own := range units {
 			var best []time.Time
 			for i, start := range own {
-				if !picked[0].fits(start) {
+				if !starts(start) {
 					continue
 				}
 				times := []time.Time{start.at}
@@ -424,7 +557,7 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 			}
 			var values []string
 			for _, property := range split {
-				values = append(values, prop(own[slices.IndexFunc(own, picked[0].fits)], property))
+				values = append(values, prop(own[slices.IndexFunc(own, starts)], property))
 			}
 			name := strings.Join(values, "\x00")
 			if parts[name] == nil {
@@ -469,8 +602,11 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 			want[strings.Join(slices.Repeat([]string{"$others"}, len(split)), "\x00")] = strings.Join(line, ", ")
 		}
 
-		result := askFunnel(t, e, "acme", req)
-		got := map[string]string{}
+		resp, err := insights.ExecuteQuery(t.Context(), e, "acme", req, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, got := resp.GetFunnel(), map[string]string{}
 		var names []string
 		for _, series := range result.GetSeries() {
 			var values, line []string
@@ -493,7 +629,8 @@ func TestIntegration_FunnelAgreesWithTryingEveryStart(t *testing.T) {
 				wantEvents = append(wantEvents, fmt.Sprintf("%d without %d", all[i], skipped[i]))
 			}
 		}
-		about := fmt.Sprintf("%d: %v within %s, by try %v, the largest %d of %v", round, queries, window, tries, limit, split)
+		about := fmt.Sprintf("%d: %v from %s to %s within %s, at %s, by try %v, the largest %d of %v", round, queries,
+			from.Format("04:05"), to.Format("04:05"), window, now.Format("04:05"), tries, limit, split)
 		if !maps.Equal(got, want) || len(got) != len(names) || !slices.IsSorted(names) {
 			t.Errorf("%s:\ngot  %q, in the order %q\nwant %q", about, got, names, want)
 		}

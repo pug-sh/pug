@@ -580,7 +580,7 @@ func TestIntegration(t *testing.T) {
 			}.Build(),
 		}.Build()
 
-		q, err := insights.BuildFunnelCountsQuery(req, testProjectID)
+		q, err := insights.BuildFunnelCountsQuery(req, testProjectID, time.Now())
 		if err != nil {
 			t.Fatalf("BuildFunnelCountsQuery: %v", err)
 		}
@@ -624,7 +624,7 @@ func TestIntegration(t *testing.T) {
 			}.Build(),
 		}.Build()
 
-		countsQ, err := insights.BuildFunnelCountsQuery(req, testProjectID)
+		countsQ, err := insights.BuildFunnelCountsQuery(req, testProjectID, time.Now())
 		if err != nil {
 			t.Fatalf("BuildFunnelCountsQuery: %v", err)
 		}
@@ -633,7 +633,7 @@ func TestIntegration(t *testing.T) {
 			t.Fatalf("QueryFunnel: %v", err)
 		}
 
-		timingQ, err := insights.BuildFunnelTimingQuery(req, testProjectID)
+		timingQ, err := insights.BuildFunnelTimingQuery(req, testProjectID, time.Now())
 		if err != nil {
 			t.Fatalf("BuildFunnelTimingQuery: %v", err)
 		}
@@ -756,7 +756,7 @@ func TestIntegration(t *testing.T) {
 			}.Build(),
 		}.Build()
 
-		q, err := insights.BuildFunnelCountsQuery(req, testProjectID)
+		q, err := insights.BuildFunnelCountsQuery(req, testProjectID, time.Now())
 		if err != nil {
 			t.Fatalf("BuildFunnelCountsQuery: %v", err)
 		}
@@ -850,7 +850,7 @@ func TestIntegration(t *testing.T) {
 			}.Build(),
 		}.Build()
 
-		q, err := insights.BuildFunnelCountsQuery(req, testProjectID)
+		q, err := insights.BuildFunnelCountsQuery(req, testProjectID, time.Now())
 		if err != nil {
 			t.Fatalf("BuildFunnelCountsQuery: %v", err)
 		}
@@ -906,7 +906,7 @@ func TestIntegration(t *testing.T) {
 			}.Build(),
 		}.Build()
 
-		countsQ, err := insights.BuildFunnelCountsQuery(req, testProjectID)
+		countsQ, err := insights.BuildFunnelCountsQuery(req, testProjectID, time.Now())
 		if err != nil {
 			t.Fatalf("BuildFunnelCountsQuery: %v", err)
 		}
@@ -915,7 +915,7 @@ func TestIntegration(t *testing.T) {
 			t.Fatalf("QueryFunnel: %v", err)
 		}
 
-		timingQ, err := insights.BuildFunnelTimingQuery(req, testProjectID)
+		timingQ, err := insights.BuildFunnelTimingQuery(req, testProjectID, time.Now())
 		if err != nil {
 			t.Fatalf("BuildFunnelTimingQuery: %v", err)
 		}

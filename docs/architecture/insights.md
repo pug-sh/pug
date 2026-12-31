@@ -62,6 +62,12 @@ Besides `SUM`, `AVG`, `MIN` and `MAX`, trends and segmentation take five statist
 
 A person takes a funnel's steps in their order, whatever else they do in between, and all of them within `conversion_window` of the event they started with, or anywhere in the time range if there is none. Whoever starts several times counts at the furthest step that any start got to.
 
+**The time range is about the first step.** Whoever takes it in time has the whole `conversion_window` for the others, also after the range is over. Otherwise the last days of a range would look worse than they were, and a range shorter than the window all of it. `conversionEnd` says until when a query reads: the end of the range plus the window, but not past now. So nothing changes for a range that goes on until now, nor without a `conversion_window`, and events dated ahead of the clock don't count early.
+
+- **One condition does it:** if a query reads past the range, `newFunnelScan` adds the range's end to the first step's condition. The levels, the step times, the start of a try and the value somebody is under all go by that condition.
+- **Until then the counts can rise,** and `FunnelResult.final_time` says when they stop. It's absent for a range that goes on until now, where nobody expects a last word, with the same two minutes of slack as the rollup's (`liveSlack`). An answer that Redis stored is as old as `max_age` allows, for these ranges as for any other.
+- **What it costs:** reading the events of one more `conversion_window`, once the range is over for that long.
+
 **An event stands for one step at most.** `windowFunnel` takes an event for every step that it fits, so a single purchase would do for "purchase, then purchase". If one event could fit two of a funnel's steps, the funnel therefore goes by places instead of times (`funnel_steps.go`). An event has a place for each step that it fits: a number made of its time in milliseconds and the step, lower for a later step than for an earlier one. `windowFunnelArray` counts by these places and the walk in Go takes its times from them, so the two agree.
 
 - **Which funnels:** `stepsCanShareEvent` leaves out those whose steps all exclude each other, by naming different kinds or by wanting two things of one property (`chq.NeverBoth`). They go by times as ever, which are whole seconds in the counts, so of two events in one second either can come first. A filter that compares numbers or reads a profile never counts as excluding another. That costs time, not correctness.
