@@ -23,8 +23,8 @@ func init() {
 	)
 }
 
-// pugsProxies are the kinds and versions of pug-sh/proxy. Anybody can send another name, so the counter calls those other.
-var pugsProxies = map[string]bool{"cloudflare/1": true, "cloudfront/1": true, "cloud-run/1": true}
+// pugsProxies are the kinds and versions that pug offers. Anybody can send another name, so the counter calls those other.
+var pugsProxies = map[string]bool{"cloudflare/1": true, "cloudfront/1": true, "google-cloud/1": true}
 
 // proxyNotes is told what comes in through proxies, as *endpoints.Service is.
 type proxyNotes interface {
