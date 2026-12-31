@@ -222,6 +222,13 @@ func ExecuteQuery(
 		}
 		resp.SetWeekdayHour(result)
 
+	case insightsv1.InsightType_INSIGHT_TYPE_NEW_AND_LOST:
+		result, err := executor.newAndLost(ctx, projectID, req, now)
+		if err != nil {
+			return nil, err
+		}
+		resp.SetNewAndLost(result)
+
 	default:
 		err := fmt.Errorf("unsupported insight type %s", req.GetSpec().GetInsightType().String())
 		slog.ErrorContext(ctx, "unsupported insight type reached ExecuteQuery default",
