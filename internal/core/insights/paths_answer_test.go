@@ -3,6 +3,7 @@ package insights
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -55,5 +56,24 @@ func TestPathAnswer_AsMuchAsAChartHasRoomFor(t *testing.T) {
 		if got := resolveUserFlowParams(tc.flow.Build()); got.maxHops != tc.steps || got.maxNodes != tc.names {
 			t.Errorf("%s: %d steps of %d names, want %d of %d", name, got.maxHops, got.maxNodes, tc.steps, tc.names)
 		}
+	}
+}
+
+// With its default frame, ClickHouse keeps every name in memory until it has numbered the last one.
+func TestPathMoves_RankingWindowFrame(t *testing.T) {
+	signedUp := commonv1.EventFilter_builder{Kind: proto.String("signed_up")}.Build()
+	q, err := newPathScan(insightsv1.QueryRequest_builder{Spec: insightsv1.InsightQuerySpec_builder{
+		UserFlow: insightsv1.UserFlowQuery_builder{After: signedUp}.Build(),
+	}.Build()}.Build(), "acme", time.Now()).moves()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sql, _, err := q.Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ranks, framed := strings.Count(sql, "dense_rank() OVER"), strings.Count(sql, " RANGE BETWEEN CURRENT ROW AND CURRENT ROW)")
+	if ranks != 2 || framed != ranks {
+		t.Errorf("%d of %d ranks free what they have numbered, want 2 of 2", framed, ranks)
 	}
 }

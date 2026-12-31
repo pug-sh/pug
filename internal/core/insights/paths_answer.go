@@ -119,9 +119,11 @@ func (s pathScan) moves() (*chq.Query, error) {
 		}
 		steps = "if(" + drawn + ", " + steps + ", [])"
 	}
-	// As many people move on to a name as then go through it, so it has the same rank in both.
+	// As many people move on to a name as then go through it, so it has the same rank in both. The frame changes no rank but
+	// lets ClickHouse free each block once numbered (see withTotals).
 	rank := func(node string) string {
-		return fmt.Sprintf("dense_rank() OVER (PARTITION BY column, %[1]s >= %[2]d ORDER BY %[1]s_people DESC, %[1]s) AS %[1]s_rank", node, firstName)
+		return fmt.Sprintf("dense_rank() OVER (PARTITION BY column, %[1]s >= %[2]d ORDER BY %[1]s_people DESC, %[1]s "+
+			"RANGE BETWEEN CURRENT ROW AND CURRENT ROW) AS %[1]s_rank", node, firstName)
 	}
 	kept := func(node string) string {
 		return fmt.Sprintf("if(%[1]s >= %[2]d AND %[1]s_rank > %[3]d, %[4]d, %[1]s)", node, firstName, s.flow.maxNodes, pathOthers.number())
