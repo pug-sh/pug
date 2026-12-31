@@ -85,14 +85,19 @@ func addresses(list []Endpoint) []string {
 	return out
 }
 
-// proxies is what an SDK's call finds in the project's row, cached or not.
-func (s *store) proxies(t *testing.T) []string {
+// row is the project as an SDK's call finds it, cached or not.
+func (s *store) row(t *testing.T) *dbread.Project {
 	t.Helper()
 	p, err := s.repo.GetProjectByPublicApiKey(t.Context(), s.key)
 	if err != nil {
 		t.Fatalf("project: %v", err)
 	}
-	return p.Proxies
+	return &p
+}
+
+func (s *store) proxies(t *testing.T) []string {
+	t.Helper()
+	return s.row(t).Proxies
 }
 
 func TestCreateAndDelete(t *testing.T) {
@@ -193,7 +198,7 @@ func TestEventsCame(t *testing.T) {
 
 	gone, cancel := context.WithCancel(t.Context())
 	cancel() // the page that sent it has closed
-	s.EventsCame(gone, s.project, "example.com/data", "cloudflare/1")
+	s.EventsCame(gone, s.row(t), "example.com/data", "cloudflare/1")
 	first := event(s.project, "example.com/data")
 	if time.Since(first.EventTime).Abs() > time.Minute || first.Proxy != "cloudflare/1" || first.State(time.Now()) != Working {
 		t.Fatalf("after an event: %+v", first)
@@ -205,22 +210,48 @@ func TestEventsCame(t *testing.T) {
 		t.Errorf("another project's proxy has an event: %+v", e)
 	}
 
-	s.EventsCame(t.Context(), s.project, "shop.example.com/data", "") // each proxy has a minute of its own
+	s.EventsCame(t.Context(), s.row(t), "shop.example.com/data", "") // each proxy has a minute of its own
 	if e := event(s.project, "shop.example.com/data"); e.EventTime.IsZero() || e.Proxy != "" {
 		t.Errorf("another proxy's first event: %+v, want it noted", e)
 	}
 
 	// Within the minute nothing is written, by this server or by another one.
 	for _, server := range []*Service{s.Service, s.server()} {
-		server.EventsCame(t.Context(), s.project, "example.com/data", "cloudflare/2")
+		server.EventsCame(t.Context(), s.row(t), "example.com/data", "cloudflare/2")
 	}
 	if e := event(s.project, "example.com/data"); e != first {
 		t.Errorf("within a minute: %+v, want %+v", e, first)
 	}
+	// This server doesn't even ask the database: the project's row from the cache is the version that it noted.
+	if s.noted.due(s.project+" example.com/data", s.row(t).UpdateTime.Time, time.Now()) {
+		t.Error("within a minute, this server would write again")
+	}
 	s.exec(t, "update endpoints set event_time = now() - interval '61 seconds'")
-	s.server().EventsCame(t.Context(), s.project, "example.com/data", "") // it doesn't say what it is
+	s.server().EventsCame(t.Context(), s.row(t), "example.com/data", "") // it doesn't say what it is
 	if e := event(s.project, "example.com/data"); time.Since(e.EventTime) > 30*time.Second || e.Proxy != "cloudflare/1" {
 		t.Errorf("a minute later: %+v, want a new time and the proxy as it was", e)
+	}
+}
+
+// Whoever deletes a proxy and enters it again within the minute has a new one, whose first event counts on every server.
+func TestEventsCameAfterEnteringAgain(t *testing.T) {
+	s := newStore(t)
+	const address = "example.com/data"
+	first := s.create(t, s.project, address)
+	s.EventsCame(t.Context(), s.row(t), address, "cloudflare/1")
+	if e := s.list(t, s.project)[0]; e.EventTime.IsZero() {
+		t.Fatalf("after an event: %+v", e)
+	}
+	another := s.server()
+	if err := another.Delete(t.Context(), s.project, first.ID); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	if _, err := another.Create(t.Context(), s.project, s.customer, address); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	s.EventsCame(t.Context(), s.row(t), address, "cloudflare/1")
+	if e := s.list(t, s.project)[0]; e.ID == first.ID || e.EventTime.IsZero() || e.State(time.Now()) != Working {
+		t.Errorf("entered again, after an event: %+v, want it noted", e)
 	}
 }
 
@@ -253,13 +284,22 @@ func TestUnlistedCame(t *testing.T) {
 func TestThrottle(t *testing.T) {
 	var th throttle
 	now := time.Now()
+	old, changed := now.Add(-time.Hour), now.Add(-time.Second)
 	for _, tc := range []struct {
-		key   string
-		after time.Duration
-		want  bool
-	}{{"a", 0, true}, {"a", 59 * time.Second, false}, {"b", 59 * time.Second, true}, {"a", time.Minute, true}, {"a", 119 * time.Second, false}} {
-		if got := th.due(tc.key, now.Add(tc.after)); got != tc.want {
-			t.Errorf("%s after %s: due = %t, want %t", tc.key, tc.after, got, tc.want)
+		key     string
+		version time.Time
+		after   time.Duration
+		want    bool
+	}{
+		{"a", old, 0, true}, {"a", old, 59 * time.Second, false}, {"b", old, 59 * time.Second, true},
+		{"a", old, time.Minute, true}, {"a", old, 119 * time.Second, false},
+		{"a", changed, 119 * time.Second, true}, {"a", changed, 178 * time.Second, false}, {"b", old, 118 * time.Second, false},
+	} {
+		if got := th.due(tc.key, tc.version, now.Add(tc.after)); got != tc.want {
+			t.Errorf("%s of %s after %s: due = %t, want %t", tc.key, tc.version, tc.after, got, tc.want)
 		}
+	}
+	if len(th.last) != 2 {
+		t.Errorf("it holds %d marks, want one for each key", len(th.last))
 	}
 }

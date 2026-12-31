@@ -33,8 +33,10 @@ It is written like a URL's query, percent-encoded where that is needed, and hold
 `proxy_set_header X-Pug-Visitor "ip=$remote_addr";`. Pug skips a name that it doesn't know, so
 a newer proxy can say more to an older pug.
 
-- **What the proxy leaves out stays empty.** Pug never fills it with what it knows about the
-  connection, which is about the proxy.
+- **What the proxy leaves out is never filled with the proxy's own place or network.** It stays as the
+  event brought it, or empty.
+- **A server with `PUG_GEOIP_FILE` takes no place from the header.** It looks up the visitor's address
+  in that file, as it does without a proxy.
 - **It isn't `X-Forwarded-For`.** Cloudflare adds to that one, and a load balancer may rewrite it, so
   nobody can tell what the proxy wrote. A name of our own arrives as it was sent.
 - **The address goes nowhere,** as with any visitor's: it isn't stored, logged, or part of an answer.
@@ -73,9 +75,9 @@ that doesn't say where it runs is the project's only one, or no row gets the eve
 in the list changes nothing about whether pug believes the header: a site may answer under names that
 nobody thought of.
 
-If a project without a proxy gets the header, `ListResponse.unlisted_proxy` is true for a day. It
-doesn't say which address the proxy gave, because anybody can make one up, and an owner might paste it
-into their site.
+If a project without a proxy gets events with the header, `ListResponse.unlisted_proxy` is true for a
+day. It doesn't say which address the proxy gave, because anybody can make one up, and an owner might
+paste it into their site.
 
 ## How a proxy is doing
 
@@ -90,7 +92,9 @@ let every visitor through. So `Endpoint.State` goes by events first:
 | `QUIET` | events came through, but none in the last 24 hours |
 | `BROKEN` | it worked once. Now three calls in a row failed and no event came since the first of them, or pug itself answered that the proxy leads to another pug or doesn't say who the visitor is |
 
-The time of the last event is written once a minute for each proxy.
+The time of the last event is written once a minute for each proxy. Each server remembers when it last
+did, and for which `update_time` of the project: a proxy that is deleted and entered again is a new
+row, whose first event has to be written at once.
 
 ## Older servers
 

@@ -11,6 +11,7 @@ import (
 
 	"github.com/pug-sh/pug/internal/core/endpoints"
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/visitor"
 )
 
@@ -26,9 +27,9 @@ func init() {
 // pugsProxies are the kinds and versions that pug offers. Anybody can send another name, so the counter calls those other.
 var pugsProxies = map[string]bool{"cloudflare/1": true, "cloudfront/1": true, "google-cloud/1": true}
 
-// proxyNotes is told what comes in through proxies, as *endpoints.Service is.
+// proxyNotes is told of events that come in through proxies, as *endpoints.Service is.
 type proxyNotes interface {
-	EventsCame(ctx context.Context, projectID, address, proxy string)
+	EventsCame(ctx context.Context, project *dbread.Project, address, proxy string)
 	UnlistedCame(ctx context.Context, projectID string)
 }
 
@@ -52,24 +53,30 @@ func ProxiedInterceptor(notes proxyNotes) connect.UnaryInterceptorFunc {
 				return ignoreVisitor(ctx, "bad_header", v, next, req)
 			}
 			if len(project.Proxies) == 0 {
-				notes.UnlistedCame(ctx, project.ID)
-				return ignoreVisitor(ctx, "no_entry", v, next, req)
+				resp, err := ignoreVisitor(ctx, "no_entry", v, next, req)
+				if err == nil && tookEvents(resp) {
+					notes.UnlistedCame(ctx, project.ID)
+				}
+				return resp, err
 			}
 
 			countProxied(ctx, "counted", v)
 			v.Describe(req.Header())
 			resp, err := next(ctx, req)
-			if err != nil {
-				return resp, err
-			}
-			if r, ok := resp.Any().(*eventsv1.BatchCreateResponse); ok && r.GetAccepted() > 0 {
+			if err == nil && tookEvents(resp) {
 				if address, ok := endpoints.Match(project.Proxies, v.At); ok {
-					notes.EventsCame(ctx, project.ID, address, v.Proxy)
+					notes.EventsCame(ctx, project, address, v.Proxy)
 				}
 			}
-			return resp, nil
+			return resp, err
 		}
 	}
+}
+
+// tookEvents reports whether resp answers a call that brought events, and pug accepted at least one.
+func tookEvents(resp connect.AnyResponse) bool {
+	r, ok := resp.Any().(*eventsv1.BatchCreateResponse)
+	return ok && r.GetAccepted() > 0
 }
 
 func ignoreVisitor(ctx context.Context, why string, v visitor.Visitor, next connect.UnaryFunc, req connect.AnyRequest) (connect.AnyResponse, error) {

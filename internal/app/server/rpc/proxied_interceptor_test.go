@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"sync"
 	"testing"
 
 	"connectrpc.com/authn"
@@ -25,8 +26,8 @@ import (
 // proxyNotebook keeps what the interceptor notes.
 type proxyNotebook struct{ events, unlisted []string }
 
-func (n *proxyNotebook) EventsCame(_ context.Context, projectID, address, proxy string) {
-	n.events = append(n.events, projectID+" "+address+" "+proxy)
+func (n *proxyNotebook) EventsCame(_ context.Context, project *dbread.Project, address, proxy string) {
+	n.events = append(n.events, project.ID+" "+address+" "+proxy)
 }
 
 func (n *proxyNotebook) UnlistedCame(_ context.Context, projectID string) {
@@ -39,10 +40,15 @@ func accepted(n uint32) func() (connect.AnyResponse, error) {
 	}
 }
 
-func TestProxiedInterceptor(t *testing.T) {
+// proxiedMeter reads the counter, which stays with the first provider there is, so a second run of the tests needs that one too.
+var proxiedMeter = sync.OnceValue(func() *sdkmetric.ManualReader {
 	reader := sdkmetric.NewManualReader()
 	otel.SetMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)))
+	return reader
+})
 
+func TestProxiedInterceptor(t *testing.T) {
+	reader := proxiedMeter()
 	const visitorsHeader = "ip=203.0.113.7&country=DE&by=cloudflare/1&at=www.example.com/data"
 	// What Cloudflare says of the proxy's own connection.
 	proxys := http.Header{"User-Agent": {"Mozilla/5.0"}, "Cf-Connecting-Ip": {"2a06:98c0:3600::103"}, "Cf-Ipcountry": {"US"}, "X-Pug-Asn": {"16509"}}
@@ -52,6 +58,10 @@ func TestProxiedInterceptor(t *testing.T) {
 	}
 	entered := with(AuthTypePublicKey, "www.example.com/data")
 	failed := errors.New("nats is down")
+	identified := func() (connect.AnyResponse, error) {
+		return connect.NewResponse(&sdkprofilesv1.IdentifyResponse{}), nil
+	}
+	fails := func() (connect.AnyResponse, error) { return nil, failed }
 
 	for _, tc := range []struct {
 		name      string
@@ -70,12 +80,13 @@ func TestProxiedInterceptor(t *testing.T) {
 		{"another kind of proxy", entered, "country=DE&ip=203.0.113.7&by=nginx/1", accepted(1), visitors, []string{"p1 www.example.com/data nginx/1"}, nil, "counted other"},
 		{"a proxy at an address that isn't entered", entered, "country=DE&ip=203.0.113.7&at=shop.example.com/data", accepted(1), visitors, nil, nil, "counted none"},
 		{"no event was accepted", entered, visitorsHeader, accepted(0), visitors, nil, nil, "counted cloudflare/1"},
-		{"another call than events", entered, visitorsHeader, func() (connect.AnyResponse, error) {
-			return connect.NewResponse(&sdkprofilesv1.IdentifyResponse{}), nil
-		}, visitors, nil, nil, "counted cloudflare/1"},
-		{"a call that failed", entered, visitorsHeader, func() (connect.AnyResponse, error) { return nil, failed }, visitors, nil, nil, "counted cloudflare/1"},
+		{"another call than events", entered, visitorsHeader, identified, visitors, nil, nil, "counted cloudflare/1"},
+		{"a call that failed", entered, visitorsHeader, fails, visitors, nil, nil, "counted cloudflare/1"},
 
 		{"a project without a proxy", with(AuthTypePublicKey), visitorsHeader, accepted(1), proxys, nil, []string{"p1"}, "no_entry cloudflare/1"},
+		{"a project without a proxy, no event was accepted", with(AuthTypePublicKey), visitorsHeader, accepted(0), proxys, nil, nil, "no_entry cloudflare/1"},
+		{"a project without a proxy, another call than events", with(AuthTypePublicKey), visitorsHeader, identified, proxys, nil, nil, "no_entry cloudflare/1"},
+		{"a project without a proxy, a call that failed", with(AuthTypePublicKey), visitorsHeader, fails, proxys, nil, nil, "no_entry cloudflare/1"},
 		{"a header without an address", entered, "country=DE", accepted(1), proxys, nil, nil, "bad_header none"},
 		{"a private key", with(AuthTypePrivateKey, "www.example.com/data"), visitorsHeader, accepted(1), proxys, nil, nil, "private_key cloudflare/1"},
 		{"somebody signed in", with(AuthTypeJWT, "www.example.com/data"), visitorsHeader, accepted(1), proxys, nil, nil, "private_key cloudflare/1"},

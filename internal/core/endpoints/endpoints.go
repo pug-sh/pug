@@ -163,22 +163,23 @@ func (s *Service) change(ctx context.Context, projectID string, do func(*dbread.
 
 // EventsCame notes that an event came through the project's proxy at address just now. The event is in whatever becomes of
 // this, so a failure is only logged.
-func (s *Service) EventsCame(ctx context.Context, projectID, address, proxy string) {
-	if !s.noted.due(projectID+" "+address, time.Now()) {
+func (s *Service) EventsCame(ctx context.Context, project *dbread.Project, address, proxy string) {
+	// Every change of the list is one of the project too, so a proxy that was deleted and entered again doesn't wait.
+	if !s.noted.due(project.ID+" "+address, project.UpdateTime.Time, time.Now()) {
 		return
 	}
 	// The SDK may be gone already: a page that closes doesn't wait for the answer.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), eventTimeout)
 	defer cancel()
-	err := s.write.SetEndpointEvent(ctx, dbwrite.SetEndpointEventParams{Proxy: proxy, ProjectID: projectID, Address: address})
+	err := s.write.SetEndpointEvent(ctx, dbwrite.SetEndpointEventParams{Proxy: proxy, ProjectID: project.ID, Address: address})
 	if err != nil {
-		recordFailure(ctx, "event", fmt.Errorf("note an event through a proxy of project %s: %w", projectID, err))
+		recordFailure(ctx, "event", fmt.Errorf("note an event through a proxy of project %s: %w", project.ID, err))
 	}
 }
 
-// UnlistedCame notes that a project without a proxy gets calls through one. It logs a failure, as EventsCame does.
+// UnlistedCame notes that an event came through a proxy to a project that has none. It logs a failure, as EventsCame does.
 func (s *Service) UnlistedCame(ctx context.Context, projectID string) {
-	if !s.noted.due(projectID, time.Now()) {
+	if !s.noted.due(projectID, time.Time{}, time.Now()) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), eventTimeout)
@@ -192,19 +193,22 @@ func (s *Service) UnlistedCame(ctx context.Context, projectID string) {
 // projects and addresses that somebody entered, so nobody outside can make it grow.
 type throttle struct {
 	mu   sync.Mutex
-	last map[string]time.Time
+	last map[string]mark
 }
 
-func (t *throttle) due(key string, now time.Time) bool {
+// mark is when one was let through, and the version of what it was about.
+type mark struct{ at, version time.Time }
+
+func (t *throttle) due(key string, version, now time.Time) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if last, ok := t.last[key]; ok && now.Sub(last) < time.Minute {
+	if last, ok := t.last[key]; ok && last.version.Equal(version) && now.Sub(last.at) < time.Minute {
 		return false
 	}
 	if t.last == nil {
-		t.last = map[string]time.Time{}
+		t.last = map[string]mark{}
 	}
-	t.last[key] = now
+	t.last[key] = mark{now, version}
 	return true
 }
 

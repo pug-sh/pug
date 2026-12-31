@@ -35,8 +35,8 @@ func (byAddress) DistinctID(_ context.Context, _ cookieless.Day, projectID, ip, 
 
 type noNotes struct{}
 
-func (noNotes) EventsCame(context.Context, string, string, string) {}
-func (noNotes) UnlistedCame(context.Context, string)               {}
+func (noNotes) EventsCame(context.Context, *dbread.Project, string, string) {}
+func (noNotes) UnlistedCame(context.Context, string)                        {}
 
 // throughAProxy sends a page view of somebody without cookies through a proxy in one of Amazon's data centres, and returns
 // what is stored of it.

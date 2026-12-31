@@ -174,7 +174,7 @@ func TestAProxyFromStartToEnd(t *testing.T) {
 	}
 	o.wantList(t, "viewer", false, want)
 
-	o.service.EventsCame(t.Context(), o.project, "www.example.com/data", "cloudflare/1")
+	o.service.EventsCame(t.Context(), &dbread.Project{ID: o.project}, "www.example.com/data", "cloudflare/1")
 	listed, err := ask(t, o, "viewer", o.project, o.client.List, &endpointsv1.ListRequest{})
 	if err != nil || len(listed.GetEndpoints()) != 1 || time.Since(listed.GetEndpoints()[0].GetEventTime().AsTime()).Abs() > 2*time.Minute {
 		t.Fatalf("List = %v, %v; want the proxy with an event just now", listed, err)
