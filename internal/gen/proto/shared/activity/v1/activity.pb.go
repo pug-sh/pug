@@ -2445,14 +2445,16 @@ type ProfileSession_builder struct {
 	// Events recorded in the session.
 	EventCount *int64
 	// Browser name (e.g. "Chrome") from the session's latest event that names a browser, an
-	// OS or a device, which an event sent by a server usually doesn't. Empty if unavailable.
+	// OS, a version of either or a device. An event sent by a server usually names none.
+	// Empty if unavailable.
 	Browser *string
 	// OS name (e.g. "Mac OS X") from the same event as browser. Empty if unavailable.
 	Os *string
 	// Device model (e.g. "iPhone") from the same event as browser. Empty for desktop browsers.
 	Device *string
 	// Platform (e.g. "web", "ios") from the same event as browser, or from the session's
-	// latest event when none names a browser, an OS or a device. Empty if unavailable.
+	// latest event when none names a browser, an OS, a version of either or a device. Empty
+	// if unavailable.
 	Platform *string
 	// True when EVERY event in the session was tagged as automated at ingest ($bot).
 	// Only ever true on a read that set include_bots, since a session with any tagged
@@ -2711,9 +2713,9 @@ func (b0 GetProfileStatsRequest_builder) Build() *GetProfileStatsRequest {
 }
 
 // ProfileStats holds aggregate event statistics and the profile's last known client and
-// place. The client (browser, OS and device) comes whole from the latest event that names
-// any of it, and so does the place (country and city). An event sent by a server usually
-// names neither, and then changes neither.
+// place. The client (browser, OS, the version of each, and device) comes whole from the
+// latest event that names any of it, and so does the place (country, region and city). An
+// event sent by a server usually names neither, and then changes neither.
 type ProfileStats struct {
 	state                     protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_FirstSeen      *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=first_seen,json=firstSeen"`
