@@ -149,6 +149,42 @@
     "q": "YPoQIgpfCAESEQoLCglwYWdlX3ZpZXcQAiABEg4KCAoGc2lnbnVwEAIgARoKCggkY2hhbm5lbCAFYAF6KAoLQiAvIEEgKiAxMDASGVNpZ24tdXBzIHBlciAxMDAgdmlzaXRvcnMSEAoGCKiWkNIGEgYImL3R2QYYBQ"
   },
   {
+    "name": "sign-ups per visitor with their usual range",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_TRENDS",
+        "events": [
+          {
+            "event": {
+              "kind": "page_view"
+            },
+            "aggregation": "AGGREGATION_TYPE_UNIQUE_USERS",
+            "hidden": true
+          },
+          {
+            "event": {
+              "kind": "signup"
+            },
+            "aggregation": "AGGREGATION_TYPE_UNIQUE_USERS",
+            "hidden": true
+          }
+        ],
+        "formulas": [
+          {
+            "expression": "B / A"
+          }
+        ],
+        "includeUsualRange": true
+      },
+      "timeRange": {
+        "from": "2026-12-01T00:00:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "PodavwoxCAESEQoLCglwYWdlX3ZpZXcQAiABEg4KCAoGc2lnbnVwEAIgAXoHCgVCIC8gQcgBARIQCgYIgJy42AYSBgiYvdHZBhgD"
+  },
+  {
     "name": "a funnel within a week",
     "question": {
       "spec": {

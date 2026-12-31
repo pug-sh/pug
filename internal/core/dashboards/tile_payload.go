@@ -59,9 +59,7 @@ type EncodedTilePayload struct {
 // come from proto marshaling; each is wrapped with the offending sub-field so
 // operators can triage without re-reading the diff.
 func (p TilePayload) Encode() (EncodedTilePayload, error) {
-	if paired, err := p.pairNesting(); err == nil {
-		p = paired
-	}
+	p, _ = p.pairView()
 	contentEnc, err := p.Content.Encode()
 	if err != nil {
 		return EncodedTilePayload{}, fmt.Errorf("encode content: %w", err)
@@ -105,6 +103,25 @@ func (p TilePayload) Encode() (EncodedTilePayload, error) {
 	}, nil
 }
 
+// pairView returns p with a spec that goes with its view: as pairNesting has it, and
+// without include_usual_range unless the view is a line or an area, which alone draw
+// one. The error is pairNesting's.
+func (p TilePayload) pairView() (TilePayload, error) {
+	if insight, ok := p.Content.(InsightTile); ok && insight.Spec.GetIncludeUsualRange() && !p.isLine() {
+		spec := proto.CloneOf(insight.Spec)
+		spec.ClearIncludeUsualRange()
+		p.Content = InsightTile{Spec: spec}
+	}
+	return p.pairNesting()
+}
+
+// isLine reports whether p is saved as a line or an area chart.
+func (p TilePayload) isLine() bool {
+	view := normalizedTileViewModeProto(TileKindInsight, p.ViewMode)
+	return view == dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_LINE ||
+		view == dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_AREA
+}
+
 // pairNesting returns p with its spec's nest_breakdowns on if its view is the
 // sunburst, and off if it is any other: a sunburst has nothing else to draw, and no
 // other view draws nested totals. The error says why the spec of a sunburst can't
@@ -132,9 +149,7 @@ func (p TilePayload) pairNesting() (TilePayload, error) {
 // saves it, so with the nest_breakdowns that a sunburst gets, or has a formula that
 // checkFormulas refuses. label names the tile.
 func (p TilePayload) checkQuery(label string) error {
-	if paired, err := p.pairNesting(); err == nil {
-		p = paired
-	}
+	p, _ = p.pairView()
 	insight, ok := p.Content.(InsightTile)
 	if !ok {
 		return nil
