@@ -84,8 +84,8 @@ service InsightsService {
   // a currency property, filter on one, spelled as the events have it.
   //
   // On web events, $channel, $referrerDomain and the $utm properties are about the page an
-  // event happened on. So only the first page of a visit says where somebody came from, and
-  // most sign-ups have no $utmCampaign. pug's app SDKs send none at all.
+  // event happened on. So on many sites only the first page of a visit says where somebody
+  // came from, and most sign-ups have no $utmCampaign. pug's app SDKs send none at all.
   // buf:lint:ignore RPC_REQUEST_STANDARD_NAME
   // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
   // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE

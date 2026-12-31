@@ -10,8 +10,8 @@ What people do in a session, step by step: a Sankey.
 - `scope` says which events can be a step, by `kind` and `filters`. For the way through pages, set
   it to `page_view`: otherwise a click is a step too.
 - `filter_groups` hold for each event, so filter by what all events of a session have, such as `$os`
-  or `$country`. Only the page that a session begins on says where somebody came from: with a filter
-  on `$referrerDomain` or `$utmCampaign`, nothing after that page is left.
+  or `$country`. On many sites, only the page that a session begins on says where somebody came
+  from, and a filter on `$referrerDomain` or `$utmCampaign` leaves nothing after that page.
 - `max_hops` is how many steps to follow after the first, 5 if you don't set it and at most 10.
 - `max_nodes` is how many names to keep for each step, 20 if you don't set it and at most 50.
 - `granularity` only limits how long `time_range` can be. Send `GRANULARITY_DAY`, or

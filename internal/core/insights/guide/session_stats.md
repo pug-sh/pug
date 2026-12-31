@@ -10,8 +10,9 @@ Several session metrics at once, also beside an earlier period.
 - `session.scope` says which events count. With `page_view`, a bounce is a visit of one page, and
   events per session are pages.
 - `filter_groups` hold for each event, so filter by what all events of a session have, such as `$os`
-  or `$country`. Only the page that a session begins on says where somebody came from, so by
-  `$channel`, `$referrerDomain` or `$utmCampaign`, split one metric with `INSIGHT_TYPE_TRENDS`.
+  or `$country`. On many sites, only the page that a session begins on says where somebody came
+  from, so by `$channel`, `$referrerDomain` or `$utmCampaign`, split one metric with
+  `INSIGHT_TYPE_TRENDS`.
 - `comparison_time_range` is an earlier period to compare with. It ends when `time_range` starts or
   before that, is at most 4 days longer, and starts at most 370 days before it. For today so far,
   take yesterday until the same time of day.

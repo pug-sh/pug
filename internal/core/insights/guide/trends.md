@@ -24,11 +24,11 @@ property of it adds up to, or a session metric. Also split by the values of prop
   first event. `ENTRY` and `EXIT` count sessions by the value of their first or last one, and need
   exactly one breakdown, such as `$pathname` for landing pages. `session.scope` says which events
   count: with only `page_view`, a bounce is a visit of one page.
-- Only the page that a session begins on says where somebody came from. So by `$channel`,
-  `$referrerDomain` or `$utmCampaign`, split sessions and not purchases: an event has those of its
-  own page, and people usually buy on a later one than they land on. Don't filter sessions by them
-  either: `filter_groups` hold for each event, so only that page would be left. For what a campaign
-  brought in, take `INSIGHT_TYPE_RETENTION`.
+- On many sites, only the page that a session begins on says where somebody came from. So by
+  `$channel`, `$referrerDomain` or `$utmCampaign`, split sessions and not purchases: an event has
+  those of its own page, and people usually buy on a later one than they land on. Don't filter
+  sessions by them either: `filter_groups` hold for each event, so often only that page would be
+  left. For what a campaign brought in, take `INSIGHT_TYPE_RETENTION`.
 
 ## How to read the answer
 
