@@ -38,11 +38,6 @@ import (
 	"github.com/pug-sh/pug/internal/useragent"
 )
 
-const (
-	cfHeaderBotScore    = "CF-Bot-Score"
-	cfHeaderVerifiedBot = "CF-Verified-Bot"
-)
-
 var (
 	cdnHeaderParseFailedCounter      metric.Int64Counter
 	ipStrippedCounter                metric.Int64Counter
@@ -455,7 +450,7 @@ func (s *Server) enrichBotScore(ctx context.Context, projectID string, authType 
 		return
 	}
 
-	botScoreStr := h.Get(cfHeaderBotScore)
+	botScoreStr := h.Get(botdetect.HeaderBotScore)
 	if botScoreStr == "" {
 		return
 	}
@@ -469,7 +464,7 @@ func (s *Server) enrichBotScore(ctx context.Context, projectID string, authType 
 			slog.Int("batch_size", len(events)))
 		cdnHeaderParseFailedCounter.Add(ctx, 1, metric.WithAttributes(
 			attribute.String("project_id", projectID),
-			attribute.String("header", cfHeaderBotScore),
+			attribute.String("header", botdetect.HeaderBotScore),
 		))
 		return
 	}
@@ -804,7 +799,7 @@ func (s *Server) enrichVerifiedBot(ctx context.Context, projectID string, authTy
 		return
 	}
 
-	raw := h.Get(cfHeaderVerifiedBot)
+	raw := h.Get(botdetect.HeaderVerifiedBot)
 	if raw == "" {
 		return
 	}
@@ -815,7 +810,7 @@ func (s *Server) enrichVerifiedBot(ctx context.Context, projectID string, authTy
 			slog.Int("batch_size", len(events)))
 		cdnHeaderParseFailedCounter.Add(ctx, 1, metric.WithAttributes(
 			attribute.String("project_id", projectID),
-			attribute.String("header", cfHeaderVerifiedBot),
+			attribute.String("header", botdetect.HeaderVerifiedBot),
 		))
 		return
 	}

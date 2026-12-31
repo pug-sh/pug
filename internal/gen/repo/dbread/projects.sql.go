@@ -12,7 +12,7 @@ import (
 )
 
 const getProjectByID = `-- name: GetProjectByID :one
-select create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme, recording_enabled, recording_share, recording_min_duration_ms, recording_monthly_cap, recording_mask_all_text, recording_triggers, recording_capped from projects where id = $1 and deletion_time is null
+select create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme, recording_enabled, recording_share, recording_min_duration_ms, recording_monthly_cap, recording_mask_all_text, recording_triggers, recording_capped, proxies from projects where id = $1 and deletion_time is null
 `
 
 func (q *Queries) GetProjectByID(ctx context.Context, id string) (Project, error) {
@@ -35,12 +35,13 @@ func (q *Queries) GetProjectByID(ctx context.Context, id string) (Project, error
 		&i.RecordingMaskAllText,
 		&i.RecordingTriggers,
 		&i.RecordingCapped,
+		&i.Proxies,
 	)
 	return i, err
 }
 
 const getProjectByIDAndOrgMember = `-- name: GetProjectByIDAndOrgMember :one
-select p.create_time, p.display_name, p.fcm_service_json, p.id, p.org_id, p.reporting_timezone, p.update_time, p.deletion_time, p.default_theme, p.recording_enabled, p.recording_share, p.recording_min_duration_ms, p.recording_monthly_cap, p.recording_mask_all_text, p.recording_triggers, p.recording_capped
+select p.create_time, p.display_name, p.fcm_service_json, p.id, p.org_id, p.reporting_timezone, p.update_time, p.deletion_time, p.default_theme, p.recording_enabled, p.recording_share, p.recording_min_duration_ms, p.recording_monthly_cap, p.recording_mask_all_text, p.recording_triggers, p.recording_capped, p.proxies
 from projects p
 join org_members om on om.org_id = p.org_id
 where p.id = $1 and om.customer_id = $2 and p.deletion_time is null
@@ -71,12 +72,13 @@ func (q *Queries) GetProjectByIDAndOrgMember(ctx context.Context, arg GetProject
 		&i.RecordingMaskAllText,
 		&i.RecordingTriggers,
 		&i.RecordingCapped,
+		&i.Proxies,
 	)
 	return i, err
 }
 
 const getProjectByPrivateApiKey = `-- name: GetProjectByPrivateApiKey :one
-select p.create_time, p.display_name, p.fcm_service_json, p.id, p.org_id, p.reporting_timezone, p.update_time, p.deletion_time, p.default_theme, p.recording_enabled, p.recording_share, p.recording_min_duration_ms, p.recording_monthly_cap, p.recording_mask_all_text, p.recording_triggers, p.recording_capped
+select p.create_time, p.display_name, p.fcm_service_json, p.id, p.org_id, p.reporting_timezone, p.update_time, p.deletion_time, p.default_theme, p.recording_enabled, p.recording_share, p.recording_min_duration_ms, p.recording_monthly_cap, p.recording_mask_all_text, p.recording_triggers, p.recording_capped, p.proxies
 from projects p
 join api_keys k on k.project_id = p.id
 where k.token = $1 and k.kind = 'private' and p.deletion_time is null
@@ -104,12 +106,13 @@ func (q *Queries) GetProjectByPrivateApiKey(ctx context.Context, token string) (
 		&i.RecordingMaskAllText,
 		&i.RecordingTriggers,
 		&i.RecordingCapped,
+		&i.Proxies,
 	)
 	return i, err
 }
 
 const getProjectByPublicApiKey = `-- name: GetProjectByPublicApiKey :one
-select p.create_time, p.display_name, p.fcm_service_json, p.id, p.org_id, p.reporting_timezone, p.update_time, p.deletion_time, p.default_theme, p.recording_enabled, p.recording_share, p.recording_min_duration_ms, p.recording_monthly_cap, p.recording_mask_all_text, p.recording_triggers, p.recording_capped
+select p.create_time, p.display_name, p.fcm_service_json, p.id, p.org_id, p.reporting_timezone, p.update_time, p.deletion_time, p.default_theme, p.recording_enabled, p.recording_share, p.recording_min_duration_ms, p.recording_monthly_cap, p.recording_mask_all_text, p.recording_triggers, p.recording_capped, p.proxies
 from projects p
 join api_keys k on k.project_id = p.id
 where k.token = $1 and k.kind = 'public' and p.deletion_time is null
@@ -136,6 +139,7 @@ func (q *Queries) GetProjectByPublicApiKey(ctx context.Context, token string) (P
 		&i.RecordingMaskAllText,
 		&i.RecordingTriggers,
 		&i.RecordingCapped,
+		&i.Proxies,
 	)
 	return i, err
 }
@@ -152,7 +156,7 @@ func (q *Queries) GetProjectReportingTimezoneByID(ctx context.Context, id string
 }
 
 const getProjectsByOrgID = `-- name: GetProjectsByOrgID :many
-select create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme, recording_enabled, recording_share, recording_min_duration_ms, recording_monthly_cap, recording_mask_all_text, recording_triggers, recording_capped from projects
+select create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme, recording_enabled, recording_share, recording_min_duration_ms, recording_monthly_cap, recording_mask_all_text, recording_triggers, recording_capped, proxies from projects
 where org_id = $1 and deletion_time is null
 order by create_time asc, id asc
 `
@@ -183,6 +187,7 @@ func (q *Queries) GetProjectsByOrgID(ctx context.Context, orgID string) ([]Proje
 			&i.RecordingMaskAllText,
 			&i.RecordingTriggers,
 			&i.RecordingCapped,
+			&i.Proxies,
 		); err != nil {
 			return nil, err
 		}

@@ -50,6 +50,9 @@ const (
 	// with admin while every role reads. There is deliberately no update action:
 	// a key is created and revoked, never edited.
 	ResourceAPIKey Resource = "api_key"
+	// ResourceEndpoint is where a project's events come in besides pug's own address. An entry decides whether pug believes
+	// what a proxy says about the visitor, so only admins write, as with the keys above. An address is never edited.
+	ResourceEndpoint Resource = "endpoint"
 	// ResourceAppClaim is a project's store app claims. Org admins manage and read them.
 	ResourceAppClaim Resource = "app_claim"
 
@@ -87,7 +90,7 @@ const (
 // never matches. Keep these in sync when adding a const.
 var allResources = []Resource{
 	ResourceOrg, ResourceMember, ResourceInvitation,
-	ResourceProject, ResourceDomain, ResourceUsage, ResourceBilling, ResourceAPIKey,
+	ResourceProject, ResourceDomain, ResourceUsage, ResourceBilling, ResourceAPIKey, ResourceEndpoint,
 	ResourceAppClaim, ResourceAnnotation, ResourceAudience, ResourceDashboard, ResourceGoal, ResourceIdea, ResourceInsight, ResourceInsightShare, ResourceActivity, ResourceProfile,
 	ResourceSavedEvent,
 	ResourceTrackingHealth,

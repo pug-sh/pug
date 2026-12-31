@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	"github.com/pug-sh/pug/internal/core/profiles"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/slogx"
 )
@@ -107,17 +108,13 @@ func (s pathScan) names(steps []uint64) *chq.Query {
 // moves counts the walks: a row for each pathMove. ClickHouse ranks the names of each column, since pages with an id in
 // their address can have more of them than a server should hold.
 func (s pathScan) moves() (*chq.Query, error) {
-	q, err := s.walks()
+	q, err := s.walks(profiles.WithIdentityUnion(chq.NewQuery(), s.projectID))
 	if err != nil {
 		return nil, err
 	}
 	steps := fmt.Sprintf("arrayZip(arrayEnumerate(nodes), nodes, arrayPushBack(arrayPopFront(nodes), if(ended, %d, %d)))", pathEnd.number(), pathGoesOn.number())
 	if s.target != nil {
-		drawn := "arrived"
-		if s.spec.GetUserFlow().GetDidNotArrive() {
-			drawn = "NOT arrived"
-		}
-		steps = "if(" + drawn + ", " + steps + ", [])"
+		steps = "if(" + s.drawn() + ", " + steps + ", [])"
 	}
 	// As many people move on to a name as then go through it, so it has the same rank in both. The frame changes no rank but
 	// lets ClickHouse free each block once numbered (see withTotals).
@@ -146,6 +143,17 @@ func (s pathScan) moves() (*chq.Query, error) {
 		Select("toUInt32(column)", kept("source")+" AS a", kept("target")+" AS b", "sum(people)").
 		From("ranked").
 		GroupBy("column", "a", "b"), nil
+}
+
+// drawn is SQL for whether a walk is on the chart. With a target it has either those who got there or the others.
+func (s pathScan) drawn() string {
+	switch {
+	case s.target == nil:
+		return "true"
+	case s.spec.GetUserFlow().GetDidNotArrive():
+		return "NOT arrived"
+	}
+	return "arrived"
 }
 
 // pathPlace is a node in its column, counted from 0 for the picked event.

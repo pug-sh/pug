@@ -108,6 +108,7 @@ func buildPolicyRules() [][]string {
 		ResourceMember,
 		ResourceProject,
 		ResourceAPIKey,
+		ResourceEndpoint,
 		ResourceUsage,
 		ResourceBilling,
 		ResourceTrackingHealth,
@@ -143,6 +144,9 @@ func buildPolicyRules() [][]string {
 	// admin: minting and revoking a project's API keys. Explicit rather than
 	// manage(): there is no update action to confer, and read is already the floor.
 	rules = append(rules, grant(roleAdmin, ResourceAPIKey, ActionCreate, ActionDelete)...)
+
+	// admin: entering and removing a project's endpoints. Read is on the floor, and there is no update action.
+	rules = append(rules, grant(roleAdmin, ResourceEndpoint, ActionCreate, ActionDelete)...)
 
 	// admin: starting a checkout or opening the payments portal. Create rather than
 	// a new verb: both mint a provider session. The READ half stays on the floor.

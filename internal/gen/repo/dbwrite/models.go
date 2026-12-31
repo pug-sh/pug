@@ -348,6 +348,22 @@ type EmailActionToken struct {
 	CreateTime      pgtype.Timestamptz
 }
 
+type Endpoint struct {
+	ID           string
+	ProjectID    string
+	Kind         string
+	Address      string
+	Proxy        string
+	Problem      string
+	ProblemTime  pgtype.Timestamptz
+	ProblemCount int32
+	AnswerTime   pgtype.Timestamptz
+	CheckTime    pgtype.Timestamptz
+	EventTime    pgtype.Timestamptz
+	CreatedBy    pgtype.Text
+	CreateTime   pgtype.Timestamptz
+}
+
 type ErasureBatch struct {
 	ID         string
 	CreateTime pgtype.Timestamptz
@@ -519,6 +535,7 @@ type Project struct {
 	RecordingMaskAllText   bool
 	RecordingTriggers      []byte
 	RecordingCapped        bool
+	Proxies                []string
 }
 
 type ProjectDeletion struct {

@@ -354,7 +354,7 @@ func TestIntegration_PathsBetween(t *testing.T) {
 		{"on another visit", buying, "signed_up 0, viewed 20m, bought 50m0.001s", false, "signed_up > viewed."},
 		{"left out in between", flowQuery{After: signedUp, Before: bought, LeaveOut: []string{"viewed", "bought"}}, "signed_up 0, viewed 1m, asked 2m, bought 3m", true, "signed_up > asked > $arrived > bought"},
 		{"like the last one", flowQuery{After: signedUp, Before: kindIs("bought", equals("page", "app"))}, "signed_up 0, viewed 1m, bought@web 2m, bought@app 3m", true, "signed_up > viewed > $arrived > bought"},
-		{"a number that some don't have", flowQuery{After: kindIs("viewed", moreThan("page", "10")), Before: kindIs("bought", moreThan("page", "10"))}, "viewed@home 0, viewed@12 1m, bought@home 2m, bought@11 3m", true, "viewed > $arrived > $arrived > bought"},
+		{"a number that some don't have", flowQuery{After: kindIs("viewed", moreThan("page", "10")), Before: kindIs("bought", moreThan("page", "10"))}, "viewed@home 0, viewed@12 1m, asked 2m, viewed@home 3m, bought@home 4m, bought@11 5m", true, "viewed > asked > viewed > bought"},
 
 		{"one and the next", flowQuery{After: bought, Before: bought}, "bought 0, viewed 1m, bought 2m, asked 3m", true, "bought > viewed > $arrived > bought"},
 		{"one isn't two", flowQuery{After: bought, Before: bought}, "bought 0, viewed 1m", false, "bought > viewed."},

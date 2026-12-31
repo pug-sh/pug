@@ -501,6 +501,9 @@ func defaultSize(p TilePayload) (w, h int32) {
 	}
 	switch insight.Spec.GetInsightType() {
 	case insightsv1.InsightType_INSIGHT_TYPE_FUNNEL:
+		if insight.Spec.GetIncludePoints() {
+			break // a line chart
+		}
 		if len(insight.Spec.GetBreakdowns()) > 0 {
 			return 12 * UnitsPerColumn, 51
 		}
