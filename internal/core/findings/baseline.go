@@ -181,15 +181,25 @@ const roundingSlack = 1e-12
 // be called odd: below it, chance alone halves and doubles a count.
 const minOddWeekCount = 100
 
-// Usual reports whether count is within the range of kept, the counts of the one or more weeks that
+// usualCounts are the counts that would be usual in a window, from low to high.
+type usualCounts struct{ low, high int64 }
+
+func (u usualCounts) hold(n int64) bool { return u.low <= n && n <= u.high }
+
+// usualBeside returns the counts within the range of kept, the counts of the one or more weeks that
 // count, widened at each end by a factor of 1.2 or twice the square root, whichever is more. The
 // range alone would call two ordinary windows in five unusual, and chance moves a small count by
 // about its square root.
-func Usual(count int64, kept []int64) bool {
+func usualBeside(kept []int64) usualCounts {
 	lo, hi := float64(slices.Min(kept)), float64(slices.Max(kept))
-	n := float64(count)
-	return n >= lo-max(lo/6, 2*math.Sqrt(lo+1)) && n <= hi+max(hi/5, 2*math.Sqrt(hi+1))
+	return usualCounts{
+		low:  int64(math.Ceil(max(0, lo-max(lo/6, 2*math.Sqrt(lo+1))))),
+		high: int64(hi + max(hi/5, 2*math.Sqrt(hi+1))),
+	}
 }
+
+// Usual reports whether count is usual beside kept, the counts of the one or more weeks that count.
+func Usual(count int64, kept []int64) bool { return usualBeside(kept).hold(count) }
 
 func median(xs []float64) float64 {
 	s := slices.Sorted(slices.Values(xs))
