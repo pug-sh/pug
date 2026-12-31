@@ -183,7 +183,7 @@ func TestRollupAggExpr(t *testing.T) {
 		{insightsv1.AggregationType_AGGREGATION_TYPE_MAX, "", false},
 	}
 	for _, c := range cases {
-		got, ok := rollupAggExpr(c.agg)
+		got, ok := rollupAggExpr(c.agg, rollupCount)
 		if got != c.want || ok != c.ok {
 			t.Errorf("rollupAggExpr(%v) = (%q, %v), want (%q, %v)", c.agg, got, ok, c.want, c.ok)
 		}

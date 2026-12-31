@@ -142,9 +142,10 @@ func (e *Executor) windowCountsQuery(projectID string, req *insightsv1.QueryRequ
 	}
 	inRollup, inEvents, all := rollupCount+" AS c", "count() AS c", "sum(c)"
 	filtered := []string{"occur_time"}
-	if countsPeople(req) {
+	people := countsPeople(req)
+	if people {
 		// States merge, so someone in a window's rollup and in its partial buckets counts once.
-		inRollup, inEvents, all = "uniq_state AS c", "uniqState(distinct_id) AS c", "uniqMerge(c)"
+		inRollup, inEvents, all = "uniq_state AS c, "+rollupColumns, "uniqState(distinct_id) AS c, "+eventColumns, "uniqMerge(c)"
 		filtered = append(filtered, "distinct_id")
 	}
 	reads := e.readWindows(req, windows, nil, false, now)
@@ -198,6 +199,9 @@ func (e *Executor) windowCountsQuery(projectID string, req *insightsv1.QueryRequ
 		From("src").
 		GroupBy("w").
 		WithQueryCache(analyticsCacheTTL)
+	if people {
+		q.Having(mixedAny)
+	}
 	if raw {
 		q.WithMaxRowsToRead(maxRawRows)
 	}
@@ -268,9 +272,9 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 	if err != nil {
 		return "", nil, err
 	}
-	// One read of each table covers every window. Events are told apart as the selected window's or
-	// the rest's: an aggregation per window would keep each value five times over. People need one,
-	// as someone who came in two weeks counts in both, but it holds only the windows a value is in.
+	// One read of each table covers every window. It counts events side by side, by window: grouped by
+	// window, it would keep each value five times over. People need that, as someone who came in two
+	// weeks counts in both, but it holds only the windows a value is in.
 	var table string
 	var inTable, inEvents []windowRows
 	raw := false
@@ -290,7 +294,7 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 	if len(inTable) > 0 {
 		read := chq.NewQuery().Select("dim_name", "dim_value")
 		if people {
-			read = byWindow(read, inTable).Select("uniq_state AS u")
+			read = byWindow(read, inTable).Select("uniq_state AS u", rollupColumns)
 		} else {
 			read = splitBySelected(read, rollupCountIf, inTable).
 				GroupBy("dim_name", "dim_value").
@@ -309,7 +313,7 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 	if len(inEvents) > 0 {
 		read := chq.NewQuery().Select("dim.1 AS dim_name", "dim.2 AS dim_value")
 		if people {
-			read = byWindow(read, inEvents).Select("uniqState(distinct_id) AS u").GroupBy("dim_name", "dim_value", "w")
+			read = byWindow(read, inEvents).Select("uniqState(distinct_id) AS u", eventColumns).GroupBy("dim_name", "dim_value", "w")
 		} else {
 			read = splitBySelected(read, "countIf(%s)", inEvents).GroupBy("dim_name", "dim_value")
 		}
@@ -325,7 +329,8 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 			With("visits", chq.NewQuery().
 				Select("dim_name", "dim_value", "w", "uniqMerge(u) AS n").
 				From("src").
-				GroupBy("dim_name", "dim_value", "w")).
+				GroupBy("dim_name", "dim_value", "w").
+				Having(mixedAny)).
 			With("counts", chq.NewQuery().
 				Select("dim_name", "dim_value", "sumIf(n, w = 0) AS sel", "sum(n) - sel AS base").
 				From("visits").
@@ -407,15 +412,22 @@ func byWindow(q *chq.Query, windows []windowRows) *chq.Query {
 }
 
 // splitBySelected counts a read's rows by countIf, which has a place for a condition: as sel those
-// of the selected window, and as base all the rest.
+// of the selected window, and as base all the rest, each window on its own, so that a count that
+// countIf holds at 0 takes nothing off another week's.
 func splitBySelected(q *chq.Query, countIf string, windows []windowRows) *chq.Query {
-	in := chq.RawCond("0") // the selected window is read from the other table
-	if windows[0].window == 0 {
-		in = windows[0].cond
+	sel, base := []string{"0"}, []string{"0"} // a window can be in the other table alone
+	var selArgs, baseArgs []any
+	for _, w := range windows {
+		count := fmt.Sprintf(countIf, w.cond.SQL())
+		if w.window == 0 {
+			sel, selArgs = append(sel, count), append(selArgs, w.cond.Args()...)
+		} else {
+			base, baseArgs = append(base, count), append(baseArgs, w.cond.Args()...)
+		}
 	}
 	return q.
-		SelectExpr(fmt.Sprintf(countIf, in.SQL())+" AS sel", in.Args()...).
-		SelectExpr(fmt.Sprintf(countIf, "NOT ("+in.SQL()+")")+" AS base", in.Args()...)
+		SelectExpr(strings.Join(sel, " + ")+" AS sel", selArgs...).
+		SelectExpr(strings.Join(base, " + ")+" AS base", baseArgs...)
 }
 
 // windowIndex names the window a branch reads by its place in the request.
