@@ -68,7 +68,7 @@ A person takes a funnel's steps in their order, whatever else they do in between
 - **Until then the counts can rise,** and `FunnelResult.final_time` says when they stop. It's absent for a range that goes on until now, where nobody expects a last word, with the same two minutes of slack as the rollup's (`liveSlack`). An answer that Redis stored is as old as `max_age` allows, for these ranges as for any other.
 - **What it costs:** reading the events of one more `conversion_window`, once the range is over for that long.
 
-**One query says how far each person or try got** (`funnelScan.rows`). The counts, the funnel by try and the list of a funnel's people ([profiles.md](profiles.md), "Lists by funnel") all start from it, so that a list has exactly the people its chart counts.
+**One query says how far each person or try got** (`funnelRows`). The counts, the funnel by try and the list of a funnel's people ([profiles.md](profiles.md), "Lists by funnel") all start from it, so that a list has exactly the people its chart counts.
 
 **An event stands for one step at most.** `windowFunnel` takes an event for every step that it fits, so a single purchase would do for "purchase, then purchase". If one event could fit two of a funnel's steps, the funnel therefore goes by places instead of times (`funnel_steps.go`). An event has a place for each step that it fits: a number made of its time in milliseconds and the step, lower for a later step than for an earlier one. `windowFunnelArray` counts by these places and the walk in Go takes its times from them, so the two agree.
 

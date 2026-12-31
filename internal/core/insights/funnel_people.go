@@ -25,11 +25,7 @@ const listedTries = 10
 // can't disagree about anybody.
 func (e *Executor) FunnelPeople(projectID string, req *insightsv1.QueryRequest, at FunnelAt, now time.Time) (*profiles.ListFunnel, error) {
 	req = e.rollup.queryWindow(req)
-	scan, err := newFunnelScan(req, projectID, now)
-	if err != nil {
-		return nil, err
-	}
-	funnel, err := scan.rows(req, "who")
+	scan, funnel, err := funnelRows(req, projectID, "who", now)
 	if err != nil {
 		return nil, err
 	}

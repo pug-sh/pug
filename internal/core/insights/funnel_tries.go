@@ -27,15 +27,11 @@ var maxTimedTries int64 = 100_000
 // property. A row has the tries that began with the same values of the breakdowns: how many took each step, the events
 // of each step, those of them in no try, and with include_step_timing the places of the tries to time.
 func buildTries(req *insightsv1.QueryRequest, projectID string, now time.Time) (*chq.Query, error) {
-	scan, err := newFunnelScan(req, projectID, now)
+	scan, tries, err := funnelRows(req, projectID, "try", now)
 	if err != nil {
 		return nil, err
 	}
 	stepExprs, stepArgs := scan.stepSQL()
-	tries, err := scan.rows(req, "try")
-	if err != nil {
-		return nil, err
-	}
 	tries.SelectExpr("[countIf("+strings.Join(stepExprs, "), countIf(")+")] AS events", stepArgs...)
 	totals := make([]string, len(stepExprs))
 	for i := range totals {

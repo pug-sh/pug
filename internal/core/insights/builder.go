@@ -896,11 +896,7 @@ func sessionMetricAggExpr(metric insightsv1.SessionMetric) (string, error) {
 // step-filtered events, and results are grouped by breakdown value, the largest under their
 // own name (largestParts).
 func buildFunnelWindowFunnel(req *insightsv1.QueryRequest, projectID string, now time.Time) (*chq.Query, error) {
-	scan, err := newFunnelScan(req, projectID, now)
-	if err != nil {
-		return nil, err
-	}
-	funnelCTE, err := scan.rows(req, "user_key")
+	scan, funnelCTE, err := funnelRows(req, projectID, "user_key", now)
 	if err != nil {
 		return nil, err
 	}

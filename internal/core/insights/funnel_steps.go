@@ -66,25 +66,29 @@ func newFunnelScan(req *insightsv1.QueryRequest, projectID string, now time.Time
 	return scan, nil
 }
 
-// rows is the query behind every number of a funnel, and behind the list of its people. It has a row for each person, or
-// with same_properties for each try: who it is, under that name, the furthest step it got to as level, which is 0 for
-// none, and the values of the breakdowns as breakdown_0, breakdown_1 and so on. The events of no try are the one called
-// 0, which is at no step. It reads identity_union.
-func (s funnelScan) rows(req *insightsv1.QueryRequest, who string) (*chq.Query, error) {
-	stepExprs, stepArgs := s.stepSQL()
-	level, err := funnelLevelExpr(req, stepExprs, s.named)
+// funnelRows returns the query behind every number of a funnel, and behind the list of its people, with the scan it is
+// about. It has a row for each person, or with same_properties for each try: who it is, under that name, the furthest
+// step it got to as level, which is 0 for none, and the values of the breakdowns as breakdown_0, breakdown_1 and so on.
+// The events of no try are the one called 0, which is at no step. It reads identity_union.
+func funnelRows(req *insightsv1.QueryRequest, projectID, who string, now time.Time) (funnelScan, *chq.Query, error) {
+	scan, err := newFunnelScan(req, projectID, now)
 	if err != nil {
-		return nil, fmt.Errorf("funnel: %w", err)
+		return funnelScan{}, nil, err
 	}
-	key := s.key
-	if !s.named.IsZero() {
-		key = fmt.Sprintf("if(%s, %s, 0)", s.named.SQL(), s.key)
+	stepExprs, stepArgs := scan.stepSQL()
+	level, err := funnelLevelExpr(req, stepExprs, scan.named)
+	if err != nil {
+		return funnelScan{}, nil, fmt.Errorf("funnel: %w", err)
+	}
+	key := scan.key
+	if !scan.named.IsZero() {
+		key = fmt.Sprintf("if(%s, %s, 0)", scan.named.SQL(), scan.key)
 	}
 	q := chq.NewQuery().Select(key+" AS "+who).SelectExpr(level+" AS level", stepArgs...)
 	for i, bd := range req.GetSpec().GetBreakdowns() {
-		s.selectBreakdown(q, bd.GetProperty(), i)
+		scan.selectBreakdown(q, bd.GetProperty(), i)
 	}
-	return q.From(profiles.IdentityJoinedEvents()).Where(s.where...).GroupBy(who), nil
+	return scan, q.From(profiles.IdentityJoinedEvents()).Where(scan.where...).GroupBy(who), nil
 }
 
 // stepSQL returns each step's condition as SQL, and the arguments of all of them in that order.
