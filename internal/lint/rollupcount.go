@@ -17,8 +17,8 @@ var RollupCount = &analysis.Analyzer{
 }
 
 var (
-	cntName        = regexp.MustCompile(`\bcnt\b`)          // puglint:exempt (the name itself)
-	cntDefinition  = regexp.MustCompile(`(?i)\bas\s+cnt\b`) // a result called cnt, of whatever table
+	cntName        = regexp.MustCompile(`\bcnt\b`)
+	cntDefinition  = regexp.MustCompile(`(?i)\bas\s+cnt\b`) // puglint:exempt (a result called cnt, of whatever table)
 	correctionName = regexp.MustCompile(`\bcorrection\b`)
 )
 
