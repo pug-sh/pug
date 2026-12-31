@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -482,8 +483,10 @@ func TestATrendStandsWithoutItsUsualRange(t *testing.T) {
 		{name: "both answer", queries: two, results: []heldResult{{value: 7}, {value: 7}}, usual: &insightsv1.TrendsUsualRange{}},
 		{name: "the days before fail", queries: two, results: []heldResult{{value: 7}, {err: broken}},
 			usual: insightsv1.TrendsUsualRange_builder{Failed: proto.Bool(true)}.Build(), partial: true},
-		// The next run would hit it too, and take as long.
+		// The next run would hit these limits too, and take as long.
 		{name: "the days before need too much memory", queries: two, results: []heldResult{{value: 7}, {err: insightstest.ErrOverMemory}},
+			usual: insightsv1.TrendsUsualRange_builder{Failed: proto.Bool(true)}.Build()},
+		{name: "the days before get no answer within a query's time", queries: two, results: []heldResult{{value: 7}},
 			usual: insightsv1.TrendsUsualRange_builder{Failed: proto.Bool(true)}.Build()},
 		{name: "the chart fails", results: []heldResult{{err: broken}}, err: true},
 		{name: "no bucket can have one", req: usualTrend(t, byDay, "UTC", "Dec 2 10:00", "Dec 3 09:00"), queries: one,
@@ -495,37 +498,40 @@ func TestATrendStandsWithoutItsUsualRange(t *testing.T) {
 		}(), queries: one, results: []heldResult{{value: 7}}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			conn := heldConn{started: make(chan struct{}, 8), ends: make(chan heldResult)}
-			e := NewExecutor(conn)
-			e.serial, e.partial = true, new(atomic.Bool) // the chart's question goes first
-			if c.req == nil {
-				c.req = usualTrend(t, byDay, "UTC", "Nov 30 00:00", "Dec 6 00:00")
-			}
-			go func() {
-				for _, r := range c.results {
-					conn.ends <- r
+			synctest.Test(t, func(t *testing.T) {
+				conn := heldConn{started: make(chan struct{}, 8), ends: make(chan heldResult)}
+				e := NewExecutor(conn)
+				e.serial, e.partial = true, new(atomic.Bool) // the chart's question goes first
+				e.ch.patience = time.Hour                    // as if ClickHouse had reported progress
+				if c.req == nil {
+					c.req = usualTrend(t, byDay, "UTC", "Nov 30 00:00", "Dec 6 00:00")
 				}
-			}()
-			resp, err := ExecuteQuery(t.Context(), e, "proj", c.req, c.req.GetTimeRange().GetTo().AsTime())
-			if (err != nil) != c.err {
-				t.Fatalf("error = %v, want one: %t", err, c.err)
-			}
-			if c.err {
-				return
-			}
-			if got := len(conn.started); got != c.queries {
-				t.Errorf("%d queries, want %d", got, c.queries)
-			}
-			got := resp.GetTrends()
-			if len(got.GetSeries()) != 1 || got.GetSeries()[0].GetPoints()[0].GetValue() != 7 {
-				t.Errorf("series = %v, want one point of 7", got.GetSeries())
-			}
-			if got.HasUsualRange() != (c.usual != nil) || got.GetUsualRange().GetFailed() != c.usual.GetFailed() {
-				t.Errorf("usual range = %v, want %v", got.GetUsualRange(), c.usual)
-			}
-			if e.partial.Load() != c.partial {
-				t.Errorf("partial = %t, want %t", !c.partial, c.partial)
-			}
+				go func() {
+					for _, r := range c.results {
+						conn.ends <- r
+					}
+				}()
+				resp, err := ExecuteQuery(t.Context(), e, "proj", c.req, c.req.GetTimeRange().GetTo().AsTime())
+				if (err != nil) != c.err {
+					t.Fatalf("error = %v, want one: %t", err, c.err)
+				}
+				if c.err {
+					return
+				}
+				if got := len(conn.started); got != c.queries {
+					t.Errorf("%d queries, want %d", got, c.queries)
+				}
+				got := resp.GetTrends()
+				if len(got.GetSeries()) != 1 || got.GetSeries()[0].GetPoints()[0].GetValue() != 7 {
+					t.Errorf("series = %v, want one point of 7", got.GetSeries())
+				}
+				if got.HasUsualRange() != (c.usual != nil) || got.GetUsualRange().GetFailed() != c.usual.GetFailed() {
+					t.Errorf("usual range = %v, want %v", got.GetUsualRange(), c.usual)
+				}
+				if e.partial.Load() != c.partial {
+					t.Errorf("partial = %t, want %t", !c.partial, c.partial)
+				}
+			})
 		})
 	}
 }
