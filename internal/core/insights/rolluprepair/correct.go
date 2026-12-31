@@ -42,30 +42,28 @@ func (r *Repairer) Correct(ctx context.Context, in Rollup, groups []Group) error
 	if err != nil {
 		return err
 	}
-	first := true
 	for portion := range portions(groups) {
 		query, args, err := correctQuery(in, portion)
 		if err != nil {
 			return failed(ctx, "build the correction of "+in.Table, err)
 		}
-		if err := r.correct(ctx, query, args, first); errors.Is(err, ErrRunning) {
+		if err := r.correct(ctx, query, args); errors.Is(err, ErrRunning) {
 			return err
 		} else if err != nil {
 			return failed(ctx, "correct "+in.Table, err)
 		}
-		first = false
 	}
 	return nil
 }
 
 // correct runs one statement. ClickHouse can take a moment to forget the one before it, which has the same id.
-func (r *Repairer) correct(ctx context.Context, query string, args []any, first bool) error {
+func (r *Repairer) correct(ctx context.Context, query string, args []any) error {
 	for try := 1; ; try++ {
 		err := r.ch.Exec(ctx, query, args...)
 		if ex, ok := errors.AsType[*clickhouse.Exception](err); !ok || ex.Code != sameIDRunning {
 			return err
 		}
-		if first || try == 50 {
+		if try == 20 {
 			return ErrRunning
 		}
 		select {
