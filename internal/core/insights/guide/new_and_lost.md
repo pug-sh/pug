@@ -10,8 +10,8 @@ and how many of the period before were lost.
   page for the first time is new.
 - `granularity` is the period: `GRANULARITY_DAY`, `GRANULARITY_WEEK` or `GRANULARITY_MONTH`. Take
   one in which a regular would do it. By day, somebody who comes every Monday is lost every Tuesday.
-- `filter_groups` make nobody new: whoever did the event before without passing them is in
-  `back_count`.
+- `filter_groups` make nobody new: whoever did the event in an earlier period without passing them
+  is in `back_count`.
 - It takes no breakdowns: filter on one value instead. Visitors who refuse cookies are never
   counted, since they get a new id every day and would all be new.
 
@@ -25,8 +25,8 @@ and how many of the period before were lost.
   later. It is absent until the period is over.
 - Only `new_count` can be added up over several periods. The others count somebody again each time
   they stay, are lost or come back.
-- Whoever came only before `history_start_time` counts as new. So don't take the first periods after
-  it for growth.
+- pug's record of the event begins around `history_start_time`. Somebody whose earlier events pug
+  doesn't have looks new, so don't take the first periods after it for growth.
 - There is no `chart_url`.
 
 ## A request that works

@@ -1936,9 +1936,10 @@ message NewAndLostResult {
   repeated NewAndLostPeriod periods = 1;
   // What one period is: the request's granularity, or a day on a dashboard by the hour or minute.
   Granularity granularity = 2;
-  // Since when the project has people who do the event. Whoever did it only before that counts as
-  // new, so the first periods after it have too many new people. The first of every 200 people
-  // don't count for it, since a device with a wrong clock can be years off. Absent when nobody did.
+  // About when pug's record of the event begins. Somebody whose earlier events pug doesn't have
+  // looks new, so the first periods after it have too many new people. The first of every 200
+  // people don't count for it, since a device with a wrong clock can be years off. Absent when
+  // nobody did the event.
   google.protobuf.Timestamp history_start_time = 3;
 }
 
@@ -1948,7 +1949,7 @@ message NewAndLostPeriod {
   // When it starts, in the project's timezone.
   google.protobuf.Timestamp time = 1;
   // People who did the event for the first time ever. filter_groups don't decide that: whoever
-  // did it before without passing them is in back_count.
+  // did it in an earlier period without passing them is in back_count.
   int64 new_count = 2;
   // People who did it before, but not in the period before this one.
   int64 back_count = 3;

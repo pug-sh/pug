@@ -16,8 +16,9 @@ Whether a count is normal for the time of day, such as today's visitors so far.
   Sundays, at most 28 days back.
 - `points` has the lowest (`low`) and highest (`high`) count of each hour on those days, without the
   odd ones. The last hour is compared with the same part of it.
-- With too little history or under about 500 visitors a day, `usual_total` and `points` are absent.
-  Then say that nothing can be said, not that the count is normal.
+- `usual_total` is absent with fewer than 3 past days of its kind or under about 500 visitors a day.
+  Then say that nothing can be said, not that the count is normal. `points` need 14 days of history
+  as well, so a new site can have a `usual_total` without them.
 - It names no cause. If the count is far off, ask `explain_change` about it.
 - There is no `chart_url`.
 

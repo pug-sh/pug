@@ -7003,9 +7003,10 @@ type NewAndLostResult_builder struct {
 	Periods []*NewAndLostPeriod
 	// What one period is: the request's granularity, or a day on a dashboard by the hour or minute.
 	Granularity *Granularity
-	// Since when the project has people who do the event. Whoever did it only before that counts as
-	// new, so the first periods after it have too many new people. The first of every 200 people
-	// don't count for it, since a device with a wrong clock can be years off. Absent when nobody did.
+	// About when pug's record of the event begins. Somebody whose earlier events pug doesn't have
+	// looks new, so the first periods after it have too many new people. The first of every 200
+	// people don't count for it, since a device with a wrong clock can be years off. Absent when
+	// nobody did the event.
 	HistoryStartTime *timestamppb.Timestamp
 }
 
@@ -7186,7 +7187,7 @@ type NewAndLostPeriod_builder struct {
 	// When it starts, in the project's timezone.
 	Time *timestamppb.Timestamp
 	// People who did the event for the first time ever. filter_groups don't decide that: whoever
-	// did it before without passing them is in back_count.
+	// did it in an earlier period without passing them is in back_count.
 	NewCount *int64
 	// People who did it before, but not in the period before this one.
 	BackCount *int64
