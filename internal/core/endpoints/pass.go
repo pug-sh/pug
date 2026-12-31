@@ -79,7 +79,7 @@ type finding struct {
 }
 
 // Pass calls the proxies, notes what it found, and queues an email for everybody who has yet to hear of it. When the fault may
-// be pug's own, it notes no failure, and returns an error if any proxy that worked fails.
+// be pug's own, it notes no failure and queues nothing, and returns an error if any proxy that worked fails.
 func (w *Watcher) Pass(ctx context.Context, due []Due, now time.Time) (res PassResult, err error) {
 	defer func() { recordFailure(ctx, "pass", err) }()
 	res.Due = len(due)
@@ -97,11 +97,12 @@ func (w *Watcher) Pass(ctx context.Context, due []Due, now time.Time) (res PassR
 		errs = append(errs, fmt.Errorf("proxies of %d orgs fail, but pug doesn't answer at %s either, so nobody is told", failing, w.ownURL))
 	}
 
+	sure := answers && !ours
 	for _, f := range found {
 		switch {
 		case f.problem == "":
 			res.Right++
-		case answers && !ours:
+		case sure:
 			res.Wrong++
 		default:
 			res.Unsure++
@@ -115,6 +116,9 @@ func (w *Watcher) Pass(ctx context.Context, due []Due, now time.Time) (res PassR
 		}
 		if err != nil {
 			errs = append(errs, fmt.Errorf("note the call of endpoint %s: %w", f.before.ID, err))
+			continue
+		}
+		if !sure { // even good news waits for a pass that is
 			continue
 		}
 		e := decode(dbread.Endpoint(row))
@@ -214,8 +218,9 @@ func (w *Watcher) answersItself(ctx context.Context) (bool, error) {
 	return false, nil
 }
 
-// tell queues an email for everybody who has yet to hear of e, and then notes that they did. When that fails, the next pass
-// queues the same emails again, with the same keys.
+// tell queues an email for everybody who has yet to hear of e. It notes what they hear before the first one, and that all of
+// them did after the last. If it is cut short in between, the next pass queues the same emails again, with the same keys, or
+// tells everybody what has become of the proxy since.
 func (w *Watcher) tell(ctx context.Context, projectID string, e Endpoint, now time.Time) (emails int, err error) {
 	news := e.News(now)
 	if news == "" {
@@ -224,6 +229,13 @@ func (w *Watcher) tell(ctx context.Context, projectID string, e Endpoint, now ti
 	people, err := w.read.ListEndpointRecipients(ctx, e.ID)
 	if err != nil {
 		return 0, fmt.Errorf("list them: %w", err)
+	}
+	told := dbwrite.SetEndpointToldParams{ID: e.ID, Told: toldWorks, Telling: true, StopToldTime: postgres.NewOptionalTimestamptz(e.StopToldTime)}
+	if news == NewsStopped {
+		told.Told, told.StopToldTime = toldStopped, postgres.NewTimestamptz(now)
+	}
+	if err := w.write.SetEndpointTold(ctx, told); err != nil {
+		return 0, fmt.Errorf("note what they hear: %w", err)
 	}
 	for _, p := range people {
 		wants := p.IsAdmin
@@ -238,12 +250,9 @@ func (w *Watcher) tell(ctx context.Context, projectID string, e Endpoint, now ti
 		}
 		emails++
 	}
-	told := dbwrite.SetEndpointToldParams{ID: e.ID, Told: toldWorks, StopToldTime: postgres.NewOptionalTimestamptz(e.StopToldTime)}
-	if news == NewsStopped {
-		told.Told, told.StopToldTime = toldStopped, postgres.NewTimestamptz(now)
-	}
+	told.Telling = false
 	if err := w.write.SetEndpointTold(ctx, told); err != nil {
-		return emails, fmt.Errorf("note it: %w", err)
+		return emails, fmt.Errorf("note that all of them did: %w", err)
 	}
 	slog.InfoContext(ctx, "people hear of an endpoint", slog.String("endpoint_id", e.ID), slog.String("project_id", projectID),
 		slog.String("news", string(news)), slog.String("problem", string(e.Problem)), slog.Int("emails", emails))

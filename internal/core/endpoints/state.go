@@ -36,6 +36,12 @@ const (
 	Broken                   // it worked, and doesn't since ProblemTime
 )
 
+// works reports whether a proxy works as far as pug knows, which Settings then says.
+func (e Endpoint) works(now time.Time) bool {
+	state := e.State(now)
+	return state == Ready || state == Working || state == Quiet
+}
+
 // callsMislead reports whether events still came a day after pug's calls began to fail, so that only the calls don't get
 // through. Before that, the events may be from visitors who still find a site at the place from which it moved.
 func (e Endpoint) callsMislead() bool { return e.EventTime.Sub(e.ProblemTime) >= eventsLast }

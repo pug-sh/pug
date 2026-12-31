@@ -142,6 +142,21 @@ func judge(resp *http.Response) Problem {
 // customerID, who asked, is that person and sees that it works. It returns ErrNotFound when the project has no such endpoint.
 func (s *Service) Check(ctx context.Context, projectID, customerID, id string) (_ Endpoint, err error) {
 	defer func() { recordFailure(ctx, "check", err) }()
+	e, err := s.check(ctx, projectID, id)
+	if err != nil || !e.works(time.Now()) {
+		return e, err
+	}
+	seen, err := s.write.SetEndpointSeen(ctx, dbwrite.SetEndpointSeenParams{ID: id, CustomerID: customerID})
+	if err != nil {
+		return Endpoint{}, fmt.Errorf("note who saw endpoint %s: %w", id, err)
+	}
+	if seen > 0 {
+		e.Told, e.Telling = toldWorks, false
+	}
+	return e, nil
+}
+
+func (s *Service) check(ctx context.Context, projectID, id string) (Endpoint, error) {
 	due, err := s.write.StartEndpointCheck(ctx, dbwrite.StartEndpointCheckParams{ProjectID: projectID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return s.get(ctx, projectID, id)
@@ -154,7 +169,7 @@ func (s *Service) Check(ctx context.Context, projectID, customerID, id string) (
 		return Endpoint{}, fmt.Errorf("call endpoint %s: %w", id, err)
 	}
 	row, err := s.write.SetEndpointCheck(ctx, dbwrite.SetEndpointCheckParams{
-		Problem: string(problem), Proxy: proxy, SeenBy: customerID, ProjectID: projectID, ID: id, CheckTime: due.CheckTime,
+		Problem: string(problem), Proxy: proxy, ProjectID: projectID, ID: id, CheckTime: due.CheckTime,
 	})
 	if errors.Is(err, pgx.ErrNoRows) { // another call has begun since, or the endpoint is gone
 		return s.get(ctx, projectID, id)

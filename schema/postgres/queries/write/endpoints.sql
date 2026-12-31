@@ -28,22 +28,29 @@ returning *;
 
 -- name: SetEndpointCheck :one
 -- Notes what the call that began at check_time found: a problem, or '' for the right answer. No row if another has begun
--- since, whose answer is the newer. seen_by is who sees it in Settings, and '' for a call that nobody asked for.
+-- since, whose answer is the newer.
 update endpoints
 set problem = @problem::text,
   problem_time = case when @problem::text <> '' then coalesce(problem_time, now()) end,
   problem_count = case when @problem::text <> '' then problem_count + 1 else 0 end,
   answer_time = case when @problem::text <> '' then answer_time else now() end,
-  told = case when told = '' and @problem::text = '' and created_by = @seen_by::text then 'works' else told end,
   proxy = coalesce(nullif(@proxy::text, ''), proxy)
 where project_id = @project_id and id = @id and check_time = @check_time
 returning *;
 
 -- name: SetEndpointTold :exec
--- Notes what people last heard about the endpoint, and when they last heard that it had stopped.
+-- Notes what people last heard about the endpoint, whether some of them may not have heard it yet, and when they last heard
+-- that it had stopped.
 update endpoints
-set told = @told, stop_told_time = @stop_told_time
+set told = @told, telling = @telling, stop_told_time = @stop_told_time
 where id = @id;
+
+-- name: SetEndpointSeen :execrows
+-- Notes that customer_id saw in Settings that the endpoint works. Only whoever entered it waits for an email about that, and
+-- only the first time.
+update endpoints
+set told = 'works', telling = false
+where id = @id and created_by = @customer_id::text and (told = '' or told = 'works' and telling and stop_told_time is null);
 
 -- name: SetEndpointEvent :exec
 -- Writes at most once a minute, however many servers see its events.

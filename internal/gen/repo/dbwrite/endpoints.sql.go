@@ -14,7 +14,7 @@ import (
 const createEndpoint = `-- name: CreateEndpoint :one
 insert into endpoints (id, project_id, kind, address, created_by)
 values ($1, $2, $3, $4, $5)
-returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, stop_told_time
+returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time
 `
 
 type CreateEndpointParams struct {
@@ -49,6 +49,7 @@ func (q *Queries) CreateEndpoint(ctx context.Context, arg CreateEndpointParams) 
 		&i.CreatedBy,
 		&i.CreateTime,
 		&i.Told,
+		&i.Telling,
 		&i.StopToldTime,
 	)
 	return i, err
@@ -91,15 +92,13 @@ set problem = $1::text,
   problem_time = case when $1::text <> '' then coalesce(problem_time, now()) end,
   problem_count = case when $1::text <> '' then problem_count + 1 else 0 end,
   answer_time = case when $1::text <> '' then answer_time else now() end,
-  told = case when told = '' and $1::text = '' and created_by = $2::text then 'works' else told end,
-  proxy = coalesce(nullif($3::text, ''), proxy)
-where project_id = $4 and id = $5 and check_time = $6
-returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, stop_told_time
+  proxy = coalesce(nullif($2::text, ''), proxy)
+where project_id = $3 and id = $4 and check_time = $5
+returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time
 `
 
 type SetEndpointCheckParams struct {
 	Problem   string
-	SeenBy    string
 	Proxy     string
 	ProjectID string
 	ID        string
@@ -107,11 +106,10 @@ type SetEndpointCheckParams struct {
 }
 
 // Notes what the call that began at check_time found: a problem, or ” for the right answer. No row if another has begun
-// since, whose answer is the newer. seen_by is who sees it in Settings, and ” for a call that nobody asked for.
+// since, whose answer is the newer.
 func (q *Queries) SetEndpointCheck(ctx context.Context, arg SetEndpointCheckParams) (Endpoint, error) {
 	row := q.db.QueryRow(ctx, setEndpointCheck,
 		arg.Problem,
-		arg.SeenBy,
 		arg.Proxy,
 		arg.ProjectID,
 		arg.ID,
@@ -133,6 +131,7 @@ func (q *Queries) SetEndpointCheck(ctx context.Context, arg SetEndpointCheckPara
 		&i.CreatedBy,
 		&i.CreateTime,
 		&i.Told,
+		&i.Telling,
 		&i.StopToldTime,
 	)
 	return i, err
@@ -157,21 +156,49 @@ func (q *Queries) SetEndpointEvent(ctx context.Context, arg SetEndpointEventPara
 	return err
 }
 
+const setEndpointSeen = `-- name: SetEndpointSeen :execrows
+update endpoints
+set told = 'works', telling = false
+where id = $1 and created_by = $2::text and (told = '' or told = 'works' and telling and stop_told_time is null)
+`
+
+type SetEndpointSeenParams struct {
+	ID         string
+	CustomerID string
+}
+
+// Notes that customer_id saw in Settings that the endpoint works. Only whoever entered it waits for an email about that, and
+// only the first time.
+func (q *Queries) SetEndpointSeen(ctx context.Context, arg SetEndpointSeenParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setEndpointSeen, arg.ID, arg.CustomerID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setEndpointTold = `-- name: SetEndpointTold :exec
 update endpoints
-set told = $1, stop_told_time = $2
-where id = $3
+set told = $1, telling = $2, stop_told_time = $3
+where id = $4
 `
 
 type SetEndpointToldParams struct {
 	Told         string
+	Telling      bool
 	StopToldTime pgtype.Timestamptz
 	ID           string
 }
 
-// Notes what people last heard about the endpoint, and when they last heard that it had stopped.
+// Notes what people last heard about the endpoint, whether some of them may not have heard it yet, and when they last heard
+// that it had stopped.
 func (q *Queries) SetEndpointTold(ctx context.Context, arg SetEndpointToldParams) error {
-	_, err := q.db.Exec(ctx, setEndpointTold, arg.Told, arg.StopToldTime, arg.ID)
+	_, err := q.db.Exec(ctx, setEndpointTold,
+		arg.Told,
+		arg.Telling,
+		arg.StopToldTime,
+		arg.ID,
+	)
 	return err
 }
 
@@ -190,7 +217,7 @@ const startEndpointCheck = `-- name: StartEndpointCheck :one
 update endpoints
 set check_time = now()
 where project_id = $1 and id = $2 and (check_time is null or check_time < now() - interval '5 seconds')
-returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, stop_told_time
+returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time
 `
 
 type StartEndpointCheckParams struct {
@@ -217,6 +244,7 @@ func (q *Queries) StartEndpointCheck(ctx context.Context, arg StartEndpointCheck
 		&i.CreatedBy,
 		&i.CreateTime,
 		&i.Told,
+		&i.Telling,
 		&i.StopToldTime,
 	)
 	return i, err

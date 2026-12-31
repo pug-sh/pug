@@ -27,6 +27,14 @@ func TestNews(t *testing.T) {
 		e.EventTime = time.Time{}
 		return e
 	}
+	// some is a proxy of which only some people may have heard what they last did.
+	some := func(e Endpoint) Endpoint {
+		e.Telling = true
+		return e
+	}
+	works := Endpoint{AnswerTime: ago(0), EventTime: ago(time.Hour), Told: "works"}
+	failsOnce := works
+	failsOnce.Problem, failsOnce.ProblemTime, failsOnce.ProblemCount = ProblemUnreachable, ago(0), 1
 	for _, tc := range []struct {
 		name string
 		e    Endpoint
@@ -50,6 +58,8 @@ func TestNews(t *testing.T) {
 		{"nobody has ever used it", unused(stopped(ProblemUnreachable, 20*time.Minute, 0, "works")), ""},
 		{"it stopped before anybody heard that it works", stopped(ProblemUnreachable, 20*time.Minute, time.Hour, ""), ""},
 		{"the last visitors after a move are gone", stopped(ProblemOtherAnswer, day+time.Hour, day, "works"), NewsStopped},
+		{"events went on for weeks after the calls began to fail, until just under a week ago", stopped(ProblemNoVisitor, 40*day, 7*day-time.Second, "works"), NewsStopped},
+		{"events went on for weeks after the calls began to fail, until a week ago", stopped(ProblemNoVisitor, 40*day, 7*day, "works"), ""},
 
 		{"the site refuses the calls, no event for some hours", stopped(ProblemRefused, day-time.Second, day, "works"), ""},
 		{"the site refuses the calls, no event for a day", stopped(ProblemRefused, day, day+time.Minute, "works"), NewsStopped},
@@ -62,6 +72,14 @@ func TestNews(t *testing.T) {
 		{"events come again, though the calls fail", toldBefore(stopped(ProblemRefused, 2*day, 0, "stopped"), day), NewsWorksAgain},
 		{"a visitor gets through hours after it stopped", toldBefore(stopped(ProblemUnreachable, day-time.Second, 0, "stopped"), 23*time.Hour), ""},
 		{"a visitor gets through a day after it stopped", toldBefore(stopped(ProblemUnreachable, day, 0, "stopped"), 23*time.Hour), NewsWorksAgain},
+
+		{"the email that it is ready may not have gone out", some(Endpoint{AnswerTime: ago(0), Told: "works"}), NewsReady},
+		{"only some know that it stopped", some(toldBefore(stopped(ProblemUnreachable, 20*time.Minute, time.Hour, "stopped"), time.Minute)), NewsStopped},
+		{"only some know that it stopped, and it answers again", some(toldBefore(Endpoint{AnswerTime: ago(0), EventTime: ago(time.Hour), Told: "stopped"}, time.Hour)), NewsWorksAgain},
+		{"only some know that it works again", some(toldBefore(works, time.Hour)), NewsWorksAgain},
+		{"only some know that it works again, and the next call failed", some(toldBefore(failsOnce, time.Hour)), ""},
+		{"only some know that it works again, and it stopped within a day", some(toldBefore(stopped(ProblemUnreachable, 20*time.Minute, time.Hour, "works"), day-time.Second)), ""},
+		{"only some know that it works again, and it stopped a day later", some(toldBefore(stopped(ProblemUnreachable, 20*time.Minute, time.Hour, "works"), day)), NewsStopped},
 	} {
 		if got := tc.e.News(now); got != tc.want {
 			t.Errorf("%s: news = %q, want %q", tc.name, got, tc.want)

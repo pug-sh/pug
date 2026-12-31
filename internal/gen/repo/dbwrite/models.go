@@ -363,6 +363,7 @@ type Endpoint struct {
 	CreatedBy    pgtype.Text
 	CreateTime   pgtype.Timestamptz
 	Told         string
+	Telling      bool
 	StopToldTime pgtype.Timestamptz
 }
 

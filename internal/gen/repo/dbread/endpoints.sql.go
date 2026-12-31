@@ -10,7 +10,7 @@ import (
 )
 
 const getEndpoint = `-- name: GetEndpoint :one
-select id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, stop_told_time from endpoints
+select id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time from endpoints
 where project_id = $1 and id = $2
 `
 
@@ -37,6 +37,7 @@ func (q *Queries) GetEndpoint(ctx context.Context, arg GetEndpointParams) (Endpo
 		&i.CreatedBy,
 		&i.CreateTime,
 		&i.Told,
+		&i.Telling,
 		&i.StopToldTime,
 	)
 	return i, err
@@ -133,7 +134,7 @@ func (q *Queries) ListEndpointRecipients(ctx context.Context, id string) ([]List
 }
 
 const listEndpoints = `-- name: ListEndpoints :many
-select id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, stop_told_time from endpoints
+select id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time from endpoints
 where project_id = $1
 order by address, id
 `
@@ -162,6 +163,7 @@ func (q *Queries) ListEndpoints(ctx context.Context, projectID string) ([]Endpoi
 			&i.CreatedBy,
 			&i.CreateTime,
 			&i.Told,
+			&i.Telling,
 			&i.StopToldTime,
 		); err != nil {
 			return nil, err

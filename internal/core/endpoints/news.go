@@ -26,23 +26,38 @@ const (
 )
 
 // News goes by the proxy as it is now and by what people last heard. So what couldn't be sent stays news, and what is over
-// before anybody heard of it never becomes any.
+// before anybody heard of it never becomes any. While only some may have heard it, all of them are told again, or told what has
+// become of the proxy since.
 func (e Endpoint) News(now time.Time) News {
 	switch e.State(now) {
 	case Waiting:
 	case Broken:
+		if e.Told == toldStopped && e.Telling {
+			return NewsStopped
+		}
 		// A site that only refuses pug's calls may still let its visitors through, until none has come for a day.
 		mayWork := e.Problem == ProblemRefused && now.Sub(e.ProblemTime) < eventsLast
-		if e.Told == toldWorks && !mayWork && e.ProblemTime.Sub(e.EventTime) < usedWithin && now.Sub(e.StopToldTime) >= stopsApart {
+		if e.Told == toldWorks && !mayWork && e.unused(now) < usedWithin && now.Sub(e.StopToldTime) >= stopsApart {
 			return NewsStopped
 		}
 	case Ready, Working, Quiet:
+		telling := e.Told == toldWorks && e.Telling
 		switch {
-		case e.Told == "":
+		case e.Told == "", telling && e.StopToldTime.IsZero():
 			return NewsReady
-		case e.Told == toldStopped && (e.Problem == "" || e.callsMislead()):
+		case (telling || e.Told == toldStopped) && (e.Problem == "" || e.callsMislead()):
 			return NewsWorksAgain
 		}
 	}
 	return ""
+}
+
+// unused is how long nobody had used a proxy when its calls began to fail. If events went on after that, it is how long nobody
+// has used it until now.
+func (e Endpoint) unused(now time.Time) time.Duration {
+	until := e.ProblemTime
+	if e.EventTime.After(until) {
+		until = now
+	}
+	return until.Sub(e.EventTime)
 }

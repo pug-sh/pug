@@ -24,7 +24,8 @@ import (
 type guard struct {
 	*store
 	own   *site
-	takes int
+	takes int // how many emails the queue takes before it fails
+	ends  int // after how many the pass's own time is over, 0 for never
 	jobs  []*emailworkerv1.EmailJob
 	time  time.Duration
 }
@@ -96,6 +97,8 @@ func (g *guard) pass(t *testing.T) (PassResult, error) {
 	}
 	checker := g.own.checker(t)
 	checker.own.Transport = checker.client.Transport
+	ctx, end := context.WithCancel(t.Context())
+	defer end()
 	w := NewWatcher(g.pg, checker, "https://"+g.own.address+"/", func(_ context.Context, job *emailworkerv1.EmailJob) error {
 		if g.takes == 0 {
 			return errors.New("the queue is gone")
@@ -105,10 +108,13 @@ func (g *guard) pass(t *testing.T) (PassResult, error) {
 		}
 		g.takes--
 		g.jobs = append(g.jobs, job)
+		if len(g.jobs) == g.ends {
+			end()
+		}
 		return nil
 	})
 	w.time = g.time
-	return w.Pass(t.Context(), due, time.Now())
+	return w.Pass(ctx, due, time.Now())
 }
 
 // wantPass runs a pass five minutes after the last one, without an error, and wants these emails from it.
@@ -277,6 +283,71 @@ func TestPassGoesOnWhereTheQueueFailed(t *testing.T) {
 	g.wantPass(t, "everybody knows")
 }
 
+// A pass that is cut short leaves people who heard of a proxy and people who didn't. Whatever becomes of it, the later ones
+// have to tell both.
+func TestPassCutShort(t *testing.T) {
+	for name, cut := range map[string]struct{ takes, ends int }{
+		"the queue fails after the first of two emails": {1, 0},
+		"it couldn't note that everybody heard of it":   {1000, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newGuard(t)
+			g.person(t, "zoe@example.com", "ADMIN")
+			right, down := pug(t, "secret", true, ""), with(502, "")
+			shop := newSite(t, down)
+			g.enter(t, g.project, shop.address)
+			g.worked(t)
+			cutShort := func(what, first string) {
+				t.Helper()
+				g.later(t, 5*time.Minute)
+				g.jobs, g.takes, g.ends = nil, cut.takes, cut.ends
+				if _, err := g.pass(t); err == nil || len(g.jobs) == 0 || g.emails()[0] != first {
+					t.Fatalf("%s: %v, and the emails %v; want an error after %s", what, err, g.emails(), first)
+				}
+				g.takes, g.ends = 1000, 0
+			}
+
+			g.wantPass(t, "the first failure")
+			g.wantPass(t, "the second")
+			cutShort("it stopped", "STOPPED to ada@example.com")
+			shop.answers(right)
+			g.wantPass(t, "it works before both know that it had stopped", "WORKS_AGAIN to ada@example.com", "WORKS_AGAIN to zoe@example.com")
+			g.wantPass(t, "both know")
+
+			shop.answers(down)
+			g.later(t, 24*time.Hour)
+			g.exec(t, "update endpoints set event_time = now(), answer_time = now()")
+			g.wantPass(t, "the first failure on the next day")
+			g.wantPass(t, "the second on that day")
+			cutShort("it stopped on that day", "STOPPED to ada@example.com")
+			g.wantPass(t, "it is still down", "STOPPED to ada@example.com", "STOPPED to zoe@example.com")
+			g.wantPass(t, "both know that it is")
+
+			shop.answers(right)
+			cutShort("it works again", "WORKS_AGAIN to ada@example.com")
+			shop.answers(down)
+			for _, what := range []string{"down before both know that it works", "down for the second time", "down for the third, within a day"} {
+				g.wantPass(t, what)
+			}
+			g.later(t, 24*time.Hour)
+			g.wantPass(t, "it stays down", "STOPPED to ada@example.com", "STOPPED to zoe@example.com")
+		})
+	}
+
+	t.Run("the only email", func(t *testing.T) {
+		g := newGuard(t)
+		shop := newSite(t, pug(t, "secret", true, ""))
+		g.enter(t, g.project, shop.address)
+		g.takes = 0
+		if res, err := g.pass(t); err == nil || res.Emails != 0 {
+			t.Fatalf("Pass = %+v, %v; want no email and the queue's error", res, err)
+		}
+		g.takes = 1000
+		g.wantPass(t, "the queue is back", "READY to sam@example.com")
+		g.wantPass(t, "Sam knows")
+	})
+}
+
 // The server and this job disagree about the secret, so every proxy would seem to lead to another pug.
 func TestPassWithAnotherSecret(t *testing.T) {
 	g := newGuard(t)
@@ -303,13 +374,21 @@ func TestPassWhilePugIsDown(t *testing.T) {
 			g.own.answers(answer)
 			shop, blog := newSite(t, answer), newSite(t, pug(t, "secret", true, ""))
 			broken, right := g.enter(t, g.project, shop.address), g.enter(t, g.project, blog.address)
-			// Of one that never worked, nobody has to know.
-			if res, err := g.pass(t); err != nil || res != (PassResult{Due: 2, Right: 1, Unsure: 1, Emails: 1}) {
-				t.Errorf("Pass = %+v, %v; want the right answer noted, and no error", res, err)
+			// Of one that never worked, nobody has to know. The other's good news waits.
+			if res, err := g.pass(t); err != nil || res != (PassResult{Due: 2, Right: 1, Unsure: 1}) || g.one(t, right).AnswerTime.IsZero() {
+				t.Errorf("Pass = %+v, %v; want the right answer noted, nobody told, and no error", res, err)
 			}
 			if e := g.one(t, broken); e.Problem != "" || e.CheckTime.IsZero() {
 				t.Errorf("%+v, want a call without a word on the problem", e)
 			}
+			g.own.answers(pug(t, "secret", false, ""))
+			g.wantPass(t, "pug is back", "READY to sam@example.com")
+			g.own.answers(answer)
+			g.exec(t, "update endpoints set told = 'stopped', stop_told_time = now() - interval '1 hour' where id = $1", right)
+			g.wantPass(t, "another works again while pug is down")
+			g.own.answers(pug(t, "secret", false, ""))
+			g.wantPass(t, "pug is back again", "WORKS_AGAIN to ada@example.com")
+			g.own.answers(answer)
 			g.worked(t)
 			for range 4 {
 				g.jobs = nil
@@ -367,10 +446,12 @@ func TestPassWhenManyFail(t *testing.T) {
 			// One that has failed for longer says nothing about today.
 			g.exec(t, "insert into endpoints (id, project_id, kind, address, problem, problem_time, problem_count) values ($1, $2, 'proxy', $3, 'unreachable', now(), 9)",
 				xid.New().String(), g.project, down.address)
+			// And one is new and works, of which Sam has yet to hear.
+			g.enter(t, g.project, up.address+"-new")
 			res, err := g.pass(t)
-			want := PassResult{Due: tc.worked*tc.each + 1, Right: (tc.worked - tc.failing) * tc.each, Wrong: tc.failing*tc.each + 1}
+			want := PassResult{Due: tc.worked*tc.each + 2, Right: (tc.worked-tc.failing)*tc.each + 1, Wrong: tc.failing*tc.each + 1, Emails: 1}
 			if tc.ours {
-				want.Wrong, want.Unsure = 0, want.Wrong
+				want.Wrong, want.Unsure, want.Emails = 0, want.Wrong, 0
 			}
 			if res != want || (err != nil) != tc.ours {
 				t.Errorf("Pass = %+v, %v; want %+v, and an error: %t", res, err, want, tc.ours)
@@ -446,11 +527,21 @@ func TestPassSkipsWhatIsGone(t *testing.T) {
 	if err != nil || len(due) != 1 {
 		t.Fatalf("%d are due, %v; want 1", len(due), err)
 	}
-	// Somebody asks for a call in Settings meanwhile.
+	// Somebody asks for a call in Settings before the pass gets to it.
 	g.exec(t, "update endpoints set check_time = now()")
 	w := NewWatcher(g.pg, blog.checker(t), "", nil)
 	if res, err := w.Pass(t.Context(), due, time.Now()); err != nil || res != (PassResult{Due: 1}) || blog.calls.Load() != 0 {
 		t.Errorf("Pass = %+v, %v, and %d calls; want none", res, err, blog.calls.Load())
+	}
+
+	// And somebody asks while the pass's own call runs, which fails. Theirs is the newer, and found it right.
+	blog.answers(func(w http.ResponseWriter, _ *http.Request) {
+		g.exec(t, "update endpoints set check_time = now(), answer_time = now()")
+		w.WriteHeader(http.StatusBadGateway)
+	})
+	g.wantPass(t, "overtaken")
+	if e := g.list(t, g.project)[0]; e.Problem != "" {
+		t.Errorf("%+v, want what the newer call found", e)
 	}
 }
 
