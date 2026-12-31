@@ -96,6 +96,9 @@ func everyInsight() map[string]*insightsv1.InsightQuerySpec {
 			InsightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(), Events: eventQueries("view", "buy"),
 			SameProperties: []string{"$country"}, IncludeStepTiming: proto.Bool(true),
 		}.Build(),
+		"a funnel over time": insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(), Events: eventQueries("view", "buy"), IncludePoints: proto.Bool(true),
+		}.Build(),
 		"nested totals": insightsv1.InsightQuerySpec_builder{
 			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(), Events: eventQueries("view"),
 			Breakdowns: []*insightsv1.Breakdown{

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/deps/telemetry"
@@ -104,8 +105,12 @@ func ExecuteQuery(
 		if err != nil {
 			return nil, err
 		}
-		if final := finalTime(req.GetTimeRange().GetTo().AsTime(), req.GetSpec().GetConversionWindow().AsDuration(), now); !final.IsZero() {
+		limit := conversionLimit(req)
+		if final := finalTime(req.GetTimeRange().GetTo().AsTime(), limit, now); !final.IsZero() {
 			result.SetFinalTime(timestamppb.New(final))
+		}
+		if req.GetSpec().GetIncludePoints() {
+			result.SetConversionWindow(durationpb.New(limit))
 		}
 		resp.SetFunnel(result)
 

@@ -118,23 +118,22 @@ func TestCookielessExclusion_RawBuilders(t *testing.T) {
 					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build()}.Build(),
 				},
 			}.Build(),
-			TimeRange: timeRange("2026-07-13T00:00:00Z", "2026-07-20T00:00:00Z"),
+			TimeRange:   timeRange("2026-07-13T00:00:00Z", "2026-07-20T00:00:00Z"),
+			Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
 		}.Build()
-		q, err := insights.BuildFunnelCountsQuery(req, "p1", time.Now())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(q.SQL(), cookielessNeedleAliased) {
-			t.Errorf("funnel must exclude cookieless by default:\n%s", q.SQL())
-		}
-
-		req.GetSpec().SetIncludeCookieless(true)
-		q, err = insights.BuildFunnelCountsQuery(req, "p1", time.Now())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if strings.Contains(q.SQL(), cookielessNeedleAliased) {
-			t.Errorf("toggle must lift funnel exclusion:\n%s", q.SQL())
+		for name, build := range map[string]func(*insightsv1.QueryRequest, string, time.Time) (insights.FunnelQuery, error){
+			"counts": insights.BuildFunnelCountsQuery, "points": insights.BuildFunnelPointsQuery,
+		} {
+			for _, include := range []bool{false, true} {
+				req.GetSpec().SetIncludeCookieless(include)
+				q, err := build(req, "p1", time.Now())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if excluded := strings.Contains(q.SQL(), cookielessNeedleAliased); excluded == include {
+					t.Errorf("%s with include_cookieless %v excludes cookieless: %v\n%s", name, include, excluded, q.SQL())
+				}
+			}
 		}
 	})
 

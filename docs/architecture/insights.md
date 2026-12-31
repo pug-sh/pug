@@ -86,6 +86,19 @@ With `same_properties`, a funnel counts tries instead of people: how many orders
 - **What it costs:** reading a property out of its map takes most of the time, so the query does it once for the counts, the step events and the step times. Over millions of events, a funnel by a property that is new on each try takes about twice as long as one by person, and with step times about half as long.
 - **At most one property for now.** That is a rule of the proto alone, and the queries take any number.
 
+## Conversion over Time
+
+With `include_points`, a funnel also says for each bucket of `granularity` how many people took the first step in it, and how many of them the last one (`FunnelSeries.points`). So a chart can show whether the conversion rate gets better. One query has the steps and the points (`buildFunnelPoints` in `funnel_points.go`). With `same_properties` it runs beside the one that has the tries' steps.
+
+- **Somebody counts in the bucket they started in,** whenever they finish, and in every bucket they start in. If only their very first start counted, the later buckets would be without the regulars, and the rate would move by itself. So the points don't add up to the steps.
+- **A bucket's rate is that of the funnel over its dates alone,** since a funnel follows people past the end of its range as well ([Funnel Steps](#funnel-steps)).
+- **There is always a limit.** Without one, whoever starts on the last day has less time than whoever starts on the first, and the rate falls towards the end. For a request without a `conversion_window`, `conversionLimit` picks one that fits the range. The steps and their times go by it too, and `FunnelResult.conversion_window` says which it was.
+- **`still_counting` marks the buckets that can still rise:** those that end less than the limit before now. An answer that Redis stored says how it was then.
+- **Breakdowns:** in each bucket, somebody is under the values of their first start in that bucket. `breakdown_limit` keeps the largest by the first step, as it does without points, and after them the values that only later starts had. Those have points and nobody at their steps.
+- **How it counts:** `windowFunnel` only says how far somebody's best start got, and here every start matters. So the query sorts each person's events by their places, goes through them once from the last to the first, and notes for each one when the steps after it are done (`arrayReverseFill`, once for each step but the first). A start made it if the last step is done within the limit.
+
+`TestIntegration_FunnelPointsAgreeWithTryingEveryStart` checks the points against a search that tries every start, over random events, funnels, breakdowns and time zones.
+
 ## Funnel Timing Statistics
 
 When `include_step_timing` is true, each `FunnelStep` includes a `StepTiming` sub-message with per-step conversion time statistics computed in Go from each person's or try's event timestamps. A second query reads those of people (`BuildFunnelTimingQuery`), while tries have them in their only one. All timing scalars are `google.protobuf.Duration`:
@@ -364,6 +377,7 @@ Always use the type-specific builders; they provide compile-time safety between 
 | Funnel (counts)      | `BuildFunnelCountsQuery`   | `FunnelQuery`         |
 | Funnel (with timing) | `BuildFunnelTimingQuery`   | `FunnelTimingQuery`   |
 | Funnel (by try)      | `BuildFunnelTimingQuery`   | `FunnelTimingQuery`   |
+| Funnel (over time)   | `BuildFunnelPointsQuery`   | `FunnelQuery`         |
 | Retention            | `BuildRetentionQuery`      | `RetentionQuery`      |
 | User flow            | `BuildUserFlowQuery`       | `UserFlowQuery`       |
 | Top K                | `BuildTopKQuery`           | `TopKQuery`           |

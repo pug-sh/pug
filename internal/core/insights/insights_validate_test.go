@@ -1089,6 +1089,23 @@ func TestFunnelSameProperties(t *testing.T) {
 	}
 }
 
+// Only a funnel has points of its own to include.
+func TestFunnelIncludePoints(t *testing.T) {
+	for _, insightType := range []insightsv1.InsightType{
+		insightsv1.InsightType_INSIGHT_TYPE_FUNNEL, insightsv1.InsightType_INSIGHT_TYPE_TRENDS, insightsv1.InsightType_INSIGHT_TYPE_RETENTION,
+	} {
+		req := validQueryRequest()
+		req.GetSpec().SetInsightType(insightType)
+		for _, include := range []bool{false, true} {
+			req.GetSpec().SetIncludePoints(include)
+			refused := hasRule(protovalidate.Validate(req), "funnel_only_points")
+			if want := include && insightType != insightsv1.InsightType_INSIGHT_TYPE_FUNNEL; refused != want {
+				t.Errorf("%s with include_points %v is refused: %v, want %v", insightType, include, refused, want)
+			}
+		}
+	}
+}
+
 // TestConversionWindowMinimum verifies the field-level duration.gte = {seconds: 1}
 // constraint: sub-second windows must be rejected at the boundary, since windowFunnel
 // only accepts whole-second windows.

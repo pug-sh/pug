@@ -13,20 +13,33 @@ import (
 )
 
 // funnel answers a funnel: how many people or tries took each step, with include_step_timing also how long they took,
-// and with same_properties how many events belong to no try.
+// with include_points how many of those who started in each bucket finished, and with same_properties how many events
+// belong to no try.
 func (e *Executor) funnel(ctx context.Context, projectID string, req *insightsv1.QueryRequest, now time.Time) (*insightsv1.FunnelResult, error) {
 	invalid := func(err error) error {
 		slog.WarnContext(ctx, "failed to build funnel query", slogx.Error(err), slog.String("project_id", projectID))
 		return &InvalidQueryError{Message: err.Error(), err: err}
 	}
+	points := req.GetSpec().GetIncludePoints()
 	if len(req.GetSpec().GetSameProperties()) > 0 {
 		q, err := BuildFunnelTimingQuery(req, projectID, now)
 		if err != nil {
 			return nil, invalid(err)
 		}
-		return e.funnelByTry(ctx, projectID, req, q)
+		if !points {
+			return e.funnelByTry(ctx, projectID, req, q)
+		}
+		pointsQ, err := BuildFunnelPointsQuery(req, projectID, now)
+		if err != nil {
+			return nil, invalid(err)
+		}
+		return e.funnelByTryWithPoints(ctx, projectID, req, q, pointsQ, now)
 	}
-	countsQ, err := BuildFunnelCountsQuery(req, projectID, now)
+	count := BuildFunnelCountsQuery
+	if points {
+		count = BuildFunnelPointsQuery
+	}
+	countsQ, err := count(req, projectID, now)
 	if err != nil {
 		return nil, invalid(err)
 	}
@@ -39,13 +52,19 @@ func (e *Executor) funnel(ctx context.Context, projectID string, req *insightsv1
 	}
 
 	var counts, times []FunnelRow
+	var parts []funnelPart
 	eg, egCtx := e.group(ctx)
 	eg.Go(func() (err error) {
 		one, end := e.asOneQuery()
 		defer end()
 		one, endTurn := one.inOneTurn()
 		defer endTurn()
-		if counts, err = one.QueryFunnel(egCtx, projectID, countsQ); err != nil || !timed || !split {
+		if points {
+			counts, parts, err = one.queryFunnelPoints(egCtx, projectID, req, countsQ, now)
+		} else {
+			counts, err = one.QueryFunnel(egCtx, projectID, countsQ)
+		}
+		if err != nil || !timed || !split {
 			return err
 		}
 		// Only the counts say which values of the breakdowns the chart shows.
@@ -77,6 +96,9 @@ func (e *Executor) funnel(ctx context.Context, projectID string, req *insightsv1
 	series, err := GroupFunnelSeries(ctx, MergeFunnelCountsAndTiming(counts, times), countsQ.Properties())
 	if err != nil {
 		return nil, queryFailed(err)
+	}
+	if points {
+		series = addPoints(series, parts, req.GetSpec())
 	}
 	return insightsv1.FunnelResult_builder{Series: series}.Build(), nil
 }
@@ -309,12 +331,13 @@ func MergeFunnelCountsAndTiming(countRows, timingRows []FunnelRow) []FunnelRow {
 }
 
 // EffectiveWindowSec returns the conversion window in seconds for funnel queries.
-// If the request specifies a positive Duration, it is used directly.
+// If the request specifies a positive Duration, or has one chosen for its points
+// (conversionLimit), it is used directly.
 // Otherwise (absent, zero, or negative), defaults to the full time range duration.
 // Returns an error if no usable conversion_window is set and the time range is empty or inverted:
 // this surfaces what would otherwise silently degrade to "no window constraint".
 func EffectiveWindowSec(req *insightsv1.QueryRequest) (int64, error) {
-	if d := req.GetSpec().GetConversionWindow().AsDuration(); d > 0 {
+	if d := conversionLimit(req); d > 0 {
 		s := int64(d.Seconds())
 		if s <= 0 {
 			// Defense in depth for non-RPC callers: protovalidate's gte: 1s + whole_seconds CEL

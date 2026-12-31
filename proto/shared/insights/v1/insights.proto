@@ -174,6 +174,13 @@ message InsightQuerySpec {
       "this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL"
       "|| this.same_properties.size() == 0"
   };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.funnel_only_points"
+    message: "include_points is only valid for funnel insight type"
+    expression:
+      "this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL"
+      "|| !this.include_points"
+  };
   // The id predates session stats, which it now admits too; tests name it.
   option (buf.validate.message).cel = {
     id: "insight_query_spec.session_only_trends_segmentation"
@@ -650,6 +657,15 @@ message InsightQuerySpec {
       }
     }
   }];
+
+  // Adds the conversion rate over time, to see whether it gets better: FunnelSeries.points says for
+  // each bucket of granularity how many people took the first step in it, and how many of them took
+  // the last one within conversion_window, even after the bucket was over. Somebody who takes the
+  // first step in several buckets counts in each of them, once, but only once in the steps, so the
+  // points don't add up to the steps. Without conversion_window, the whole answer goes by a limit
+  // that fits time_range: an hour for up to 2 days, a day for less than 14 days, and else 7 days
+  // (see FunnelResult.conversion_window). Only used for INSIGHT_TYPE_FUNNEL.
+  bool include_points = 24;
 
   option (buf.validate.message).cel = {
     id: "insight_query_spec.user_flow_only_for_user_flow"
@@ -1777,6 +1793,9 @@ message FunnelResult {
   repeated string same_properties = 2 [(buf.validate.field).repeated.items.string.pattern = "^\\$?[a-zA-Z0-9_.-]+$"];
   // One for each step, in their order. Only with same_properties, and also when no try was found.
   repeated FunnelStepEvents step_events = 3;
+  // The time from the first step to the last that this answer allowed: spec.conversion_window, or
+  // what the server took for it. Set whenever include_points is, and by no server from before it.
+  google.protobuf.Duration conversion_window = 5;
   // When the counts will be final. time_range is over, but conversion_window isn't yet for those
   // who took the first step at its end, so more of them can still get further. Absent once the
   // counts are final, and without a conversion_window. Also absent for a time_range that goes on
@@ -1801,6 +1820,26 @@ message FunnelStepEvents {
 message FunnelSeries {
   map<string, string> breakdown = 1;
   repeated FunnelStep steps = 2;
+  // Only with include_points, in order of time. A bucket nobody took the first step in has no
+  // point, so place a point by its time. In a bucket, a person or a try is under the values that
+  // their first event for step 1 in that bucket had. So a series can have points and nobody at its
+  // steps.
+  repeated FunnelPoint points = 4;
+}
+
+// FunnelPoint is how many of those who took a funnel's first step in one bucket of time went on to
+// its last one. The rate is converted_count / started_count.
+message FunnelPoint {
+  // When the bucket starts.
+  google.protobuf.Timestamp time = 1;
+  // How many people, or tries with same_properties, took the first step in this bucket.
+  int64 started_count = 2;
+  // How many of them then took every other step, within FunnelResult.conversion_window.
+  int64 converted_count = 3;
+  // Whether converted_count can still rise, since that time isn't over yet for everybody who
+  // started in this bucket. Such a point looks worse than it will be: leave it out when you compare
+  // points.
+  bool still_counting = 4;
 }
 
 // DistributionBucket is a single histogram bucket for conversion time distribution.

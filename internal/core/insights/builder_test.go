@@ -3291,6 +3291,26 @@ func TestAnalyticsCacheSettings(t *testing.T) {
 			},
 		},
 		{
+			name:      "BuildFunnelPointsQuery",
+			structure: "arrayReverseFill(",
+			run: func(t *testing.T) (string, []any) {
+				t.Helper()
+				q, err := insights.BuildFunnelPointsQuery(insightsv1.QueryRequest_builder{
+					Spec: insightsv1.InsightQuerySpec_builder{
+						InsightType:   insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(),
+						Events:        []*insightsv1.EventQuery{pageView, pageView},
+						IncludePoints: proto.Bool(true),
+					}.Build(),
+					TimeRange:   tr,
+					Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
+				}.Build(), "proj_test", time.Now())
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return q.SQL(), q.Args()
+			},
+		},
+		{
 			name:      "BuildFunnelTimingQuery",
 			structure: "groupArrayArray(",
 			run: func(t *testing.T) (string, []any) {

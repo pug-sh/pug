@@ -38,7 +38,7 @@ func newFunnelScan(req *insightsv1.QueryRequest, projectID string, now time.Time
 		scan.steps = append(scan.steps, cond)
 	}
 	to := req.GetTimeRange().GetTo().AsTime()
-	end := conversionEnd(to, spec.GetConversionWindow().AsDuration(), now)
+	end := conversionEnd(to, conversionLimit(req), now)
 	if end.After(to) { // the others can come later, but not the first step
 		scan.steps[0] = chq.And(scan.steps[0], chq.Lt("e.occur_time", to))
 	}
@@ -143,18 +143,21 @@ func funnelLevelExpr(req *insightsv1.QueryRequest, conds []string, named chq.Con
 	if !stepsCanShareEvent(req.GetSpec().GetEvents()) {
 		return fmt.Sprintf("windowFunnel%s(%d)(toDateTime(e.occur_time), %s%s)", onlyIf, windowSec, strings.Join(conds, ", "), condition), nil
 	}
-	from := req.GetTimeRange().GetFrom().AsTime()
-	window := req.GetTimeRange().GetTo().AsTime().Sub(from)
-	if limit := req.GetSpec().GetConversionWindow().AsDuration(); limit > 0 {
-		window = min(limit, window+maxAfterDates)
-	}
-	args := []string{placesExpr(conds, from) + " AS places"}
+	args := []string{placesExpr(conds, req.GetTimeRange().GetFrom().AsTime()) + " AS places"}
 	for i := range conds {
 		args = append(args, fmt.Sprintf("arrayMap(p -> p %% 32 = %d, places)", 31-i))
 	}
+	return fmt.Sprintf("windowFunnelArray%s(%d)(%s%s)", onlyIf, conversionPlaces(req), strings.Join(args, ", "), condition), nil
+}
+
+// conversionPlaces is how far after the place of the first step that of the last can be.
+func conversionPlaces(req *insightsv1.QueryRequest) int64 {
+	window := req.GetTimeRange().GetTo().AsTime().Sub(req.GetTimeRange().GetFrom().AsTime())
+	if limit := conversionLimit(req); limit > 0 {
+		window = min(limit, window+maxAfterDates)
+	}
 	// Half a millisecond more, since the last event may have a later place in its millisecond than the first in its own.
-	return fmt.Sprintf("windowFunnelArray%s(%d)(%s%s)", onlyIf,
-		window.Milliseconds()*placesPerMilli+placesPerMilli/2-1, strings.Join(args, ", "), condition), nil
+	return window.Milliseconds()*placesPerMilli + placesPerMilli/2 - 1
 }
 
 // placesExpr is SQL for the places of an event e, an array with one for each step that it fits. A place is a number
@@ -172,10 +175,14 @@ func placesExpr(conds []string, from time.Time) string {
 		from.UnixMilli(), len(conds)+1, strings.Join(conds, ", "))
 }
 
-// placeExpr is SQL for the place of an event e that fits one step only. Events of the same millisecond go by their steps.
-func placeExpr(conds []string, from time.Time) string {
-	return fmt.Sprintf("toUInt64((toUnixTimestamp64Milli(e.occur_time) - %d) * %d + 31 * (1 + %s))",
-		from.UnixMilli(), placesPerMilli, stepMatchExpr(conds))
+// placeExpr is SQL for the place of an event e that fits one step only, whose time is its millisecond or its second,
+// whichever unit is. Events of the same one go by their steps.
+func placeExpr(conds []string, from time.Time, unit time.Duration) string {
+	at := "toUnixTimestamp64Milli(e.occur_time)"
+	if unit == time.Second {
+		at = "toUnixTimestamp(e.occur_time) * 1000"
+	}
+	return fmt.Sprintf("toUInt64((%s - %d) * %d + 31 * (1 + %s))", at, from.Truncate(unit).UnixMilli(), placesPerMilli, stepMatchExpr(conds))
 }
 
 // placed is the time and the step (from 0) of a place.

@@ -66,6 +66,7 @@ func TestQuestionIsEverythingButTheAgeAndTheMinute(t *testing.T) {
 		"combine_kinds": func(r *insightsv1.QueryRequest) { r.GetSpec().GetEvents()[0].SetCombineKinds(true) },
 		"nesting":       func(r *insightsv1.QueryRequest) { r.GetSpec().SetNestBreakdowns(true) },
 		"try":           func(r *insightsv1.QueryRequest) { r.GetSpec().SetSameProperties([]string{"attempt_id"}) },
+		"points":        func(r *insightsv1.QueryRequest) { r.GetSpec().SetIncludePoints(true) },
 	} {
 		other := trends("view")
 		change(other)
