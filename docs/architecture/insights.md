@@ -132,7 +132,7 @@ With `user_flow.after` or `user_flow.before` a flow is about an event, and count
 - **Columns:** between two events the last column is `before`, however many steps somebody took: those who took fewer go through `ROLE_ARRIVED`, those who took more through `ROLE_MORE_STEPS`.
 - **Query:** `paths.go` ends in the CTE `walks`, one row for each person, and `paths_answer.go` counts it. "Before" is "after" with the events in reverse. Each event of a person is one element of an array, and of a large project's events only numbers fit into memory there: an array of strings or tuples takes a piece of memory for each element. So an event is a number of 128 bits (its time, hashes of its id and its name, five flags), and at the end `names` asks what the steps on the chart are called. A lambda that looks into an array from outside copies it for every element, so the arrays go in side by side as arguments. The steps are ranked in SQL, since pages with an id in their address can have more of them than a server should hold.
 - **Checked by a second way to the same answer:** `paths_walk_test.go` goes through made-up people's events one by one, by the rules above and with nothing from the query.
-- **Not on dashboards or in links yet:** `tile.user_flow_drawable` and `insight_tile.user_flow_drawable` refuse a tile and `chartURL` gives no link, until the app draws these.
+- **Who they are:** `PathPeople` hands the people at a node, or on the way from one to the next, to the list of profiles, from the same `walks` (see [profiles.md](profiles.md)).
 
 ## Top K
 
