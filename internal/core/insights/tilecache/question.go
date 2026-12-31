@@ -85,9 +85,16 @@ func Hash(req *insightsv1.QueryRequest) (string, error) {
 	q := proto.CloneOf(req)
 	q.ClearTimeRange()
 	q.ClearMaxAge()
-	// Formulas and the hidden flag only change what the chart draws from the answer.
+	// Formulas and the hidden flag only change what the chart draws from the answer. But a usual range in it is that of
+	// the formula's line.
 	if spec := q.GetSpec(); spec != nil {
-		spec.SetFormulas(nil)
+		if spec.GetIncludeUsualRange() {
+			for _, f := range spec.GetFormulas() {
+				f.ClearName()
+			}
+		} else {
+			spec.SetFormulas(nil)
+		}
 		for _, e := range spec.GetEvents() {
 			e.ClearHidden()
 		}

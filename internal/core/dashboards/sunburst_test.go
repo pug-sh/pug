@@ -131,6 +131,42 @@ func TestUpsertAndAddTiles_SaveASunburstWithNestBreakdowns(t *testing.T) {
 	}
 }
 
+// patchCase is what a call makes of one tile.
+type patchCase struct {
+	name    string
+	stored  *TilePayload // nil for a new tile
+	call    PatchTileInput
+	view    dashboardsv1.DashboardTileViewMode
+	spec    *insightsv1.InsightQuerySpec
+	refused string // what the message says after the tile's name
+}
+
+func (tc patchCase) check(t *testing.T) {
+	var stored []dbread.DashboardTile
+	label := "tiles[0]"
+	if tc.stored != nil {
+		stored, tc.call.ID, label = []dbread.DashboardTile{storedTile(t, *tc.stored)}, "stored", "tile stored"
+	}
+	tiles, _, err := mergeTiles(t.Context(), stored, PatchDashboardInput{Tiles: []PatchTileInput{tc.call}})
+	if tc.refused != "" {
+		refusal, ok := errors.AsType[*InvalidTileError](err)
+		if !ok || !strings.HasPrefix(refusal.Message, label+tc.refused) {
+			t.Errorf("err = %v, want it refused with %q", err, label+tc.refused)
+		}
+		return
+	}
+	if err != nil {
+		t.Fatalf("mergeTiles: %v", err)
+	}
+	enc, err := tiles[0].encode()
+	if err != nil {
+		t.Fatalf("encode: %v", err)
+	}
+	if got := savedSpec(t, enc); enc.ViewMode != tc.view.String() || !proto.Equal(got, tc.spec) {
+		t.Errorf("saved %s with %v, want %s with %v", enc.ViewMode, got, tc.view, tc.spec)
+	}
+}
+
 // An assistant can name the chart, the flag or both.
 func TestPatch_Sunburst(t *testing.T) {
 	split, nested := splitSpec("purchase", "$channel", "$utmCampaign"), nestedSpec("purchase", "$channel", "$utmCampaign")
@@ -143,14 +179,7 @@ func TestPatch_Sunburst(t *testing.T) {
 	stuck := &TilePayload{DisplayName: "Stuck", Content: InsightTile{Spec: one}, ViewMode: viewRings}
 
 	const notRings, notAlone = " can't be a sunburst: ", " has nest_breakdowns, which goes with CHART_SUNBURST alone"
-	for _, tc := range []struct {
-		name    string
-		stored  *TilePayload // nil for a new tile
-		call    PatchTileInput
-		view    dashboardsv1.DashboardTileViewMode
-		spec    *insightsv1.InsightQuerySpec
-		refused string // what the message says after the tile's name
-	}{
+	for _, tc := range []patchCase{
 		{"new, the chart", nil, PatchTileInput{Spec: split, ViewMode: viewRings}, viewRings, nested, ""},
 		{"new, the flag", nil, PatchTileInput{Spec: nested}, viewRings, nested, ""},
 		{"new, both", nil, PatchTileInput{Spec: nested, ViewMode: viewRings}, viewRings, nested, ""},
@@ -177,31 +206,7 @@ func TestPatch_Sunburst(t *testing.T) {
 		{"a sunburst, its name", rings, PatchTileInput{DisplayName: proto.String("Renamed")}, viewRings, nested, ""},
 		{"a sunburst that can't be one, its name", stuck, PatchTileInput{DisplayName: proto.String("Renamed")}, viewRings, one, ""},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var stored []dbread.DashboardTile
-			label := "tiles[0]"
-			if tc.stored != nil {
-				stored, tc.call.ID, label = []dbread.DashboardTile{storedTile(t, *tc.stored)}, "stored", "tile stored"
-			}
-			tiles, _, err := mergeTiles(t.Context(), stored, PatchDashboardInput{Tiles: []PatchTileInput{tc.call}})
-			if tc.refused != "" {
-				refusal, ok := errors.AsType[*InvalidTileError](err)
-				if !ok || !strings.HasPrefix(refusal.Message, label+tc.refused) {
-					t.Errorf("err = %v, want it refused with %q", err, label+tc.refused)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("mergeTiles: %v", err)
-			}
-			enc, err := tiles[0].encode()
-			if err != nil {
-				t.Fatalf("encode: %v", err)
-			}
-			if got := savedSpec(t, enc); enc.ViewMode != tc.view.String() || !proto.Equal(got, tc.spec) {
-				t.Errorf("saved %s with %v, want %s with %v", enc.ViewMode, got, tc.view, tc.spec)
-			}
-		})
+		t.Run(tc.name, tc.check)
 	}
 }
 
