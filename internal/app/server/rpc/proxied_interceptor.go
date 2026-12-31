@@ -1,0 +1,90 @@
+package rpc
+
+import (
+	"context"
+	"errors"
+
+	"connectrpc.com/connect"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+
+	"github.com/pug-sh/pug/internal/core/endpoints"
+	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
+	"github.com/pug-sh/pug/internal/visitor"
+)
+
+var proxiedRequestsCounter metric.Int64Counter
+
+func init() {
+	proxiedRequestsCounter, _ = otel.Meter("github.com/pug-sh/pug/internal/app/server/rpc").Int64Counter(
+		"sdk.proxied_requests_total",
+		metric.WithDescription("SDK calls with the header of a proxy on the customer's own site (X-Pug-Visitor). result=counted: they count for the visitor it names. result=no_entry: the project has no proxy entered, so the header is ignored, and everybody who comes through the proxy looks like one visitor. result=bad_header: over 1 KiB or without an address, and ignored too. result=private_key: not an SDK's public key, so nobody's visitor. proxy is its kind and version, other for one that isn't pug's, none when it doesn't say."),
+	)
+}
+
+// pugsProxies are the kinds and versions of pug-sh/proxy. Anybody can send another name, so the counter calls those other.
+var pugsProxies = map[string]bool{"cloudflare/1": true, "cloudfront/1": true, "cloud-run/1": true}
+
+// proxyNotes is told what comes in through proxies, as *endpoints.Service is.
+type proxyNotes interface {
+	EventsCame(ctx context.Context, projectID, address, proxy string)
+	UnlistedCame(ctx context.Context, projectID string)
+}
+
+// ProxiedInterceptor makes an SDK's call that came through a proxy on the customer's own site describe the visitor, whom
+// the proxy names in a header, instead of the proxy. Anybody can send that header, so it counts only for a project that has
+// a proxy entered, and only with its public key. That key opens the SDK's services alone, so whatever else goes by an
+// address, as the attempts at a shared page's password do, keeps seeing the one that a request really comes from.
+func ProxiedInterceptor(notes proxyNotes) connect.UnaryInterceptorFunc {
+	return func(next connect.UnaryFunc) connect.UnaryFunc {
+		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
+			v, err := visitor.FromHeader(req.Header())
+			if errors.Is(err, visitor.ErrAbsent) {
+				return next(ctx, req)
+			}
+			principal, _ := getPrincipalFromContext(ctx)
+			if principal == nil || principal.Project == nil || principal.AuthType != AuthTypePublicKey {
+				return ignoreVisitor(ctx, "private_key", v, next, req)
+			}
+			project := principal.Project
+			if err != nil {
+				return ignoreVisitor(ctx, "bad_header", v, next, req)
+			}
+			if len(project.Proxies) == 0 {
+				notes.UnlistedCame(ctx, project.ID)
+				return ignoreVisitor(ctx, "no_entry", v, next, req)
+			}
+
+			countProxied(ctx, "counted", v)
+			v.Describe(req.Header())
+			resp, err := next(ctx, req)
+			if err != nil {
+				return resp, err
+			}
+			if r, ok := resp.Any().(*eventsv1.BatchCreateResponse); ok && r.GetAccepted() > 0 {
+				if address, ok := endpoints.Match(project.Proxies, v.At); ok {
+					notes.EventsCame(ctx, project.ID, address, v.Proxy)
+				}
+			}
+			return resp, nil
+		}
+	}
+}
+
+func ignoreVisitor(ctx context.Context, why string, v visitor.Visitor, next connect.UnaryFunc, req connect.AnyRequest) (connect.AnyResponse, error) {
+	countProxied(ctx, why, v)
+	req.Header().Del(visitor.Header)
+	return next(ctx, req)
+}
+
+func countProxied(ctx context.Context, result string, v visitor.Visitor) {
+	proxy := v.Proxy
+	switch {
+	case proxy == "":
+		proxy = "none"
+	case !pugsProxies[proxy]:
+		proxy = "other"
+	}
+	proxiedRequestsCounter.Add(ctx, 1, metric.WithAttributes(attribute.String("result", result), attribute.String("proxy", proxy)))
+}

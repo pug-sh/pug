@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"connectrpc.com/authn"
+	"connectrpc.com/connect"
 	"connectrpc.com/grpcreflect"
 	"github.com/pug-sh/pug/internal/app/cron"
 	"github.com/pug-sh/pug/internal/app/server/mcp"
@@ -61,6 +62,7 @@ import (
 	"github.com/pug-sh/pug/internal/core/billing/subscription"
 	corecustomers "github.com/pug-sh/pug/internal/core/customers"
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
+	coreendpoints "github.com/pug-sh/pug/internal/core/endpoints"
 	corefindings "github.com/pug-sh/pug/internal/core/findings"
 	coregoals "github.com/pug-sh/pug/internal/core/goals"
 	coreideas "github.com/pug-sh/pug/internal/core/ideas"
@@ -203,6 +205,7 @@ func start(ctx context.Context, d *deps) error {
 		appverificationrpc.NewServer(appverification.NewService(d.pgW)), handlerOpts)
 	dashboardsPath, dashboardsHandler := dashboardsv1connect.NewDashboardsServiceHandler(
 		dashboardsrpc.NewServer(dashboardsSvc, insightsSvc), handlerOpts)
+	endpointsSvc := coreendpoints.NewService(d.pgW, d.redis.Unwrap(), projectsSvc)
 	insightSharesSvc := coreinsightshares.NewService(d.pgW)
 	insightSharesPath, insightSharesHandler := insightsharesv1connect.NewInsightSharesServiceHandler(
 		insightsharesrpc.NewServer(insightSharesSvc), handlerOpts)
@@ -306,6 +309,7 @@ func start(ctx context.Context, d *deps) error {
 		sharedprofilesrpc.NewServer(profilesSvc), handlerOpts)
 
 	// SDK
+	fromVisitor := connect.WithInterceptors(pogrpc.ProxiedInterceptor(endpointsSvc))
 	geoProvider, err := newGeoProvider(ctx)
 	if err != nil {
 		return err
@@ -317,7 +321,7 @@ func start(ctx context.Context, d *deps) error {
 	crawlerIPs := crawlerips.New(ctx, d.crawlerRanges, crawler.RangeURLs())
 	eventsPath, eventsHandler := eventsv1connect.NewEventsServiceHandler(
 		eventsrpc.NewServer(d.nats.GetJetStream(), geoProvider, uaParser,
-			cookieless.New(d.redis.Unwrap()), crawlerIPs), handlerOpts)
+			cookieless.New(d.redis.Unwrap()), crawlerIPs), handlerOpts, fromVisitor)
 
 	mux := http.NewServeMux()
 
@@ -379,12 +383,12 @@ func start(ctx context.Context, d *deps) error {
 	// What a server isn't set up for stays unmounted, and CheckCompatibility says disabled.
 	if d.profiles.Enabled {
 		path, handler := sdkprofilesv1connect.NewProfilesSDKServiceHandler(
-			sdkprofilesrpc.NewServer(d.nats.GetJetStream()), handlerOpts)
+			sdkprofilesrpc.NewServer(d.nats.GetJetStream()), handlerOpts, fromVisitor)
 		handle(path, pogrpc.WithSDKCORS(sdkMW.Wrap(handler)))
 	}
 	if d.recordings != nil {
 		path, handler := sdkrecordingsv1connect.NewRecordingsServiceHandler(
-			sdkrecordingsrpc.NewServer(corerecordings.NewChunkPublisher(d.nats.GetJetStream()), recordingsElig, recordingsLimits), handlerOpts)
+			sdkrecordingsrpc.NewServer(corerecordings.NewChunkPublisher(d.nats.GetJetStream()), recordingsElig, recordingsLimits), handlerOpts, fromVisitor)
 		handle(path, pogrpc.WithSDKCORS(sdkMW.Wrap(handler)))
 	}
 
