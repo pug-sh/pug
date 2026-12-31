@@ -128,6 +128,7 @@ build:
 	go build -o bin/pug-cron-tiles ./cmd/cron/tiles
 	go build -o bin/pug-cron-recordings ./cmd/cron/recordings
 	go build -o bin/pug-cron-self-analytics ./cmd/cron/self-analytics
+	go build -o bin/pug-cron-repair-rollups ./cmd/cron/repair-rollups
 
 .PHONY: fmt
 fmt:
