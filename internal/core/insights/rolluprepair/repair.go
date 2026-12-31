@@ -122,6 +122,9 @@ func (r *Repairer) gently(ctx context.Context) (context.Context, context.CancelF
 	ctx, cancel := context.WithTimeout(ctx, maxTime)
 	cores, err := insights.NewExecutor(r.ch).Cores(ctx)
 	if err != nil {
+		if insights.OnlyWarned(err) {
+			telemetry.RecordError(ctx, err)
+		}
 		cancel()
 		return nil, nil, err
 	}

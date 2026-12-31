@@ -90,8 +90,9 @@ func newRepairRollupsCmd() *cobra.Command {
 			"It runs one query at a time, on a quarter of ClickHouse's cores and with at most\n" +
 			"4 GiB of memory. Run it again after it was cut off: it takes up what is left.\n\n" +
 			"With PUG_ROLLUP_REPAIR_ENABLED on, `pug cron repair-rollups` does this every hour for\n" +
-			"the last 30 days. Only one of the two corrects at a time, by a lock in Postgres, which\n" +
-			"--apply needs for that.",
+			"what got events since its last run, at most 30 days back, and never for the first of\n" +
+			"the previous month or before it. Only one of the two corrects at a time, by a lock in\n" +
+			"Postgres, which --apply needs for that.",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {

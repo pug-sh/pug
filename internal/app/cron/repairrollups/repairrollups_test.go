@@ -13,6 +13,7 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
@@ -73,6 +74,30 @@ func (s stack) run(t *testing.T) {
 	if err := Run(t.Context()); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
+}
+
+// failedRun runs a pass that has to fail, and returns how many errors its span has, and its own.
+func failedRun(t *testing.T) (int, error) {
+	t.Helper()
+	if _, err := telemetry.SetupSDK(t.Context()); err != nil { // Its first call sets the provider, so before the test does.
+		t.Fatalf("SetupSDK: %v", err)
+	}
+	spans := tracetest.NewInMemoryExporter()
+	old := otel.GetTracerProvider()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSyncer(spans)))
+	defer otel.SetTracerProvider(old)
+
+	err := Run(t.Context())
+	recorded := 0
+	for _, span := range spans.GetSpans() {
+		if span.Name == "repair_rollups.pass" {
+			recorded += len(span.Events)
+			if span.Status.Code != codes.Error {
+				t.Errorf("the pass's span is marked %v, want Error", span.Status.Code)
+			}
+		}
+	}
+	return recorded, err
 }
 
 // counts checks how many events the 30-minute and the daily rollup count.
@@ -181,13 +206,13 @@ func TestRunAfterOneThatWasSkipped(t *testing.T) {
 	s.counts(t, "once the delete is done", 1, 1)
 }
 
-// One rollup's failure doesn't keep the job from the other, and fails the run.
+// One rollup's failure doesn't keep the job from the other. It fails the run, and is recorded on its span once.
 func TestRunAfterOneThatFailed(t *testing.T) {
 	s := setupStack(t)
 	s.send(t, 3*day, long, long)
 	s.exec(t, "ALTER TABLE dashboard_event_rollup_30m RENAME COLUMN correction TO gone")
-	if err := Run(t.Context()); err == nil {
-		t.Error("Run = nil without the 30-minute rollup's column, want an error")
+	if recorded, err := failedRun(t); err == nil || recorded != 1 {
+		t.Errorf("without the 30-minute rollup's column, Run = %v with %d errors on its span, want the failure once", err, recorded)
 	}
 	s.exec(t, "ALTER TABLE dashboard_event_rollup_30m RENAME COLUMN gone TO correction")
 	s.counts(t, "after a run that failed for the 30-minute rollup", 2, 1)
@@ -263,16 +288,17 @@ func TestPassNoticesADeleteMeanwhile(t *testing.T) {
 	}
 }
 
-// failing is a ClickHouse that takes left more statements and refuses the one after them.
+// failing is a ClickHouse that takes left more statements, and in place of the one after them runs refused, which fails.
 type failing struct {
 	driver.Conn
-	left int
+	left    int
+	refused string
 }
 
 func (c *failing) next(query string, args []any) (string, []any) {
 	c.left--
 	if c.left == -1 {
-		return "SELECT throwIf(1, 'refused')", nil
+		return c.refused, nil
 	}
 	return query, args
 }
@@ -292,27 +318,39 @@ func (c *failing) Exec(ctx context.Context, query string, args ...any) error {
 	return c.Conn.Exec(ctx, query, args...)
 }
 
-// Whichever statement of a pass ClickHouse refuses, the pass fails and notes no time, so the next one makes up for it.
+// Whichever statement of a pass ClickHouse refuses, the pass fails, has that error on its span once, and notes no time, so the next
+// one makes up for it. A query past a limit is a case of its own, since insights, which asks for the cores, only warns of one.
 func TestPassFailsWithAnyOfItsStatements(t *testing.T) {
-	s := setupStack(t)
-	state := cron.NewState(s.pg.PgRO, s.pg.PgW, cron.JobRepairRollups)
-	for n := 0; ; n++ {
-		s.send(t, 3*day, long, long)
-		conn := &failing{s.ch.Conn, n}
-		err := pass{repairer: rolluprepair.New(conn), state: state}.repair(t.Context(), rolluprepair.HalfHours, taskHalfHours)
-		if conn.left >= 0 { // it has n statements, and none was refused
-			if err != nil {
-				t.Errorf("a pass that nothing refused: %v", err)
+	for name, refused := range map[string]string{
+		"an error": "SELECT throwIf(1, 'refused')",
+		"a limit":  "SELECT number FROM numbers(2) SETTINGS max_rows_to_read = 1",
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := setupStack(t)
+			state := cron.NewState(s.pg.PgRO, s.pg.PgW, cron.JobRepairRollups)
+			spans := tracetest.NewInMemoryExporter()
+			tracer := sdktrace.NewTracerProvider(sdktrace.WithSyncer(spans)).Tracer("")
+			for n := 0; ; n++ {
+				s.send(t, 3*day, long, long)
+				conn := &failing{s.ch.Conn, n, refused}
+				ctx, span := tracer.Start(t.Context(), "pass")
+				err := pass{repairer: rolluprepair.New(conn), state: state}.repair(ctx, rolluprepair.HalfHours, taskHalfHours)
+				span.End()
+				if conn.left >= 0 { // it has n statements, and none was refused
+					if err != nil {
+						t.Errorf("a pass that nothing refused: %v", err)
+					}
+					s.counts(t, "after it", int64(n+1), int64(2*n+2)) // of the daily rollup's copies, none is taken off here
+					return
+				}
+				if recorded := len(spans.GetSpans()[n].Events); err == nil || recorded != 1 {
+					t.Errorf("a pass whose statement %d was refused: %v, with %d errors on its span, want that one", n+1, err, recorded)
+				}
+				if marks := s.marks(t); !marks[0].IsZero() {
+					t.Fatalf("a pass whose statement %d was refused noted %v", n+1, marks[0])
+				}
 			}
-			s.counts(t, "after it", int64(n+1), int64(2*n+2)) // of the daily rollup's copies, none is taken off here
-			return
-		}
-		if err == nil {
-			t.Errorf("a pass whose statement %d was refused didn't fail", n+1)
-		}
-		if marks := s.marks(t); !marks[0].IsZero() {
-			t.Fatalf("a pass whose statement %d was refused noted %v", n+1, marks[0])
-		}
+		})
 	}
 }
 
@@ -354,9 +392,6 @@ func TestRunExitsZeroWhileAnotherPassHoldsTheLock(t *testing.T) {
 
 // What a pass can't start with fails it, says what it is, and is recorded on its span once: by the pool, if one can't be opened.
 func TestRunRecordsAFailedSetupOnce(t *testing.T) {
-	if _, err := telemetry.SetupSDK(t.Context()); err != nil { // Its first call sets the provider, so before the test does.
-		t.Fatalf("SetupSDK: %v", err)
-	}
 	for _, tc := range []struct{ name, setting, value, step string }{
 		{"a switch that is neither on nor off", "PUG_ROLLUP_REPAIR_ENABLED", "maybe", "rollup repair config"},
 		{"no Postgres address", "DATABASE_URL", "", "postgres config"},
@@ -374,19 +409,9 @@ func TestRunRecordsAFailedSetupOnce(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			spans := tracetest.NewInMemoryExporter()
-			old := otel.GetTracerProvider()
-			otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSyncer(spans)))
-			defer otel.SetTracerProvider(old)
-
-			if err := Run(t.Context()); err == nil || !strings.HasPrefix(err.Error(), "rollup repair pass setup: "+tc.step+": ") {
+			recorded, err := failedRun(t)
+			if err == nil || !strings.HasPrefix(err.Error(), "rollup repair pass setup: "+tc.step+": ") {
 				t.Errorf("Run = %v, want an error about the %s", err, tc.step)
-			}
-			recorded := 0
-			for _, span := range spans.GetSpans() {
-				if span.Name == "repair_rollups.pass" {
-					recorded += len(span.Events)
-				}
 			}
 			if recorded != 1 {
 				t.Errorf("the pass's span has %d errors, want the failure once", recorded)

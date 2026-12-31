@@ -11,6 +11,7 @@ import (
 
 	"github.com/sethvargo/go-envconfig"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/codes"
 
 	"github.com/pug-sh/pug/internal/app/cron"
 	"github.com/pug-sh/pug/internal/core/insights/rolluprepair"
@@ -98,9 +99,8 @@ func Run(ctx context.Context) error {
 			slog.InfoContext(ctx, "another repair holds the rollup repair lock; nothing to do")
 			return nil
 		}
-		// Each step recorded its own error; this marks the pass's root span.
-		slog.ErrorContext(ctx, "rollup repair pass failed", slogx.Error(err))
-		telemetry.RecordErrorOnSpan(span, err)
+		slog.ErrorContext(ctx, "rollup repair pass failed", slogx.Error(err)) // puglint:exempt (each step recorded its error on this span)
+		span.SetStatus(codes.Error, err.Error())
 		return err
 	}
 	return nil

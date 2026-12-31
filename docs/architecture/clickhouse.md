@@ -98,7 +98,7 @@ Servers can read and events can arrive meanwhile:
 - An insert reaches `events` before the rollups. Both steps read the rollup before `events`, so nothing that it counts can look deleted, and a value whose newest event is under two minutes old waits for a later run, since the rollup may not have it yet.
 - Two corrections at once would both write the same difference. All of them carry one query id per table, so ClickHouse refuses the second, also when the client of the first is gone.
 - A rebuild or a mutation, such as a delete, could take the corrected rows away and leave the correction. `State` says whether one is under way on the rollup or on `events`. A caller asks before the repair, and again after it, when a change means that the repair has to run again.
-- A half hour or day with no events left stays as it is: its project was deleted, or its events are past their retention.
+- Where a project has no event of a kind left in a half hour or day, the count stays as it is: the project was deleted, the events are past their retention, or all of them were erased.
 
 A copy and an event that somebody deleted from `events` look the same to a repair. So the command leaves out a project's month that would lose more than half of its events, unless `--project` names the project.
 

@@ -486,7 +486,8 @@ Their counts keep an erased person's events until a repair corrects the half hou
 and days that these were in (**Repairs** in [clickhouse.md](clickhouse.md)), since it
 makes the rollups count what `events` holds. It takes nobody out of a `uniq_state`.
 The hourly job looks only where events have arrived since its last pass, so elsewhere
-that takes the command.
+that takes the command. Neither corrects a half hour or day in which the project has no
+event of the same kind left: its count stays.
 
 `distinct_id_activity_states` is filled by a view on inserts into `events`, so a
 delete from `events` doesn't reach it. Erasure deletes from it as a table of its
