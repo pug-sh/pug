@@ -634,6 +634,50 @@ func TestGetProfileSessions_DeviceContextFromLatestEvent(t *testing.T) {
 	}
 }
 
+// An event that says nothing of a client, as one from a server does, leaves a
+// session with the one it had. The platform goes with the client, so it doesn't
+// say "server" beside somebody's browser.
+func TestGetProfileSessions_KeepsTheLastKnownClient(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+
+	browser := map[string]string{"$browser": "Chrome", "$os": "Mac OS X", "$device": "MacBook", "$platform": "web"}
+	server := map[string]string{"$platform": "server"}
+	visited, moved, onlyServer := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	seedSession(ctx, t, ch, "proj-1", "user-1", visited, 2, now.Add(-time.Minute), browser)
+	seedSession(ctx, t, ch, "proj-1", "user-1", visited, 1, now, server)
+	seedSession(ctx, t, ch, "proj-1", "user-1", moved, 2, now.Add(-2*time.Hour), browser)
+	seedSession(ctx, t, ch, "proj-1", "user-1", moved, 1, now.Add(-time.Hour),
+		map[string]string{"$os": "iOS", "$device": "iPhone", "$platform": "ios"})
+	seedSession(ctx, t, ch, "proj-1", "user-1", onlyServer, 2, now.Add(-3*time.Hour), server)
+
+	sessions, _, err := events.NewReader(ch.Conn).GetProfileSessions(ctx, events.ProfileSessionsParams{
+		ProjectID: "proj-1", DistinctID: "user-1",
+	})
+	if err != nil {
+		t.Fatalf("GetProfileSessions: %v", err)
+	}
+	type client struct{ browser, os, device, platform string }
+	want := map[string]client{
+		visited:    {"Chrome", "Mac OS X", "MacBook", "web"},
+		moved:      {"", "iOS", "iPhone", "ios"},
+		onlyServer: {"", "", "", "server"},
+	}
+	if len(sessions) != len(want) {
+		t.Fatalf("sessions: got %d, want %d", len(sessions), len(want))
+	}
+	for _, s := range sessions {
+		if got := (client{s.Browser, s.OS, s.Device, s.Platform}); got != want[s.SessionID] {
+			t.Errorf("session of %d events: got %+v, want %+v", s.EventCount, got, want[s.SessionID])
+		}
+	}
+}
+
 func TestGetProfileSessions_TimeRange(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")

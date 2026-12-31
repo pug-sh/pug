@@ -2444,13 +2444,17 @@ type ProfileSession_builder struct {
 	EndedAt *timestamppb.Timestamp
 	// Events recorded in the session.
 	EventCount *int64
-	// Browser name from the session's latest event (e.g. "Chrome"). Empty if unavailable.
+	// Browser name (e.g. "Chrome") from the session's latest event that names a browser, an
+	// OS, a version of either or a device. An event sent by a server usually names none.
+	// Empty if unavailable.
 	Browser *string
-	// OS name from the session's latest event (e.g. "Mac OS X"). Empty if unavailable.
+	// OS name (e.g. "Mac OS X") from the same event as browser. Empty if unavailable.
 	Os *string
-	// Device model from the session's latest event (e.g. "iPhone"). Empty for desktop browsers.
+	// Device model (e.g. "iPhone") from the same event as browser. Empty for desktop browsers.
 	Device *string
-	// Platform from the session's latest event (e.g. "web", "ios"). Empty if unavailable.
+	// Platform (e.g. "web", "ios") from the same event as browser, or from the session's
+	// latest event when none names a browser, an OS, a version of either or a device. Empty
+	// if unavailable.
 	Platform *string
 	// True when EVERY event in the session was tagged as automated at ingest ($bot).
 	// Only ever true on a read that set include_bots, since a session with any tagged
@@ -2708,8 +2712,10 @@ func (b0 GetProfileStatsRequest_builder) Build() *GetProfileStatsRequest {
 	return m0
 }
 
-// ProfileStats holds aggregate event statistics and device/location context
-// derived from the profile's latest event.
+// ProfileStats holds aggregate event statistics and the profile's last known client and
+// place. The client (browser, OS, the version of each, and device) comes whole from the
+// latest event that names any of it, and so does the place (country, region and city). An
+// event sent by a server usually names neither, and then changes neither.
 type ProfileStats struct {
 	state                     protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_FirstSeen      *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=first_seen,json=firstSeen"`
@@ -3019,19 +3025,19 @@ type ProfileStats_builder struct {
 	LastSeen *timestamppb.Timestamp
 	// Total number of events recorded for this profile.
 	TotalEvents *int64
-	// Browser name from the latest event (e.g. "Chrome"). Empty if unavailable.
+	// Browser name of the last known client (e.g. "Chrome"). Empty if unavailable.
 	Browser *string
-	// Major browser version from the latest event (e.g. "124"). Empty if unavailable.
+	// Major browser version of the last known client (e.g. "124"). Empty if unavailable.
 	BrowserVersion *string
-	// OS name from the latest event (e.g. "Mac OS X"). Empty if unavailable.
+	// OS name of the last known client (e.g. "Mac OS X"). Empty if unavailable.
 	Os *string
-	// Major OS version from the latest event (e.g. "14"). Empty if unavailable.
+	// Major OS version of the last known client (e.g. "14"). Empty if unavailable.
 	OsVersion *string
-	// Device model from the latest event (e.g. "iPhone"). Empty for desktop browsers.
+	// Device model of the last known client (e.g. "iPhone"). Empty for desktop browsers.
 	Device *string
-	// Country name from the latest event (e.g. "United States"). Empty if unavailable.
+	// Country of the last known place (e.g. "United States"). Empty if unavailable.
 	Country *string
-	// City name from the latest event (e.g. "San Francisco"). Empty if unavailable.
+	// City of the last known place (e.g. "San Francisco"). Empty if unavailable.
 	City *string
 }
 

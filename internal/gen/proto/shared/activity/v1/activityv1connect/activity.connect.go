@@ -105,8 +105,8 @@ type ActivityServiceClient interface {
 	// the judgement is per session: a session with any tagged event is omitted whole
 	// rather than returned with only its untagged events.
 	GetProfileSessions(context.Context, *connect.Request[v1.GetProfileSessionsRequest]) (*connect.Response[v1.GetProfileSessionsResponse], error)
-	// GetProfileStats returns aggregate statistics, device/browser/location context from the
-	// latest event, per-day heatmap data (last 60 days), and profile properties for a profile.
+	// GetProfileStats returns aggregate statistics, the last known browser, device and place,
+	// per-day heatmap data (last 60 days), and profile properties for a profile.
 	// Resolves aliases so merged anonymous events are included.
 	// Traffic tagged as a bot at ingest is excluded unless include_bots is true, so a
 	// profile whose events are all bot-tagged omits stats entirely and returns no heatmap
@@ -264,8 +264,8 @@ type ActivityServiceHandler interface {
 	// the judgement is per session: a session with any tagged event is omitted whole
 	// rather than returned with only its untagged events.
 	GetProfileSessions(context.Context, *connect.Request[v1.GetProfileSessionsRequest]) (*connect.Response[v1.GetProfileSessionsResponse], error)
-	// GetProfileStats returns aggregate statistics, device/browser/location context from the
-	// latest event, per-day heatmap data (last 60 days), and profile properties for a profile.
+	// GetProfileStats returns aggregate statistics, the last known browser, device and place,
+	// per-day heatmap data (last 60 days), and profile properties for a profile.
 	// Resolves aliases so merged anonymous events are included.
 	// Traffic tagged as a bot at ingest is excluded unless include_bots is true, so a
 	// profile whose events are all bot-tagged omits stats entirely and returns no heatmap

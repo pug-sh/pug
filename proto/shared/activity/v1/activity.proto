@@ -64,8 +64,8 @@ service ActivityService {
   // the judgement is per session: a session with any tagged event is omitted whole
   // rather than returned with only its untagged events.
   rpc GetProfileSessions(GetProfileSessionsRequest) returns (GetProfileSessionsResponse);
-  // GetProfileStats returns aggregate statistics, device/browser/location context from the
-  // latest event, per-day heatmap data (last 60 days), and profile properties for a profile.
+  // GetProfileStats returns aggregate statistics, the last known browser, device and place,
+  // per-day heatmap data (last 60 days), and profile properties for a profile.
   // Resolves aliases so merged anonymous events are included.
   // Traffic tagged as a bot at ingest is excluded unless include_bots is true, so a
   // profile whose events are all bot-tagged omits stats entirely and returns no heatmap
@@ -410,13 +410,17 @@ export message ProfileSession {
   google.protobuf.Timestamp ended_at = 3;
   // Events recorded in the session.
   int64 event_count = 4;
-  // Browser name from the session's latest event (e.g. "Chrome"). Empty if unavailable.
+  // Browser name (e.g. "Chrome") from the session's latest event that names a browser, an
+  // OS, a version of either or a device. An event sent by a server usually names none.
+  // Empty if unavailable.
   string browser = 5;
-  // OS name from the session's latest event (e.g. "Mac OS X"). Empty if unavailable.
+  // OS name (e.g. "Mac OS X") from the same event as browser. Empty if unavailable.
   string os = 6;
-  // Device model from the session's latest event (e.g. "iPhone"). Empty for desktop browsers.
+  // Device model (e.g. "iPhone") from the same event as browser. Empty for desktop browsers.
   string device = 7;
-  // Platform from the session's latest event (e.g. "web", "ios"). Empty if unavailable.
+  // Platform (e.g. "web", "ios") from the same event as browser, or from the session's
+  // latest event when none names a browser, an OS, a version of either or a device. Empty
+  // if unavailable.
   string platform = 8;
   // True when EVERY event in the session was tagged as automated at ingest ($bot).
   // Only ever true on a read that set include_bots, since a session with any tagged
@@ -441,8 +445,10 @@ export message GetProfileStatsRequest {
   bool include_bots = 2;
 }
 
-// ProfileStats holds aggregate event statistics and device/location context
-// derived from the profile's latest event.
+// ProfileStats holds aggregate event statistics and the profile's last known client and
+// place. The client (browser, OS, the version of each, and device) comes whole from the
+// latest event that names any of it, and so does the place (country, region and city). An
+// event sent by a server usually names neither, and then changes neither.
 export message ProfileStats {
   // Timestamp of the earliest event recorded for this profile.
   google.protobuf.Timestamp first_seen = 1;
@@ -450,19 +456,19 @@ export message ProfileStats {
   google.protobuf.Timestamp last_seen = 2;
   // Total number of events recorded for this profile.
   int64 total_events = 3;
-  // Browser name from the latest event (e.g. "Chrome"). Empty if unavailable.
+  // Browser name of the last known client (e.g. "Chrome"). Empty if unavailable.
   string browser = 4;
-  // Major browser version from the latest event (e.g. "124"). Empty if unavailable.
+  // Major browser version of the last known client (e.g. "124"). Empty if unavailable.
   string browser_version = 5;
-  // OS name from the latest event (e.g. "Mac OS X"). Empty if unavailable.
+  // OS name of the last known client (e.g. "Mac OS X"). Empty if unavailable.
   string os = 6;
-  // Major OS version from the latest event (e.g. "14"). Empty if unavailable.
+  // Major OS version of the last known client (e.g. "14"). Empty if unavailable.
   string os_version = 7;
-  // Device model from the latest event (e.g. "iPhone"). Empty for desktop browsers.
+  // Device model of the last known client (e.g. "iPhone"). Empty for desktop browsers.
   string device = 8;
-  // Country name from the latest event (e.g. "United States"). Empty if unavailable.
+  // Country of the last known place (e.g. "United States"). Empty if unavailable.
   string country = 9;
-  // City name from the latest event (e.g. "San Francisco"). Empty if unavailable.
+  // City of the last known place (e.g. "San Francisco"). Empty if unavailable.
   string city = 10;
 }
 
