@@ -111,6 +111,8 @@ func countReads(ctx context.Context, t *testing.T, ch *testutil.TestClickHouse, 
 	}
 	for of, agg := range map[string]insightsv1.AggregationType{"": aggTotal, " of visitors": aggUnique} {
 		finding(of, agg, day, "")
+		low, high, ok, err := executor.UsualOfWindow(ctx, project, trend(agg, ""), nil, day, now)
+		add("windows"+of+" and what is usual", fmt.Sprint(low, high, ok), err)
 		if rollup30m { // the daily rollup serves none of these
 			finding(of, agg, split, fromTenPastTen)
 			ask("weekday and hour"+of, weekdayHourReq("page_view", "UTC", agg, from, to))
