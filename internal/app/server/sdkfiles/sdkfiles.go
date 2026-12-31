@@ -80,7 +80,7 @@ func (f *Files) Wrap(next http.Handler) http.Handler {
 		h := w.Header()
 		h.Set("Content-Type", "text/javascript; charset=utf-8")
 		h.Set("Cache-Control", "public, max-age=31536000, immutable")
-		// The script tag has a checksum, which a browser only looks at with this.
+		// A script tag with a checksum (integrity) runs only if every site may read the file.
 		h.Set("Access-Control-Allow-Origin", "*")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("ETag", found.etag)
