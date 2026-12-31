@@ -2463,7 +2463,7 @@ func TestGetProfileStats(t *testing.T) {
 		}
 	})
 
-	t.Run("sparse auto_properties returns empty strings for missing keys", func(t *testing.T) {
+	t.Run("a client comes from one event, whole", func(t *testing.T) {
 		// Seed a newer event with only $os and $device: no $browser, $country, etc.
 		sparseProps := map[string]string{
 			"$os":     "Android",
@@ -2491,12 +2491,36 @@ func TestGetProfileStats(t *testing.T) {
 			t.Errorf("Device: got %q, want %q", stats.Device, "Pixel 8")
 		}
 
-		// Missing keys should be empty strings, not errors.
+		// The browser belongs to another device, so it goes. The event says
+		// nothing about a place, so the last known one stays.
 		if stats.Browser != "" {
 			t.Errorf("Browser: got %q, want empty string", stats.Browser)
 		}
-		if stats.Country != "" {
-			t.Errorf("Country: got %q, want empty string", stats.Country)
+		if stats.Country != "United States" || stats.City != "San Francisco" {
+			t.Errorf("place: got %q, %q, want United States, San Francisco", stats.Country, stats.City)
+		}
+	})
+
+	t.Run("an event from a server changes neither place nor client", func(t *testing.T) {
+		at := now.Add(11 * time.Hour)
+		testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), "proj-1", "user-1", "subscription_renewed", uuid.NewString(),
+			map[string]string{}, map[string]string{}, at)
+
+		stats, _, err := reader.GetProfileStats(ctx, events.ProfileStatsParams{ProjectID: "proj-1", DistinctID: "user-1"})
+		if err != nil {
+			t.Fatalf("GetProfileStats: %v", err)
+		}
+		if stats == nil {
+			t.Fatal("expected non-nil stats")
+		}
+		if !stats.LastSeen.Equal(at) {
+			t.Errorf("LastSeen: got %v, want %v", stats.LastSeen, at)
+		}
+		if stats.OS != "Android" || stats.Device != "Pixel 8" || stats.Browser != "" {
+			t.Errorf("client: got %q, %q, %q, want Android, Pixel 8 and no browser", stats.OS, stats.Device, stats.Browser)
+		}
+		if stats.Country != "United States" || stats.City != "San Francisco" {
+			t.Errorf("place: got %q, %q, want United States, San Francisco", stats.Country, stats.City)
 		}
 	})
 }

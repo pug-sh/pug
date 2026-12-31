@@ -885,8 +885,8 @@ func (r *Reader) GetActivityHeatmap(ctx context.Context, params ActivityHeatmapP
 	return days, nil
 }
 
-// ProfileStats holds aggregate event statistics and device/location context
-// derived from the profile's latest event.
+// ProfileStats holds aggregate event statistics, and the profile's last known
+// place and client (chq.LastKnown).
 type ProfileStats struct {
 	FirstSeen      time.Time
 	LastSeen       time.Time
@@ -900,8 +900,8 @@ type ProfileStats struct {
 	City           string
 }
 
-// queryProfileStats runs the aggregate stats query and extracts auto_properties
-// from the latest event. Returns nil when no events exist for the given IDs
+// queryProfileStats runs the aggregate stats query, which also finds the last known
+// place and client. Returns nil when no events exist for the given IDs
 // (determined by total_events == 0; ClickHouse aggregates always produce a row).
 func (r *Reader) queryProfileStats(
 	ctx context.Context, projectID string, ids []string, includeBots bool,
@@ -911,13 +911,13 @@ func (r *Reader) queryProfileStats(
 			"min(occur_time) AS first_seen",
 			"max(occur_time) AS last_seen",
 			"count() AS total_events",
-			"argMax(browser, occur_time) AS latest_browser",
-			"argMax(browser_version, occur_time) AS latest_browser_version",
-			"argMax(os, occur_time) AS latest_os",
-			"argMax(os_version, occur_time) AS latest_os_version",
-			"argMax(device, occur_time) AS latest_device",
-			"argMax(country, occur_time) AS latest_country",
-			"argMax(city, occur_time) AS latest_city",
+			chq.LastBrowser.FromEvents()+" AS latest_browser",
+			chq.LastBrowserVersion.FromEvents()+" AS latest_browser_version",
+			chq.LastOS.FromEvents()+" AS latest_os",
+			chq.LastOSVersion.FromEvents()+" AS latest_os_version",
+			chq.LastDevice.FromEvents()+" AS latest_device",
+			chq.LastCountry.FromEvents()+" AS latest_country",
+			chq.LastCity.FromEvents()+" AS latest_city",
 		).
 		From("events").
 		Where(

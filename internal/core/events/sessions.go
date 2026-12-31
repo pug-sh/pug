@@ -133,10 +133,10 @@ var profileSessionColumns = []string{
 	"min(occur_time) AS started_at",
 	"max(occur_time) AS ended_at",
 	"toInt64(count()) AS event_count",
-	"argMax(browser, occur_time) AS latest_browser",
-	"argMax(os, occur_time) AS latest_os",
-	"argMax(device, occur_time) AS latest_device",
-	"argMax(platform, occur_time) AS latest_platform",
+	chq.LastBrowser.FromEvents() + " AS latest_browser",
+	chq.LastOS.FromEvents() + " AS latest_os",
+	chq.LastDevice.FromEvents() + " AS latest_device",
+	chq.LastPlatform() + " AS latest_platform",
 	"toUInt8(min(bot)) AS all_bot",
 }
 
