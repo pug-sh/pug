@@ -97,8 +97,10 @@ var curatedToolNames = []string{
 	"check_tracking_health",
 	"create_annotation",
 	"create_goal",
+	"create_saved_event",
 	"delete_annotation",
 	"delete_goal",
+	"delete_saved_event",
 	"explain_change",
 	"explore_events",
 	"get_activity_feed",
@@ -120,21 +122,24 @@ var curatedToolNames = []string{
 	"list_goals",
 	"list_ideas",
 	"list_projects",
+	"list_saved_events",
 	"preview_goal",
+	"preview_saved_event",
 	"query_insights",
 	"suggest_goals",
 	"summarize_week",
 	"update_annotation",
 	"update_email_subscription",
 	"update_goal",
+	"update_saved_event",
 	"upsert_dashboard",
 }
 
 // writingTools are the tools that change data, pinned as a literal for the same
 // reason. Every other tool must be read-only.
 var writingTools = []string{
-	"create_annotation", "create_goal", "delete_annotation", "delete_goal", "update_annotation", "update_email_subscription", "update_goal",
-	"upsert_dashboard",
+	"create_annotation", "create_goal", "create_saved_event", "delete_annotation", "delete_goal", "delete_saved_event", "update_annotation",
+	"update_email_subscription", "update_goal", "update_saved_event", "upsert_dashboard",
 }
 
 // maxGuidance is where clients cut a tool's description, and the server's instructions, without saying so.
