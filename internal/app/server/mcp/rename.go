@@ -111,6 +111,7 @@ var toolPolicy = map[string]toolDisposition{
 
 	// insights
 	insightsv1mcp.InsightsService_QueryTool.Name:             expose("query_insights", "Query insights"),
+	insightsv1mcp.InsightsService_GetGuideTool.Name:          expose("get_insights_guide", "Get insights guide"),
 	insightsv1mcp.InsightsService_GetFilterSchemaTool.Name:   expose("get_insights_filter_schema", "Get insights filter schema"),
 	insightsv1mcp.InsightsService_GetPropertyValuesTool.Name: expose("get_insights_property_values", "Get insights property values"),
 	insightsv1mcp.InsightsService_SegmentUsersTool.Name: hide(

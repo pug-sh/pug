@@ -11,12 +11,12 @@ import (
 )
 
 // profileListCursor is a page token: the order it was issued under, the
-// eventDigest of the request's event_condition, and the key of the last person
-// it returned, which the next page seeks past.
+// request's conditionDigest, and the key of the last person it returned, which
+// the next page seeks past.
 type profileListCursor struct {
-	Order coreprofiles.ListOrder
-	Event string
-	Key   coreprofiles.ListKey
+	Order     coreprofiles.ListOrder
+	Condition string
+	Key       coreprofiles.ListKey
 }
 
 // profileListCursorVersion is the version encode writes. A token without one
@@ -28,36 +28,36 @@ const profileListCursorVersion = 2
 // comes back exactly. Version 1 was minted when the list only ran descending
 // on a time: t is its key and s its sort, empty for create time.
 type profileListCursorJSON struct {
-	V        int                         `json:"v"`
-	Sort     coreprofiles.ListSort       `json:"s"`
-	Asc      bool                        `json:"a,omitempty"`
-	Property string                      `json:"p,omitempty"`
-	Source   coreprofiles.PropertySource `json:"ps,omitempty"`
-	Event    string                      `json:"e,omitempty"`
-	HasValue bool                        `json:"h,omitempty"`
-	Int      int64                       `json:"k,omitempty"`
-	IsText   bool                        `json:"x,omitempty"`
-	Number   float64                     `json:"n,omitempty"`
-	Text     []byte                      `json:"b,omitempty"`
-	Time     time.Time                   `json:"t,omitzero"`
-	ID       string                      `json:"i"`
+	V         int                         `json:"v"`
+	Sort      coreprofiles.ListSort       `json:"s"`
+	Asc       bool                        `json:"a,omitempty"`
+	Property  string                      `json:"p,omitempty"`
+	Source    coreprofiles.PropertySource `json:"ps,omitempty"`
+	Condition string                      `json:"e,omitempty"`
+	HasValue  bool                        `json:"h,omitempty"`
+	Int       int64                       `json:"k,omitempty"`
+	IsText    bool                        `json:"x,omitempty"`
+	Number    float64                     `json:"n,omitempty"`
+	Text      []byte                      `json:"b,omitempty"`
+	Time      time.Time                   `json:"t,omitzero"`
+	ID        string                      `json:"i"`
 }
 
 // encode returns the cursor as a base64url-encoded JSON string for use as a page token.
 func (c profileListCursor) encode() (string, error) {
 	b, err := json.Marshal(profileListCursorJSON{
-		V:        profileListCursorVersion,
-		Sort:     c.Order.Sort,
-		Asc:      c.Order.Ascending,
-		Property: c.Order.Property.Name,
-		Source:   c.Order.Property.Source,
-		Event:    c.Event,
-		HasValue: c.Key.HasValue,
-		Int:      c.Key.Int,
-		IsText:   c.Key.IsText,
-		Number:   c.Key.Number,
-		Text:     []byte(c.Key.Text),
-		ID:       c.Key.ID,
+		V:         profileListCursorVersion,
+		Sort:      c.Order.Sort,
+		Asc:       c.Order.Ascending,
+		Property:  c.Order.Property.Name,
+		Source:    c.Order.Property.Source,
+		Condition: c.Condition,
+		HasValue:  c.Key.HasValue,
+		Int:       c.Key.Int,
+		IsText:    c.Key.IsText,
+		Number:    c.Key.Number,
+		Text:      []byte(c.Key.Text),
+		ID:        c.Key.ID,
 	})
 	if err != nil {
 		return "", fmt.Errorf("encode profile list cursor: %w", err)
@@ -66,8 +66,8 @@ func (c profileListCursor) encode() (string, error) {
 }
 
 // decodeProfileListCursor decodes a base64url-encoded JSON page token. It
-// checks the token's form, not its order or event: the handler refuses a token
-// whose order or event is not the request's.
+// checks the token's form, not its order or condition: the handler refuses a
+// token whose order or condition is not the request's.
 func decodeProfileListCursor(token string) (profileListCursor, error) {
 	b, err := base64.RawURLEncoding.DecodeString(token)
 	if err != nil {
@@ -93,7 +93,7 @@ func decodeProfileListCursor(token string) (profileListCursor, error) {
 				Ascending: w.Asc,
 				Property:  coreprofiles.ListProperty{Name: w.Property, Source: w.Source},
 			},
-			Event: w.Event,
+			Condition: w.Condition,
 			Key: coreprofiles.ListKey{
 				ID:       w.ID,
 				HasValue: w.HasValue,
