@@ -40,9 +40,13 @@ const chAdminDB = "default"
 // It also turns off fsync_metadata, which waits until each new table's definition is
 // on the disk. That nearly halves the time a test's database takes to set up. It
 // only matters to a server that has to come back after a crash.
+//
+// And it has a join give NULL for what it doesn't find, as the settings of somebody's
+// own server can. pug's connection turns that off, so every test is one of that too.
 const chTestProfile = `<clickhouse><profiles><default>
   <async_insert>0</async_insert>
   <fsync_metadata>0</fsync_metadata>
+  <join_use_nulls>1</join_use_nulls>
 </default></profiles></clickhouse>`
 
 // chTestLogs keeps the server from writing down everything it does, which takes about
