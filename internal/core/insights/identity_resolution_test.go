@@ -46,7 +46,7 @@ func TestIdentityResolution(t *testing.T) {
 			}.Build(),
 		}.Build()
 
-		q, err := insights.BuildFunnelCountsQuery(req, testProjectID)
+		q, err := insights.BuildFunnelCountsQuery(req, testProjectID, time.Now())
 		if err != nil {
 			t.Fatalf("BuildFunnelCountsQuery: %v", err)
 		}
@@ -143,7 +143,7 @@ func TestIdentityResolution(t *testing.T) {
 			}.Build(),
 		}.Build()
 
-		q, err := insights.BuildFunnelTimingQuery(req, testProjectID)
+		q, err := insights.BuildFunnelTimingQuery(req, testProjectID, time.Now())
 		if err != nil {
 			t.Fatalf("BuildFunnelTimingQuery: %v", err)
 		}
@@ -222,7 +222,7 @@ func TestIdentityResolution(t *testing.T) {
 			}.Build(),
 		}.Build()
 
-		q, err := insights.BuildFunnelCountsQuery(req, testProjectID)
+		q, err := insights.BuildFunnelCountsQuery(req, testProjectID, time.Now())
 		if err != nil {
 			t.Fatalf("BuildFunnelCountsQuery: %v", err)
 		}
@@ -314,7 +314,7 @@ func TestIdentityResolution(t *testing.T) {
 			}.Build(),
 		}.Build()
 
-		q, err := insights.BuildFunnelTimingQuery(req, testProjectID)
+		q, err := insights.BuildFunnelTimingQuery(req, testProjectID, time.Now())
 		if err != nil {
 			t.Fatalf("BuildFunnelTimingQuery: %v", err)
 		}
@@ -445,7 +445,7 @@ func TestIdentityResolution(t *testing.T) {
 
 		run := func(t *testing.T, groups []*insightsv1.FilterGroup) []insights.FunnelRow {
 			t.Helper()
-			q, err := insights.BuildFunnelCountsQuery(funnelReq(groups), testProjectID)
+			q, err := insights.BuildFunnelCountsQuery(funnelReq(groups), testProjectID, time.Now())
 			if err != nil {
 				t.Fatalf("BuildFunnelCountsQuery: %v", err)
 			}
