@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"buf.build/go/protovalidate"
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/rs/xid"
@@ -35,6 +36,13 @@ func stepAt(depth int32, label string) *profilesv1.ProfileListPathCondition_Node
 
 func roleAt(depth int32, role insightsv1.UserFlowNode_Role) *profilesv1.ProfileListPathCondition_Node {
 	return profilesv1.ProfileListPathCondition_Node_builder{Depth: proto.Int32(depth), Role: role.Enum()}.Build()
+}
+
+// calledOthers is a step whose name really is that of the rarer steps together.
+func calledOthers(depth int32) *profilesv1.ProfileListPathCondition_Node {
+	node := stepAt(depth, "$others")
+	node.SetIsOthers(false)
+	return node
 }
 
 // onPathOf asks for the people at c's place on a flow's chart, on eventDay.
@@ -69,6 +77,9 @@ func TestList_ByPath(t *testing.T) {
 	did("anon-d", nil, "checkout", "purchase")
 	did("cookieless-e", nil, "checkout", "help")
 	did("anon-bot", map[string]string{"$bot": "true"}, "checkout", "coupon")
+	did("anon-f", nil, "signup", "$others", "trial")
+	did("anon-g", nil, "visit", "signup", "$others", "trial")
+	did("anon-h", nil, "signup", "help", "trial")
 	testutil.InsertEvents(ctx, t, ch.Conn, events...)
 	executor := insights.NewExecutor(ch.Conn)
 	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn).WithLimitedReader(executor),
@@ -79,6 +90,7 @@ func TestList_ByPath(t *testing.T) {
 	}
 	after := flowOf(insightsv1.UserFlowQuery_builder{After: kind("checkout")})
 	before := flowOf(insightsv1.UserFlowQuery_builder{Before: kind("purchase"), MaxHops: proto.Int32(3)})
+	toTrial := flowOf(insightsv1.UserFlowQuery_builder{Before: kind("trial"), MaxHops: proto.Int32(3)})
 	gotThere := flowOf(insightsv1.UserFlowQuery_builder{After: kind("checkout"), Before: kind("purchase")})
 	didNot := flowOf(insightsv1.UserFlowQuery_builder{After: kind("checkout"), Before: kind("purchase"), DidNotArrive: proto.Bool(true)})
 	cookieless, bots := proto.CloneOf(after), proto.CloneOf(after)
@@ -98,6 +110,8 @@ func TestList_ByPath(t *testing.T) {
 		{"and the next one", onPathOf(after, at{Node: stepAt(1, "coupon"), NextNode: stepAt(2, "purchase")}), []string{"1 without 0 0 0, anon-a"}},
 		{"nothing after it", onPathOf(after, at{Node: stepAt(1, "coupon"), Ended: proto.Bool(true)}), []string{"1 without 0 0 0, anon-b"}},
 		{"before an event", onPathOf(before, at{Node: stepAt(2, "coupon"), NextNode: roleAt(3, picked)}), []string{"1 without 0 0 0, anon-a"}},
+		{"a step called $others", onPathOf(toTrial, at{Node: calledOthers(2)}), []string{"2 without 0 0 0, anon-g, anon-f"}},
+		{"began there and went on", onPathOf(toTrial, at{Node: stepAt(1, "signup"), NextNode: calledOthers(2), Ended: proto.Bool(true)}), []string{"1 without 0 0 0, anon-f"}},
 		{"who got there", onPathOf(gotThere, at{Node: roleAt(0, picked)}), []string{"2 without 0 0 0, anon-d, anon-a"}},
 		{"who didn't", onPathOf(didNot, at{Node: roleAt(0, picked)}), []string{"2 without 0 0 0, anon-c, anon-b"}},
 		{"nobody to list", onPathOf(cookieless, at{Node: stepAt(1, "help")}), []string{"1 without 1 0 0"}},
@@ -105,6 +119,9 @@ func TestList_ByPath(t *testing.T) {
 		{"the flow's bots", onPathOf(bots, at{Node: stepAt(1, "coupon")}), []string{"3 without 0 0 0, anon-bot, anon-b, anon-a"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if err := protovalidate.Validate(tc.req); err != nil {
+				t.Fatalf("the server takes no such request: %v", err)
+			}
 			var got []string
 			for {
 				pages := receiveListPages(t, ctx, client, tc.req)

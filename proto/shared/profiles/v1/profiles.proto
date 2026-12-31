@@ -362,8 +362,8 @@ export message ProfileListPathCondition {
   };
   option (buf.validate.message).cel = {
     id: "path_condition.ended"
-    message: "ended and next_node leave nobody together"
-    expression: "!this.ended || !has(this.next_node)"
+    message: "with after, ended and next_node leave nobody together"
+    expression: "!this.ended || !has(this.next_node) || !has(this.spec.user_flow.after)"
   };
 
   // Node is one of the chart's nodes, by what UserFlowNode says about it.
@@ -373,17 +373,23 @@ export message ProfileListPathCondition {
       message: "a step needs its label"
       expression: "this.role != shared.insights.v1.UserFlowNode.Role.ROLE_UNSPECIFIED || this.label != ''"
     };
+    option (buf.validate.message).cel = {
+      id: "path_node.others"
+      message: "nobody can be listed by the rarer steps together. For a step that is called $others itself, send is_others as false"
+      expression:
+        "!this.is_others && (has(this.is_others) || this.label != '$others'"
+        "|| this.role != shared.insights.v1.UserFlowNode.Role.ROLE_UNSPECIFIED)"
+    };
     int32 depth = 1 [(buf.validate.field).int32 = {
       gte: 0
       lte: 10
     }];
-    // The step's name. It doesn't matter with a role. Nobody can be listed by the node with
-    // is_others, which is the rarer steps of its column together.
-    string label = 2 [(buf.validate.field).string = {
-      max_len: 1024
-      not_in: ["$others"]
-    }];
+    // The step's name. It doesn't matter with a role.
+    string label = 2 [(buf.validate.field).string.max_len = 1024];
     shared.insights.v1.UserFlowNode.Role role = 3 [(buf.validate.field).enum.defined_only = true];
+    // Nobody can be listed by the node that has it, which is the rarer steps of its column together.
+    // The label "$others" needs false here, to say that it is a step's own name.
+    bool is_others = 4;
   }
 
   // The chart's query as it was asked.
