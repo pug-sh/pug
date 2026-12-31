@@ -161,7 +161,7 @@ func TestList_RejectsTokenFromAnotherSort(t *testing.T) {
 			}
 			tc.req.SetPageToken(token)
 
-			s := NewServer(coreprofiles.NewService(nil, nil))
+			s := NewServer(coreprofiles.NewService(nil, nil), nil)
 			err = s.List(authCtx("proj_1"), connect.NewRequest(tc.req), nil)
 			var ae *apperr.Error
 			if !errors.As(err, &ae) || ae.Code() != connect.CodeInvalidArgument {
@@ -178,7 +178,7 @@ func TestList_RejectsTokenFromAnotherSort(t *testing.T) {
 // it passes the proto rules. The handler refuses it by name, before it reads
 // anything, rather than fail the query.
 func TestList_RejectsUnsupportedSortProperty(t *testing.T) {
-	s := NewServer(coreprofiles.NewService(nil, nil))
+	s := NewServer(coreprofiles.NewService(nil, nil), nil)
 	err := s.List(authCtx("proj_1"), connect.NewRequest(profilesv1.ListRequest_builder{
 		Sort:         profilesv1.ProfileListSort_PROFILE_LIST_SORT_PROPERTY.Enum(),
 		SortProperty: sortProperty("$pathname", commonv1.PropertySource_PROPERTY_SOURCE_AUTO),
@@ -233,7 +233,7 @@ func TestList_SortedPagesResumeFromToken(t *testing.T) {
 	lastSeen := profilesv1.ProfileListSort_PROFILE_LIST_SORT_LAST_SEEN.Enum()
 	ascending := profilesv1.ProfileListSortDirection_PROFILE_LIST_SORT_DIRECTION_ASCENDING.Enum()
 	service := coreprofiles.NewService(nil, ch.Conn).WithLimitedReader(insights.NewExecutor(ch.Conn))
-	client := newProfilesTestClient(t, NewServer(service), projectID)
+	client := newProfilesTestClient(t, NewServer(service, nil), projectID)
 	for _, tc := range []struct {
 		name string
 		req  *profilesv1.ListRequest

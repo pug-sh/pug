@@ -180,10 +180,12 @@ func (e *env) app(projectID string, spec *insightsv1.InsightQuerySpec, days int,
 	return e.asks(projectID, spec, from, to, g, now)
 }
 
-// comparison is the one it asks for the tile's comparison.
+// comparison is the one it asks for the tile's comparison, whose usual range it wouldn't draw.
 func (e *env) comparison(projectID string, spec *insightsv1.InsightQuerySpec, days int, g insightsv1.Granularity, now time.Time) (tilecache.Question, bool) {
 	e.t.Helper()
 	from, to := appWindow(days, g, now)
+	spec = proto.CloneOf(spec)
+	spec.ClearIncludeUsualRange()
 	return e.asks(projectID, spec, from.Add(from.Sub(to)), from, g, now)
 }
 
@@ -214,11 +216,20 @@ func (e *env) list(projectID string) []tilecache.Entry {
 func TestTheCronAsksWhatTheBoardDoes(t *testing.T) {
 	e := newEnv(t)
 	later := start.Add(27 * time.Hour)
-	for preset, days := range boardDays {
-		t.Run(preset.String(), func(t *testing.T) {
+	ratio := trends("view")
+	ratio.SetBreakdowns(nil)
+	ratio.ClearBreakdownLimit()
+	ratio.SetEvents(append(ratio.GetEvents(), proto.CloneOf(ratio.GetEvents()[0])))
+	for _, event := range ratio.GetEvents() {
+		event.SetHidden(true)
+	}
+	ratio.SetFormulas([]*insightsv1.Formula{insightsv1.Formula_builder{Expression: proto.String("B / A")}.Build()})
+	ratio.SetIncludeUsualRange(true)
+	test := func(preset commonv1.TimeRangePreset, days int, saved *insightsv1.InsightQuerySpec) {
+		t.Run(fmt.Sprintf("%s, usual range %t", preset, saved.GetIncludeUsualRange()), func(t *testing.T) {
 			e.t = t
 			projectID := e.project()
-			_, specs := e.board(projectID, preset, prior, trends("view"))
+			_, specs := e.board(projectID, preset, prior, saved)
 			spec := specs[0]
 			askedAt := func(now time.Time) map[string]string {
 				out := map[string]string{}
@@ -261,6 +272,10 @@ func TestTheCronAsksWhatTheBoardDoes(t *testing.T) {
 				}
 			}
 		})
+	}
+	for preset, days := range boardDays {
+		test(preset, days, trends("view"))
+		test(preset, days, ratio)
 	}
 }
 

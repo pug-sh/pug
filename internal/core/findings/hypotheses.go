@@ -43,9 +43,14 @@ var explaining = map[commonannotationsv1.Category]bool{
 // started. Each names its note and when it started, as a note can be past the nearby a finding
 // shows. New versions went out instead, and only about then, since their note starts at pug's last
 // read before the first: versions has how many a note is about (versionsOut). None when the count
-// is within its usual range, or there is no baseline to call it so.
+// is usual, or there is no baseline to call it so. Nor when it is under its usual range and over its
+// baseline, or the other way round, which is neither a drop nor a rise.
 func hypotheses(o *findingsv1.Observed, notes []*findingsv1.NearbyNote, versions map[string]int64, event string) []*findingsv1.Hypothesis {
 	if !o.HasUsual() || o.GetUsual() || o.GetChange() == 0 {
+		return nil
+	}
+	count := o.GetEventCount() + o.GetUserCount() // one of them is unset
+	if count < o.GetUsualLow() && o.GetChange() > 0 || count > o.GetUsualHigh() && o.GetChange() < 0 {
 		return nil
 	}
 	direction, more := "drop", "fewer"

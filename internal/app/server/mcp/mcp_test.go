@@ -107,6 +107,7 @@ var curatedToolNames = []string{
 	"get_dashboard",
 	"get_deletion_request",
 	"get_insights_filter_schema",
+	"get_insights_guide",
 	"get_insights_property_values",
 	"get_profile",
 	"get_profile_by_external_id",

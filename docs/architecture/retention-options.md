@@ -595,7 +595,7 @@ Ann came back twice in the first range and counts once. That is why days can't b
 
 ## What assistants read
 
-Clients cut a tool's text at 4,096 characters, and `query_insights`' text, the comment on `rpc Query`, is
-nearly that long. So it only says how to ask for these options, and `get_insights_filter_schema`'s has the
-rest: how to keep to one currency, how to find the event with the spend and the property that names its
+Retention's guide, `internal/core/insights/guide/retention.md`, says how to ask for these options and how to
+read the answer ([Guides for Assistants](insights.md#guides-for-assistants)). It also has what goes wrong
+easily: how to keep to one currency, how to find the event with the spend and the property that names its
 campaign, where to start when the sign-ups have no campaign, and which event has what showing ads earns.
