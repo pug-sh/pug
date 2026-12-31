@@ -109,7 +109,7 @@ func executorQueries(e *Executor) map[string]func(context.Context) error {
 			_, err := e.QueryFunnelTiming(ctx, "p", FunnelTimingQuery{kinds: []string{"sign_up"}}, nil)
 			return err
 		},
-		"stepEvents":     func(ctx context.Context) error { _, err := e.stepEvents(ctx, "p", signUps); return err },
+		"stepEvents":     func(ctx context.Context) error { _, err := e.stepEvents(ctx, "p", signUps, now); return err },
 		"QueryRetention": func(ctx context.Context) error { _, err := e.QueryRetention(ctx, "p", RetentionQuery{}); return err },
 		"QuerySessionStats": func(ctx context.Context) error {
 			_, err := e.QuerySessionStats(ctx, "p", SessionStatsQuery{})

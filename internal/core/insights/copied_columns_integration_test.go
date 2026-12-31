@@ -155,7 +155,7 @@ func TestIntegrationCopiedColumns(t *testing.T) {
 			}.Build(),
 			TimeRange: window,
 		}.Build()
-		q, err := insights.BuildFunnelCountsQuery(req, projectID)
+		q, err := insights.BuildFunnelCountsQuery(req, projectID, time.Now())
 		if err != nil {
 			t.Fatalf("BuildFunnelCountsQuery: %v", err)
 		}

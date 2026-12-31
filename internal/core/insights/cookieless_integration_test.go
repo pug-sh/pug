@@ -161,7 +161,7 @@ func TestIntegrationCookieless(t *testing.T) {
 			TimeRange: commonv1.TimeRange_builder{From: timestamppb.New(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)), To: timestamppb.New(time.Date(2024, 1, 4, 0, 0, 0, 0, time.UTC))}.Build(),
 		}.Build()
 
-		q, err := insights.BuildFunnelCountsQuery(req, projectID)
+		q, err := insights.BuildFunnelCountsQuery(req, projectID, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -177,7 +177,7 @@ func TestIntegrationCookieless(t *testing.T) {
 		}
 
 		req.GetSpec().SetIncludeCookieless(true)
-		q, err = insights.BuildFunnelCountsQuery(req, projectID)
+		q, err = insights.BuildFunnelCountsQuery(req, projectID, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}

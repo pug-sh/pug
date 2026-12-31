@@ -191,14 +191,14 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 				IncludeStepTiming: proto.Bool(true),
 				IncludeBots:       proto.Bool(include),
 			}.Build())
-			counts, err := BuildFunnelCountsQuery(req, "p1")
+			counts, err := BuildFunnelCountsQuery(req, "p1", time.Now())
 			must(t, err)
-			timing, err := BuildFunnelTimingQuery(req, "p1")
+			timing, err := BuildFunnelTimingQuery(req, "p1", time.Now())
 			must(t, err)
 			req.GetSpec().SetSameProperties([]string{"order_id"})
-			timingByTry, err := BuildFunnelTimingQuery(req, "p1")
+			timingByTry, err := BuildFunnelTimingQuery(req, "p1", time.Now())
 			must(t, err)
-			stepEvents, _, err := stepEventsQuery(req, "p1")
+			stepEvents, _, err := stepEventsQuery(req, "p1", time.Now())
 			must(t, err)
 			return []botScan{
 				{"counts", counts.SQL(), botNeedleAliased, 1},
