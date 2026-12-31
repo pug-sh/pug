@@ -17,13 +17,18 @@ type FunnelAt struct {
 	Breakdown map[string]string
 }
 
+// withFunnelSettings is what a query over a funnel's rows runs under.
+func withFunnelSettings(q *chq.Query) *chq.Query {
+	return q.WithSpillThreshold(insightsSpillThresholdBytes).WithJoinDefaults()
+}
+
 // listedTries is how many of a person's tries a list names. The others are only counted.
 const listedTries = 10
 
 // FunnelPeople returns the people whom the funnel req counts at some of its steps, for profiles to list and count. The
 // request goes the way it does in ExecuteQuery, and the rows are the ones the chart adds up, so the list and the chart
 // can't disagree about anybody.
-func (e *Executor) FunnelPeople(projectID string, req *insightsv1.QueryRequest, at FunnelAt, now time.Time) (*profiles.ListFunnel, error) {
+func (e *Executor) FunnelPeople(projectID string, req *insightsv1.QueryRequest, at FunnelAt, now time.Time) (*profiles.ListInsight, error) {
 	req = e.rollup.queryWindow(req)
 	scan, funnel, err := funnelRows(req, projectID, "who", now)
 	if err != nil {
@@ -51,5 +56,5 @@ func (e *Executor) FunnelPeople(projectID string, req *insightsv1.QueryRequest, 
 			fmt.Sprintf("arrayMap(t -> t.2, groupArraySorted(%d)((began, value))) AS try_values", listedTries)).
 			GroupBy("person_id")
 	}
-	return &profiles.ListFunnel{People: people, SpillAt: insightsSpillThresholdBytes}, nil
+	return &profiles.ListInsight{Of: "funnel", People: people, Settings: withFunnelSettings}, nil
 }

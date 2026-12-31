@@ -28,8 +28,8 @@ type Server struct {
 	insights *coreinsights.Executor
 }
 
-// NewServer returns the handler over service. A list by funnel asks insights
-// whom the funnel counts, and is refused without it.
+// NewServer returns the handler over service. A list by funnel or by path asks
+// insights whom the chart counts, and is refused without it.
 func NewServer(service *coreprofiles.Service, insights *coreinsights.Executor) *Server {
 	if service == nil {
 		panic("profiles: service is nil")
@@ -311,7 +311,7 @@ func (s *Server) List(
 		}
 		if cursor.Condition != condition {
 			return apperr.Invalid(apperr.ReasonInvalidPageToken,
-				"page token was issued for a different event_condition or funnel_condition; restart from an empty token to change it")
+				"page token was issued for a different event_condition, funnel_condition or path_condition; restart from an empty token to change it")
 		}
 		after = &cursor.Key
 	}
@@ -324,8 +324,11 @@ func (s *Server) List(
 	if err != nil {
 		return apperr.Invalid(apperr.ReasonInvalidProfileFilter, "invalid event_condition")
 	}
-	listFunnel, err := s.buildListFunnel(req.Msg.GetFunnelCondition(), principal.Project.ID)
+	listInsight, err := s.buildListInsight(req.Msg, principal.Project.ID)
 	if err != nil {
+		if req.Msg.HasPathCondition() {
+			return apperr.Invalid(apperr.ReasonInvalidProfileFilter, "invalid path_condition")
+		}
 		return apperr.Invalid(apperr.ReasonInvalidProfileFilter, "invalid funnel_condition")
 	}
 	if s.service == nil {
@@ -345,17 +348,17 @@ func (s *Server) List(
 			return rpc.ConnectCtxErr(err)
 		}
 
-		chProfiles, funnelCounts, err := s.readPage(ctx, coreprofiles.ListParams{
+		chProfiles, counts, err := s.readPage(ctx, coreprofiles.ListParams{
 			ProjectID:   principal.Project.ID,
 			PageSize:    size + 1,
 			Filter:      chFilterCond,
 			Event:       listEvent,
-			Funnel:      listFunnel,
-			IncludeBots: req.Msg.GetIncludeBots() || req.Msg.GetFunnelCondition().GetSpec().GetIncludeBots(),
+			Insight:     listInsight,
+			IncludeBots: req.Msg.GetIncludeBots() || chartOf(req.Msg).GetSpec().GetIncludeBots(),
 			Order:       order,
 			After:       after,
 		})
-		if err != nil && (listEvent != nil || listFunnel != nil) {
+		if err != nil && (listEvent != nil || listInsight != nil) {
 			// The service or its reader logged it.
 			return rpc.InsightErr(err)
 		}
@@ -382,8 +385,8 @@ func (s *Server) List(
 		if err != nil {
 			return err
 		}
-		// The funnel's counts are sent even when there is nobody to list.
-		if page.isEmpty() && funnelCounts == nil {
+		// An insight's counts are sent even when there is nobody to list.
+		if page.isEmpty() && counts == nil {
 			break
 		}
 		last := page.last
@@ -399,10 +402,8 @@ func (s *Server) List(
 			}
 		}
 
-		listResp := profilesv1.ListResponse_builder{
-			Profiles:     page.profiles,
-			FunnelCounts: funnelCounts,
-		}.Build()
+		listResp := profilesv1.ListResponse_builder{Profiles: page.profiles}.Build()
+		setCounts(listResp, req.Msg, counts)
 		if nextPageToken != "" {
 			listResp.SetNextPageToken(nextPageToken)
 		}

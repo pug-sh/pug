@@ -42,14 +42,14 @@ func funnelOf(kinds ...string) *insightsv1.QueryRequest {
 
 // inFunnel lists the people of a funnel, each with how many of their tries are there and what these go by if it counts
 // tries, and returns its counts too.
-func inFunnel(ctx context.Context, t *testing.T, conn driver.Conn, projectID string, req *insightsv1.QueryRequest, at insights.FunnelAt, params profiles.ListParams) ([]string, profiles.FunnelCounts) {
+func inFunnel(ctx context.Context, t *testing.T, conn driver.Conn, projectID string, req *insightsv1.QueryRequest, at insights.FunnelAt, params profiles.ListParams) ([]string, profiles.InsightCounts) {
 	t.Helper()
 	people, err := insights.NewExecutor(conn).FunnelPeople(projectID, req, at, time.Now())
 	if err != nil {
 		t.Fatalf("FunnelPeople: %v", err)
 	}
 	service := eventLister(conn)
-	params.ProjectID, params.Funnel, params.PageSize = projectID, people, 2
+	params.ProjectID, params.Insight, params.PageSize = projectID, people, 2
 	var got []string
 	for _, p := range walkPages(ctx, t, service, params, 50) {
 		line := p.ID
@@ -58,9 +58,9 @@ func inFunnel(ctx context.Context, t *testing.T, conn driver.Conn, projectID str
 		}
 		got = append(got, line)
 	}
-	counts, err := service.CountFunnel(ctx, projectID, people, params.IncludeBots)
+	counts, err := service.CountInsight(ctx, projectID, people, params.IncludeBots)
 	if err != nil {
-		t.Fatalf("CountFunnel: %v", err)
+		t.Fatalf("CountInsight: %v", err)
 	}
 	return got, counts
 }
@@ -127,37 +127,37 @@ func TestProfilesList_Funnel(t *testing.T) {
 		at     insights.FunnelAt
 		params profiles.ListParams
 		want   []string
-		counts profiles.FunnelCounts
+		counts profiles.InsightCounts
 	}{
 		{name: "everybody who began", req: shop(nil),
 			want:   []string{"anon-looked", "anon-paid", "anon-quote", "anon-wrong-way", "p-b"},
-			counts: profiles.FunnelCounts{Count: 7, People: 7, Deleted: 2}},
+			counts: profiles.InsightCounts{Count: 7, People: 7, Deleted: 2}},
 		{name: "who dropped off before step 2", req: shop(nil), at: insights.FunnelAt{Min: 1, Max: 1},
-			want: []string{"anon-looked", "anon-wrong-way"}, counts: profiles.FunnelCounts{Count: 3, People: 3, Deleted: 1}},
+			want: []string{"anon-looked", "anon-wrong-way"}, counts: profiles.InsightCounts{Count: 3, People: 3, Deleted: 1}},
 		{name: "who completed step 2", req: shop(nil), at: insights.FunnelAt{Min: 2},
-			want: []string{"anon-paid", "anon-quote", "p-b"}, counts: profiles.FunnelCounts{Count: 4, People: 4, Deleted: 1}},
+			want: []string{"anon-paid", "anon-quote", "p-b"}, counts: profiles.InsightCounts{Count: 4, People: 4, Deleted: 1}},
 		{name: "who dropped off before step 3", req: shop(nil), at: insights.FunnelAt{Min: 2, Max: 2},
-			want: []string{"anon-quote", "p-b"}, counts: profiles.FunnelCounts{Count: 3, People: 3, Deleted: 1}},
+			want: []string{"anon-quote", "p-b"}, counts: profiles.InsightCounts{Count: 3, People: 3, Deleted: 1}},
 		{name: "who completed step 3", req: shop(nil), at: insights.FunnelAt{Min: 3},
-			want: []string{"anon-paid"}, counts: profiles.FunnelCounts{Count: 1, People: 1}},
+			want: []string{"anon-paid"}, counts: profiles.InsightCounts{Count: 1, People: 1}},
 		{name: "who never got to step 3", req: shop(nil), at: insights.FunnelAt{Max: 2},
-			want: []string{"anon-looked", "anon-quote", "anon-wrong-way", "p-b"}, counts: profiles.FunnelCounts{Count: 6, People: 6, Deleted: 2}},
+			want: []string{"anon-looked", "anon-quote", "anon-wrong-way", "p-b"}, counts: profiles.InsightCounts{Count: 6, People: 6, Deleted: 2}},
 		{name: "a step nobody got to", req: funnelOf("page_view", "refund"), at: insights.FunnelAt{Min: 2}},
 		{name: "a part", req: byVia, at: insights.FunnelAt{Min: 2, Breakdown: map[string]string{"via": "ad"}},
-			want: []string{"anon-paid"}, counts: profiles.FunnelCounts{Count: 2, People: 2, Deleted: 1}},
+			want: []string{"anon-paid"}, counts: profiles.InsightCounts{Count: 2, People: 2, Deleted: 1}},
 		{name: "a part without a value", req: byVia, at: insights.FunnelAt{Breakdown: map[string]string{"via": ""}},
-			want: []string{"p-b"}, counts: profiles.FunnelCounts{Count: 1, People: 1}},
+			want: []string{"p-b"}, counts: profiles.InsightCounts{Count: 1, People: 1}},
 		{name: "a part with a quote", req: byVia, at: insights.FunnelAt{Breakdown: map[string]string{"via": "Bob's"}},
-			want: []string{"anon-quote"}, counts: profiles.FunnelCounts{Count: 1, People: 1}},
+			want: []string{"anon-quote"}, counts: profiles.InsightCounts{Count: 1, People: 1}},
 		{name: "every part", req: byVia, at: insights.FunnelAt{Min: 2, Max: 2},
-			want: []string{"anon-quote", "p-b"}, counts: profiles.FunnelCounts{Count: 3, People: 3, Deleted: 1}},
+			want: []string{"anon-quote", "p-b"}, counts: profiles.InsightCounts{Count: 3, People: 3, Deleted: 1}},
 		{name: "with bots and cookieless visitors", req: everybody, at: insights.FunnelAt{Min: 2, Max: 2}, params: profiles.ListParams{IncludeBots: true},
 			want:   []string{"anon-bot", "anon-quote", "p-b"},
-			counts: profiles.FunnelCounts{Count: 6, People: 6, Cookieless: 1, Crawlers: 1, Deleted: 1}},
+			counts: profiles.InsightCounts{Count: 6, People: 6, Cookieless: 1, Crawlers: 1, Deleted: 1}},
 		{name: "a filter on the person", req: shop(nil), at: insights.FunnelAt{Min: 2, Max: 2}, params: profiles.ListParams{Filter: pro},
-			want: []string{"p-b"}, counts: profiles.FunnelCounts{Count: 3, People: 3, Deleted: 1}},
+			want: []string{"p-b"}, counts: profiles.InsightCounts{Count: 3, People: 3, Deleted: 1}},
 		{name: "join_use_nulls", conn: nullsConn{ch.Conn}, req: shop(nil), at: insights.FunnelAt{Min: 2, Max: 2},
-			want: []string{"anon-quote", "p-b"}, counts: profiles.FunnelCounts{Count: 3, People: 3, Deleted: 1}},
+			want: []string{"anon-quote", "p-b"}, counts: profiles.InsightCounts{Count: 3, People: 3, Deleted: 1}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			conn := tc.conn
@@ -225,11 +225,11 @@ func TestProfilesList_FunnelByTry(t *testing.T) {
 		name   string
 		at     insights.FunnelAt
 		want   []string
-		counts profiles.FunnelCounts
+		counts profiles.InsightCounts
 	}{
 		{"who left one", insights.FunnelAt{Min: 1, Max: 1}, []string{"anon-a 2 [A-7 A-1]", "anon-many 300 [" + strings.Join(first, " ") + "]"},
-			profiles.FunnelCounts{Count: 304, People: 3, Cookieless: 1}},
-		{"who paid for one", insights.FunnelAt{Min: 2}, []string{"anon-a 1 [A-4]", "p-b 1 [B-1]"}, profiles.FunnelCounts{Count: 2, People: 2}},
+			profiles.InsightCounts{Count: 304, People: 3, Cookieless: 1}},
+		{"who paid for one", insights.FunnelAt{Min: 2}, []string{"anon-a 1 [A-4]", "p-b 1 [B-1]"}, profiles.InsightCounts{Count: 2, People: 2}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, counts := inFunnel(ctx, t, ch.Conn, projectID, req, tc.at, profiles.ListParams{})

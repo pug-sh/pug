@@ -34,12 +34,13 @@ service ProfilesService {
   rpc GetByExternalId(GetByExternalIdRequest) returns (GetByExternalIdResponse) {}
   // List streams the project's user profiles, one page per message: every page,
   // or a single page when page_size is set. It sends no message when no one
-  // matches, except with funnel_condition. Server-streaming, so it is not
-  // exposed as an MCP tool. Derived anonymous persons whose traffic is all
-  // bot-tagged are omitted unless include_bots is true; an identified profile is
-  // always listed, with bot-tagged events left out of its activity summary. With
-  // event_condition it lists only the people who did an event in a time range,
-  // and with funnel_condition only those a funnel counts at some of its steps.
+  // matches, except with funnel_condition or path_condition. Server-streaming,
+  // so it is not exposed as an MCP tool. Derived anonymous persons whose traffic
+  // is all bot-tagged are omitted unless include_bots is true; an identified
+  // profile is always listed, with bot-tagged events left out of its activity
+  // summary. With event_condition it lists only the people who did an event in a
+  // time range, with funnel_condition only those a funnel counts at some of its
+  // steps, and with path_condition only those a user flow counts at a node.
   rpc List(ListRequest) returns (stream ListResponse) {}
   // Delete erases a data subject identified by profile id. Like
   // DeleteDataSubject, it enqueues asynchronous hard erasure of the subject's
@@ -327,6 +328,68 @@ export message ProfileListFunnelCondition {
   }];
 }
 
+// ProfileListPathCondition keeps the people that a user flow with after or before, in insights,
+// counts at one of its nodes, or on the way from one to the next: exactly those, by its events, time
+// limit, filters, bots and cookieless visitors. The node of the after event, or with before alone of
+// that one, has everybody the chart is about.
+export message ProfileListPathCondition {
+  option (buf.validate.message).cel = {
+    id: "path_condition.paths_only"
+    message: "path_condition needs the spec of a user flow with after or before"
+    expression:
+      "!has(this.spec) || (this.spec.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_USER_FLOW"
+      "&& (has(this.spec.user_flow.after) || has(this.spec.user_flow.before)))"
+  };
+  // The longest a chart can have.
+  option (buf.validate.message).cel = {
+    id: "path_condition.max_range"
+    message: "path_condition takes a time range of at most 3652 days (~10 years)"
+    expression: "this.time_range.to - this.time_range.from <= duration('87660h')"
+  };
+  option (buf.validate.message).cel = {
+    id: "path_condition.next_node"
+    message: "next_node has to be in the column after node's"
+    expression: "!has(this.next_node) || this.next_node.depth == this.node.depth + 1"
+  };
+  option (buf.validate.message).cel = {
+    id: "path_condition.ended"
+    message: "ended and next_node leave nobody together"
+    expression: "!this.ended || !has(this.next_node)"
+  };
+
+  // Node is one of the chart's nodes, by what UserFlowNode says about it.
+  message Node {
+    option (buf.validate.message).cel = {
+      id: "path_node.label"
+      message: "a step needs its label"
+      expression: "this.role != shared.insights.v1.UserFlowNode.Role.ROLE_UNSPECIFIED || this.label != ''"
+    };
+    int32 depth = 1 [(buf.validate.field).int32 = {
+      gte: 0
+      lte: 10
+    }];
+    // The step's name. It doesn't matter with a role. Nobody can be listed by the node with
+    // is_others, which is the rarer steps of its column together.
+    string label = 2 [(buf.validate.field).string = {
+      max_len: 1024
+      not_in: ["$others"]
+    }];
+    shared.insights.v1.UserFlowNode.Role role = 3 [(buf.validate.field).enum.defined_only = true];
+  }
+
+  // The chart's query as it was asked.
+  shared.insights.v1.InsightQuerySpec spec = 1 [(buf.validate.field).required = true];
+  // The chart's dates.
+  common.v1.TimeRange time_range = 2 [(buf.validate.field).required = true];
+  // Keeps whoever goes through this node.
+  Node node = 3 [(buf.validate.field).required = true];
+  // Optional. Keeps those of them who go on to this node.
+  Node next_node = 4;
+  // Optional. Keeps those of them that UserFlowNode.ended counts: they did nothing after node or, with
+  // before alone, nothing before it.
+  bool ended = 5;
+}
+
 export message ListRequest {
   option (buf.validate.message).cel = {
     id: "list_request.sort_property"
@@ -340,14 +403,14 @@ export message ListRequest {
   };
   option (buf.validate.message).cel = {
     id: "list_request.one_condition"
-    message: "send event_condition or funnel_condition, not both"
-    expression: "!has(this.event_condition) || !has(this.funnel_condition)"
+    message: "send only one of event_condition, funnel_condition and path_condition"
+    expression: "[has(this.event_condition), has(this.funnel_condition), has(this.path_condition)].filter(c, c).size() <= 1"
   };
   // Opaque cursor from a previous response's next_page_token. Empty for the first page.
   // A token is bound to the order it was issued under (sort, sort_direction and
   // sort_property), since the seek predicate is built from it, and to the
-  // event_condition or funnel_condition, dates included; send the same ones
-  // back, or restart from an empty token to change them.
+  // event_condition, funnel_condition or path_condition, dates included; send
+  // the same ones back, or restart from an empty token to change them.
   // A person whose sort key changes mid-pagination can cross the cursor: into
   // the part of the order not yet returned, which lists them twice, or into the
   // part already returned, which misses them on that pass.
@@ -393,6 +456,13 @@ export message ListRequest {
   // A server from before this field ignores it and lists everybody, so check
   // that the first message has funnel_counts.
   ProfileListFunnelCondition funnel_condition = 10;
+  // Optional. Lists only the people a user flow with after or before counts at
+  // one of its nodes. What funnel_condition says about other conditions, bots
+  // and limits holds here too, and ListResponse.path_counts says how many of
+  // these people are never listed.
+  // A server from before this field ignores it and lists everybody, so check
+  // that the first message has path_counts.
+  ProfileListPathCondition path_condition = 11;
 }
 
 export message ListResponse {
@@ -402,6 +472,8 @@ export message ListResponse {
   // Set only in the first message for a request with a funnel_condition and no
   // page_token. That message comes even when there is nobody to list.
   ProfileListFunnelCounts funnel_counts = 3;
+  // The same for a path_condition.
+  ProfileListPathCounts path_counts = 4;
 }
 
 // ProfileListFunnelCounts is what a funnel counts at the steps of ListRequest.funnel_condition, and
@@ -418,6 +490,17 @@ export message ProfileListFunnelCounts {
   int64 crawler_person_count = 4;
   // The people who were deleted. A funnel counts them until their events are erased.
   int64 deleted_person_count = 5;
+}
+
+// ProfileListPathCounts is how many people a user flow counts at ListRequest.path_condition, and why
+// there are fewer on the list. It leaves filter_groups out of account.
+export message ProfileListPathCounts {
+  // The chart's own number.
+  int64 person_count = 1;
+  // Those of these people who are on no list, in the three groups of ProfileListFunnelCounts.
+  int64 cookieless_person_count = 2;
+  int64 crawler_person_count = 3;
+  int64 deleted_person_count = 4;
 }
 
 export message ProfileActivitySummary {

@@ -8946,7 +8946,7 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"externalId\x127\n" +
 	"\n" +
 	"properties\x18\x03 \x01(\v2\x17.google.protobuf.StructR\n" +
-	"properties\"\xbe\x02\n" +
+	"properties\"\xc0\x02\n" +
 	"\fUserFlowNode\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tis_others\x18\x02 \x01(\bR\bisOthers\x12\x14\n" +
@@ -8954,13 +8954,13 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x05label\x18\x04 \x01(\tR\x05label\x129\n" +
 	"\x04role\x18\x05 \x01(\x0e2%.shared.insights.v1.UserFlowNode.RoleR\x04role\x12\x14\n" +
 	"\x05value\x18\x06 \x01(\x03R\x05value\x12\x14\n" +
-	"\x05ended\x18\a \x01(\x03R\x05ended\"n\n" +
+	"\x05ended\x18\a \x01(\x03R\x05ended\"p\n" +
 	"\x04Role\x12\x14\n" +
 	"\x10ROLE_UNSPECIFIED\x10\x00\x12\x0f\n" +
 	"\vROLE_PICKED\x10\x01\x12\x18\n" +
 	"\x14ROLE_CAME_BACK_LATER\x10\x02\x12\x13\n" +
 	"\x0fROLE_MORE_STEPS\x10\x03\x12\x10\n" +
-	"\fROLE_ARRIVED\x10\x04\"]\n" +
+	"\fROLE_ARRIVED\x10\x040\x02\"]\n" +
 	"\fUserFlowLink\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12\x16\n" +
 	"\x06target\x18\x02 \x01(\tR\x06target\x12\x1d\n" +

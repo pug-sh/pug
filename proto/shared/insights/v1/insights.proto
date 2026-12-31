@@ -1583,7 +1583,7 @@ message UserFlowNode {
   string label = 4;
 
   // What a node stands for if it isn't a step like any other. Only with after or before.
-  enum Role {
+  export enum Role {
     ROLE_UNSPECIFIED = 0;
     // The after or the before event, in the first or the last column.
     ROLE_PICKED = 1;

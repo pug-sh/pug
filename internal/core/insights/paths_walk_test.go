@@ -239,22 +239,34 @@ func (w walker) walk(events []action) (walk, bool) {
 	return way, true
 }
 
+// walks has the walk of everybody who did the event.
+func (w walker) walks(people map[string][]action) map[string]walk {
+	walks := map[string]walk{}
+	for user, events := range people {
+		// What the clock hasn't reached yet can't have happened, unless the dates go on past it.
+		events = slices.DeleteFunc(slices.Clone(events), func(a action) bool { return !a.at.Before(w.now) && !a.at.Before(w.to) })
+		if len(events) == 0 {
+			continue
+		}
+		if way, ok := w.walk(events); ok {
+			walks[user] = way
+		}
+	}
+	return walks
+}
+
+// drawn reports whether a walk is on the chart. Between two events, it has one of the two groups.
+func (w walker) drawn(way walk) bool {
+	return !w.flow.HasAfter() || !w.flow.HasBefore() || way.arrived != w.flow.GetDidNotArrive()
+}
+
 // answer writes everybody's walks as answerText writes an answer.
 func (w walker) answer(people map[string][]action) string {
 	var total, arrived, pending int
 	through, ended := map[string]int{}, map[string]int{} // by column and node
 	bands := map[[2]string]int{}
 	var walks []walk
-	for _, events := range people {
-		// What the clock hasn't reached yet can't have happened, unless the dates go on past it.
-		events = slices.DeleteFunc(slices.Clone(events), func(a action) bool { return !a.at.Before(w.now) && !a.at.Before(w.to) })
-		if len(events) == 0 {
-			continue
-		}
-		way, ok := w.walk(events)
-		if !ok {
-			continue
-		}
+	for _, way := range w.walks(people) {
 		total++
 		if way.arrived {
 			arrived++
@@ -262,7 +274,7 @@ func (w walker) answer(people map[string][]action) string {
 		if way.open {
 			pending++
 		}
-		if !w.flow.HasAfter() || !w.flow.HasBefore() || way.arrived != w.flow.GetDidNotArrive() {
+		if w.drawn(way) {
 			walks = append(walks, way)
 			for column, node := range way.nodes {
 				through[fmt.Sprint(column, " ", node)]++

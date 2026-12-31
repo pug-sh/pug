@@ -68,12 +68,13 @@ type ProfilesServiceClient interface {
 	GetByExternalId(context.Context, *connect.Request[v1.GetByExternalIdRequest]) (*connect.Response[v1.GetByExternalIdResponse], error)
 	// List streams the project's user profiles, one page per message: every page,
 	// or a single page when page_size is set. It sends no message when no one
-	// matches, except with funnel_condition. Server-streaming, so it is not
-	// exposed as an MCP tool. Derived anonymous persons whose traffic is all
-	// bot-tagged are omitted unless include_bots is true; an identified profile is
-	// always listed, with bot-tagged events left out of its activity summary. With
-	// event_condition it lists only the people who did an event in a time range,
-	// and with funnel_condition only those a funnel counts at some of its steps.
+	// matches, except with funnel_condition or path_condition. Server-streaming,
+	// so it is not exposed as an MCP tool. Derived anonymous persons whose traffic
+	// is all bot-tagged are omitted unless include_bots is true; an identified
+	// profile is always listed, with bot-tagged events left out of its activity
+	// summary. With event_condition it lists only the people who did an event in a
+	// time range, with funnel_condition only those a funnel counts at some of its
+	// steps, and with path_condition only those a user flow counts at a node.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.ServerStreamForClient[v1.ListResponse], error)
 	// Delete erases a data subject identified by profile id. Like
 	// DeleteDataSubject, it enqueues asynchronous hard erasure of the subject's
@@ -200,12 +201,13 @@ type ProfilesServiceHandler interface {
 	GetByExternalId(context.Context, *connect.Request[v1.GetByExternalIdRequest]) (*connect.Response[v1.GetByExternalIdResponse], error)
 	// List streams the project's user profiles, one page per message: every page,
 	// or a single page when page_size is set. It sends no message when no one
-	// matches, except with funnel_condition. Server-streaming, so it is not
-	// exposed as an MCP tool. Derived anonymous persons whose traffic is all
-	// bot-tagged are omitted unless include_bots is true; an identified profile is
-	// always listed, with bot-tagged events left out of its activity summary. With
-	// event_condition it lists only the people who did an event in a time range,
-	// and with funnel_condition only those a funnel counts at some of its steps.
+	// matches, except with funnel_condition or path_condition. Server-streaming,
+	// so it is not exposed as an MCP tool. Derived anonymous persons whose traffic
+	// is all bot-tagged are omitted unless include_bots is true; an identified
+	// profile is always listed, with bot-tagged events left out of its activity
+	// summary. With event_condition it lists only the people who did an event in a
+	// time range, with funnel_condition only those a funnel counts at some of its
+	// steps, and with path_condition only those a user flow counts at a node.
 	List(context.Context, *connect.Request[v1.ListRequest], *connect.ServerStream[v1.ListResponse]) error
 	// Delete erases a data subject identified by profile id. Like
 	// DeleteDataSubject, it enqueues asynchronous hard erasure of the subject's

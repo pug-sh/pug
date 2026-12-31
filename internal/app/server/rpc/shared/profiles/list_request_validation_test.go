@@ -25,6 +25,8 @@ import (
 // into the query as text, so a name with a quote is refused. A funnel condition
 // needs a funnel and its dates, steps that the funnel has, and a value for each
 // of its breakdowns or none. "$others" is no value, so nobody can be found by it.
+// A path condition needs a user flow at an event and its dates, a node that says
+// which it is, and a next one that comes right after it.
 func TestListRequest_Validation(t *testing.T) {
 	property := func(name string, source commonv1.PropertySource) *profilesv1.ProfileListSortProperty {
 		return profilesv1.ProfileListSortProperty_builder{Property: proto.String(name), Source: source.Enum()}.Build()
@@ -54,6 +56,19 @@ func TestListRequest_Validation(t *testing.T) {
 			c.TimeRange = week
 		}
 		return profilesv1.ListRequest_builder{FunnelCondition: c.Build()}.Build()
+	}
+	// onPath asks for the people of c, on the paths after a purchase unless c brings another flow.
+	onPath := func(c profilesv1.ProfileListPathCondition_builder) *profilesv1.ListRequest {
+		if c.Spec == nil {
+			c.Spec = flowOf(insightsv1.UserFlowQuery_builder{After: purchase})
+		}
+		if c.TimeRange == nil {
+			c.TimeRange = week
+		}
+		if c.Node == nil {
+			c.Node = stepAt(1, "refund")
+		}
+		return profilesv1.ListRequest_builder{PathCondition: c.Build()}.Build()
 	}
 	elevenYears := commonv1.TimeRange_builder{From: week.GetFrom(), To: timestamppb.New(from.AddDate(11, 0, 0))}.Build()
 
@@ -136,6 +151,35 @@ func TestListRequest_Validation(t *testing.T) {
 		{"an event and a funnel", profilesv1.ListRequest_builder{
 			EventCondition:  profilesv1.ProfileListEventCondition_builder{Event: purchase, TimeRange: week}.Build(),
 			FunnelCondition: inFunnel(profilesv1.ProfileListFunnelCondition_builder{}).GetFunnelCondition(),
+		}.Build(), "list_request.one_condition"},
+		{"after an event", onPath(profilesv1.ProfileListPathCondition_builder{}), ""},
+		{"before an event", onPath(profilesv1.ProfileListPathCondition_builder{Spec: flowOf(insightsv1.UserFlowQuery_builder{Before: purchase})}), ""},
+		{"everybody it is about", onPath(profilesv1.ProfileListPathCondition_builder{Node: roleAt(0, insightsv1.UserFlowNode_ROLE_PICKED)}), ""},
+		{"from one step to the next", onPath(profilesv1.ProfileListPathCondition_builder{NextNode: stepAt(2, "signup")}), ""},
+		{"nothing after it", onPath(profilesv1.ProfileListPathCondition_builder{Ended: proto.Bool(true)}), ""},
+		{"path without a spec", profilesv1.ListRequest_builder{
+			PathCondition: profilesv1.ProfileListPathCondition_builder{TimeRange: week, Node: stepAt(1, "refund")}.Build(),
+		}.Build(), "path_condition.spec"},
+		{"path without dates", profilesv1.ListRequest_builder{
+			PathCondition: profilesv1.ProfileListPathCondition_builder{Spec: flowOf(insightsv1.UserFlowQuery_builder{After: purchase}), Node: stepAt(1, "refund")}.Build(),
+		}.Build(), "path_condition.time_range"},
+		{"path without a node", profilesv1.ListRequest_builder{
+			PathCondition: profilesv1.ProfileListPathCondition_builder{Spec: flowOf(insightsv1.UserFlowQuery_builder{After: purchase}), TimeRange: week}.Build(),
+		}.Build(), "path_condition.node"},
+		{"path with the dates the wrong way round", onPath(profilesv1.ProfileListPathCondition_builder{TimeRange: backwards}), "time_range.from_before_to"},
+		{"path over eleven years", onPath(profilesv1.ProfileListPathCondition_builder{TimeRange: elevenYears}), "path_condition.max_range"},
+		{"a flow of sessions", onPath(profilesv1.ProfileListPathCondition_builder{Spec: flowOf(insightsv1.UserFlowQuery_builder{})}), "path_condition.paths_only"},
+		{"a funnel's people on a path", onPath(profilesv1.ProfileListPathCondition_builder{Spec: threeSteps(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL)}), "path_condition.paths_only"},
+		{"a step without its name", onPath(profilesv1.ProfileListPathCondition_builder{Node: stepAt(1, "")}), "path_node.label"},
+		{"the rarer steps together", onPath(profilesv1.ProfileListPathCondition_builder{Node: stepAt(1, "$others")}), "string.not_in"},
+		{"a column no chart has", onPath(profilesv1.ProfileListPathCondition_builder{Node: stepAt(11, "refund")}), "path_condition.node.depth"},
+		{"a role that doesn't exist", onPath(profilesv1.ProfileListPathCondition_builder{Node: roleAt(1, 99)}), "path_condition.node.role"},
+		{"a next step in the same column", onPath(profilesv1.ProfileListPathCondition_builder{NextNode: stepAt(1, "signup")}), "path_condition.next_node"},
+		{"a next step two columns on", onPath(profilesv1.ProfileListPathCondition_builder{NextNode: stepAt(3, "signup")}), "path_condition.next_node"},
+		{"nothing after it but a next step", onPath(profilesv1.ProfileListPathCondition_builder{NextNode: stepAt(2, "signup"), Ended: proto.Bool(true)}), "path_condition.ended"},
+		{"a funnel and a path", profilesv1.ListRequest_builder{
+			FunnelCondition: inFunnel(profilesv1.ProfileListFunnelCondition_builder{}).GetFunnelCondition(),
+			PathCondition:   onPath(profilesv1.ProfileListPathCondition_builder{}).GetPathCondition(),
 		}.Build(), "list_request.one_condition"},
 		{"a funnel sorted by an event", profilesv1.ListRequest_builder{
 			Sort: eventSort, FunnelCondition: inFunnel(profilesv1.ProfileListFunnelCondition_builder{}).GetFunnelCondition(),

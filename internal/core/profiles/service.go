@@ -97,14 +97,14 @@ type ProfileActivitySummary struct {
 
 // ListParams configures one page of List. After, when set, is the previous
 // page's last ListedProfile.Key under the same Order, and the page starts
-// past it. Event, when set, keeps the people who did it, and Funnel those it
-// is about. At most one of the two is set.
+// past it. Event, when set, keeps the people who did it, and Insight those it
+// counts. At most one of the two is set.
 type ListParams struct {
 	ProjectID   string
 	PageSize    int32
 	Filter      chq.Condition
 	Event       *ListEvent
-	Funnel      *ListFunnel
+	Insight     *ListInsight
 	IncludeBots bool
 	Order       ListOrder
 	After       *ListKey
@@ -113,7 +113,7 @@ type ListParams struct {
 // ListedProfile is a List row: the profile and its key in the list's order,
 // as the query selected it. The next page seeks past exactly that key, so the
 // seek cannot drift from the ORDER BY. Event is set when ListParams.Event is,
-// and Funnel when ListParams.Funnel is.
+// and Funnel when ListParams.Insight is.
 type ListedProfile struct {
 	Profile
 	Key    ListKey
@@ -128,8 +128,8 @@ func (p ListParams) overEvents() string {
 	switch {
 	case p.Event != nil:
 		return "list profiles by event"
-	case p.Funnel != nil:
-		return "list profiles by funnel"
+	case p.Insight != nil:
+		return "list profiles by " + p.Insight.Of
 	}
 	return ""
 }
@@ -201,8 +201,8 @@ func (s *Service) List(ctx context.Context, params ListParams) ([]ListedProfile,
 		if q, err = withListEvent(q, params.ProjectID, *params.Event, params.IncludeBots); err != nil {
 			return nil, listNotSent(ctx, params, err)
 		}
-	case params.Funnel != nil:
-		q = withListFunnel(q, *params.Funnel)
+	case params.Insight != nil:
+		q = withListInsight(q, *params.Insight)
 	}
 	sql, args, err := q.
 		Select(keys.selects()...).
@@ -223,7 +223,7 @@ func (s *Service) List(ctx context.Context, params ListParams) ([]ListedProfile,
 		case params.Event != nil:
 			item.Event = &EventSummary{}
 			dests = append(dests, &item.Event.Count, &item.Event.Value)
-		case params.Funnel != nil:
+		case params.Insight != nil:
 			item.Funnel = &FunnelSummary{}
 			dests = append(dests, &item.Funnel.Count, &item.Funnel.Values)
 		}
