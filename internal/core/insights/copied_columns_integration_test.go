@@ -408,6 +408,11 @@ func TestIntegrationCopiedKeysMatchTwinKeys(t *testing.T) {
 		{"session_exit", func(p probe) *insightsv1.QueryRequest {
 			return session(insightsv1.SessionMetric_SESSION_METRIC_EXIT, p.key)
 		}},
+		{"session_filter", func(p probe) *insightsv1.QueryRequest {
+			req := session(insightsv1.SessionMetric_SESSION_METRIC_AVG_EVENTS_PER_SESSION, "$country")
+			req.GetSpec().SetFilterGroups(groups(filter(p.key, commonv1.FilterOperator_FILTER_OPERATOR_EQUALS, p.value)))
+			return req
+		}},
 		{"session_stats_scope", func(p probe) *insightsv1.QueryRequest {
 			return request(insightsv1.InsightQuerySpec_builder{
 				InsightType: insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS.Enum(),
