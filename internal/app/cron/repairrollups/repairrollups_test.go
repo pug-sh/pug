@@ -263,6 +263,59 @@ func TestPassNoticesADeleteMeanwhile(t *testing.T) {
 	}
 }
 
+// failing is a ClickHouse that takes left more statements and refuses the one after them.
+type failing struct {
+	driver.Conn
+	left int
+}
+
+func (c *failing) next(query string, args []any) (string, []any) {
+	c.left--
+	if c.left == -1 {
+		return "SELECT throwIf(1, 'refused')", nil
+	}
+	return query, args
+}
+
+func (c *failing) Query(ctx context.Context, query string, args ...any) (driver.Rows, error) {
+	query, args = c.next(query, args)
+	return c.Conn.Query(ctx, query, args...)
+}
+
+func (c *failing) QueryRow(ctx context.Context, query string, args ...any) driver.Row {
+	query, args = c.next(query, args)
+	return c.Conn.QueryRow(ctx, query, args...)
+}
+
+func (c *failing) Exec(ctx context.Context, query string, args ...any) error {
+	query, args = c.next(query, args)
+	return c.Conn.Exec(ctx, query, args...)
+}
+
+// Whichever statement of a pass ClickHouse refuses, the pass fails and notes no time, so the next one makes up for it.
+func TestPassFailsWithAnyOfItsStatements(t *testing.T) {
+	s := setupStack(t)
+	state := cron.NewState(s.pg.PgRO, s.pg.PgW, cron.JobRepairRollups)
+	for n := 0; ; n++ {
+		s.send(t, 3*day, long, long)
+		conn := &failing{s.ch.Conn, n}
+		err := pass{repairer: rolluprepair.New(conn), state: state}.repair(t.Context(), rolluprepair.HalfHours, taskHalfHours)
+		if conn.left >= 0 { // it has n statements, and none was refused
+			if err != nil {
+				t.Errorf("a pass that nothing refused: %v", err)
+			}
+			s.counts(t, "after it", int64(n+1), int64(2*n+2)) // of the daily rollup's copies, none is taken off here
+			return
+		}
+		if err == nil {
+			t.Errorf("a pass whose statement %d was refused didn't fail", n+1)
+		}
+		if marks := s.marks(t); !marks[0].IsZero() {
+			t.Fatalf("a pass whose statement %d was refused noted %v", n+1, marks[0])
+		}
+	}
+}
+
 // Nobody reads a list before a pass corrects, so its log has to say where more than half of a month's events go.
 func TestPassNamesAMonthThatLosesMoreThanHalf(t *testing.T) {
 	s := setupStack(t)
@@ -299,26 +352,35 @@ func TestRunExitsZeroWhileAnotherPassHoldsTheLock(t *testing.T) {
 	s.counts(t, "while another pass holds the lock", 2, 2)
 }
 
-// The pools record their own failures on the pass's span.
-func TestRunRecordsAPoolFailureOnce(t *testing.T) {
+// What a pass can't start with fails it, says what it is, and is recorded on its span once: by the pool, if one can't be opened.
+func TestRunRecordsAFailedSetupOnce(t *testing.T) {
 	if _, err := telemetry.SetupSDK(t.Context()); err != nil { // Its first call sets the provider, so before the test does.
 		t.Fatalf("SetupSDK: %v", err)
 	}
-	t.Setenv("PUG_ROLLUP_REPAIR_ENABLED", "true")
-	t.Setenv("CLICKHOUSE_URL", "clickhouse://127.0.0.1:1/default")
-	for name, url := range map[string]string{
-		"a Postgres address that can't be read": "postgres://127.0.0.1:port/pug",
-		"no ClickHouse":                         "postgres://127.0.0.1:1/pug",
+	for _, tc := range []struct{ name, setting, value, step string }{
+		{"a switch that is neither on nor off", "PUG_ROLLUP_REPAIR_ENABLED", "maybe", "rollup repair config"},
+		{"no Postgres address", "DATABASE_URL", "", "postgres config"},
+		{"a Postgres address that can't be read", "DATABASE_URL", "postgres://127.0.0.1:port/pug", "postgres writer pool"},
+		{"no ClickHouse address", "CLICKHOUSE_URL", "", "clickhouse config"},
+		{"no ClickHouse", "CLICKHOUSE_URL", "clickhouse://127.0.0.1:1/default", "clickhouse writer pool"},
 	} {
-		t.Run(name, func(t *testing.T) {
-			t.Setenv("DATABASE_URL", url)
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("PUG_ROLLUP_REPAIR_ENABLED", "true")
+			t.Setenv("DATABASE_URL", "postgres://127.0.0.1:1/pug")
+			t.Setenv("CLICKHOUSE_URL", "clickhouse://127.0.0.1:1/default")
+			t.Setenv(tc.setting, tc.value)
+			if tc.value == "" {
+				if err := os.Unsetenv(tc.setting); err != nil { // t.Setenv puts back what was there
+					t.Fatal(err)
+				}
+			}
 			spans := tracetest.NewInMemoryExporter()
 			old := otel.GetTracerProvider()
 			otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSyncer(spans)))
 			defer otel.SetTracerProvider(old)
 
-			if err := Run(t.Context()); err == nil {
-				t.Fatal("Run = nil, want an error")
+			if err := Run(t.Context()); err == nil || !strings.HasPrefix(err.Error(), "rollup repair pass setup: "+tc.step+": ") {
+				t.Errorf("Run = %v, want an error about the %s", err, tc.step)
 			}
 			recorded := 0
 			for _, span := range spans.GetSpans() {
