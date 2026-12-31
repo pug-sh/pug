@@ -62,6 +62,12 @@ Besides `SUM`, `AVG`, `MIN` and `MAX`, trends and segmentation take five statist
 
 A person takes a funnel's steps in their order, whatever else they do in between, and all of them within `conversion_window` of the event they started with, or anywhere in the time range if there is none. Whoever starts several times counts at the furthest step that any start got to.
 
+**The time range is about the first step.** Whoever takes it in time has the whole `conversion_window` for the others, also after the range is over. Otherwise the last days of a range would look worse than they were, and a range shorter than the window all of it. `conversionEnd` says until when a query reads: the end of the range plus the window, but not past now. So nothing changes for a range that goes on until now, nor without a `conversion_window`, and events dated ahead of the clock don't count early.
+
+- **One condition does it:** if a query reads past the range, `newFunnelScan` adds the range's end to the first step's condition. The levels, the step times, the start of a try and the value somebody is under all go by that condition.
+- **Until then the counts can rise,** and `FunnelResult.final_time` says when they stop. It's absent for a range that goes on until now, where nobody expects a last word, with the same two minutes of slack as the rollup's (`liveSlack`). An answer that Redis stored is as old as `max_age` allows, for these ranges as for any other.
+- **What it costs:** reading the events of one more `conversion_window`, once the range is over for that long.
+
 **An event stands for one step at most.** `windowFunnel` takes an event for every step that it fits, so a single purchase would do for "purchase, then purchase". If one event could fit two of a funnel's steps, the funnel therefore goes by places instead of times (`funnel_steps.go`). An event has a place for each step that it fits: a number made of its time in milliseconds and the step, lower for a later step than for an earlier one. `windowFunnelArray` counts by these places and the walk in Go takes its times from them, so the two agree.
 
 - **Which funnels:** `stepsCanShareEvent` leaves out those whose steps all exclude each other, by naming different kinds or by wanting two things of one property (`chq.NeverBoth`). They go by times as ever, which are whole seconds in the counts, so of two events in one second either can come first. A filter that compares numbers or reads a profile never counts as excluding another. That costs time, not correctness.
@@ -220,6 +226,16 @@ A public link leaves out what its page doesn't draw, and charts that list people
 - **The handler adds it to the finished answer**, so no stored dashboard answer holds one.
 - **It is `chart_url` because that comes before `result`.** An assistant gets an answer's fields in alphabetical order, and a client can cut a long answer short.
 - **`testdata/link-cases.json` is in the app too**, whose tests open the same links. Change both.
+
+## Guides for Assistants
+
+Clients cut a tool's description at 4,096 characters without saying so, and `query_insights`' was nearly that long. So it has a line for each insight type, with the question that type answers, and `get_insights_guide` (`InsightsService.GetGuide`) hands out the rest: how to ask for one type and how to read its answer. What a tool answers can be far longer than its description. The guide reads nothing of the project, but takes a `project_id` like every other tool.
+
+- **Three places for what an assistant has to know.** What holds for every type is in the comment on `rpc Query`: the time range, bots, `max_age`, `chart_url`. Which events and properties there are, and how to filter by them, is in the one on `rpc GetFilterSchema`. What concerns one type is in its guide, `internal/core/insights/guide/<type>.md`, which is built into the server.
+- **A new type needs both**, its guide (`TestEveryTypeHasAGuide`) and its line (`TestQueryInsightsHasALineForEveryType`). A new option of a type needs a sentence in the type's guide, and nothing in the line.
+- **A name in backticks has to exist** (`TestGuidesNameWhatExists`): a field that `query_insights` takes or answers, an enum value, a tool, or one of pug's own events and properties. So whoever renames one hears of the guide. Made-up names, such as "signup", are in quotes. The first value of an enum is written whole, as a request needs it, and the ones after it without their prefix.
+- **Each guide ends with a request that works**, which a test sends through the tool (`TestE2E_GuidesShowARequestThatWorks`).
+- **An assistant can skip the guide.** So what a request gets wrong still has to be said by the rule that refuses it.
 
 ## Insights Filter Model
 

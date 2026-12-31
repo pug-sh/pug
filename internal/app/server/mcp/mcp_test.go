@@ -107,6 +107,7 @@ var curatedToolNames = []string{
 	"get_dashboard",
 	"get_deletion_request",
 	"get_insights_filter_schema",
+	"get_insights_guide",
 	"get_insights_property_values",
 	"get_profile",
 	"get_profile_by_external_id",
@@ -1533,18 +1534,6 @@ func TestInstructionsMatchToolPolicy(t *testing.T) {
 		if !strings.Contains(instructions, d.curated) {
 			t.Errorf("instructions never mention exposed tool %q (%s); an agent is never told it exists",
 				d.curated, generated)
-		}
-	}
-}
-
-// An assistant learns what query_insights can answer from these two texts.
-func TestEveryReportIsNamed(t *testing.T) {
-	plain := strings.NewReplacer("-", " ", " and ", " ")
-	texts := plain.Replace(strings.ToLower(instructions + insightsv1mcp.InsightsService_QueryTool.Description))
-	for number, name := range insightsv1.InsightType_name {
-		report := strings.ToLower(strings.ReplaceAll(strings.TrimPrefix(name, "INSIGHT_TYPE_"), "_", " "))
-		if number != 0 && !strings.Contains(texts, plain.Replace(report)) {
-			t.Errorf("neither text says what %s is", report)
 		}
 	}
 }

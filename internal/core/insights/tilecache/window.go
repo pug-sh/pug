@@ -9,7 +9,7 @@ import (
 )
 
 // liveSlack is how far from the server's clock a window's end still counts as now, the
-// slack the 30-minute rollup uses (rollup30mLiveSlack).
+// slack that package insights uses under the same name.
 const liveSlack = 2 * time.Minute
 
 // minWindow is the shortest window whose answer is stored.
