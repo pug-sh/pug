@@ -10,7 +10,7 @@
 "shared.goals.v1": {"minor": 1, "status": "served", "digest": "sha256:6fe49e0a3e34c18cca637ed7ad886c57a08d4faf623fcd4f7aaea7c341b19953"},
 "shared.ideas.v1": {"minor": 1, "status": "served", "digest": "sha256:bbbf753f98bc0e2d64f7b006627fafcb4b44259f7500e7d871ce378312809ffa"},
 "shared.insights.v1": {"minor": 16, "status": "served", "digest": "sha256:44fe60f6c770ec41673266073cc25c734e42b7aa0ca6369f8f7b433ae6f62cfe"},
-"shared.profiles.v1": {"minor": 4, "status": "served", "digest": "sha256:85ed179a7dbe74ce86a95e2a1e22b67652551c3fc765caa80dd380f421925715"},
+"shared.profiles.v1": {"minor": 5, "status": "served", "digest": "sha256:1c67c589d4829aaffd617031b48705ffb45b67aa5946cb3baf36ea6affb30d54"},
 "shared.projects.v1": {"minor": 2, "status": "served", "digest": "sha256:a8d3017a79c294b6763b0371cbbc566aaa93233c48d1330af8a911f151d176a7"},
 "shared.trackinghealth.v1": {"minor": 3, "status": "served", "digest": "sha256:0491e0a78500f156b3ed98d3a38a90324624a6ca4615c876bc691d44d7236cb8"}
 }}
