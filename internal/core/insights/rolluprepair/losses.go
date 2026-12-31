@@ -33,10 +33,11 @@ func (r *Repairer) Losses(ctx context.Context, in Rollup, groups []Group) ([]Los
 	}
 	first, last := span(groups)
 	rows, _ := in.between(monthOf(first), monthOf(last).AddDate(0, 1, 0))
-	ctx, err := r.gently(ctx)
+	ctx, cancel, err := r.gently(ctx)
 	if err != nil {
 		return nil, err
 	}
+	defer cancel()
 	var losses []Loss
 	if err := r.each(ctx, chq.NewQuery().
 		Select("project_id", "toStartOfMonth("+in.start+") AS month", "sum("+net+")").

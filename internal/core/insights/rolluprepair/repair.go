@@ -53,7 +53,8 @@ func (r Rollup) between(from, to time.Time) (rows, events chq.Condition) {
 		if t.IsZero() {
 			return chq.Condition{}, chq.Condition{}
 		}
-		// As a DateTime64, since by a limit in whole seconds ClickHouse leaves out a part whose events are all in the second before.
+		// As a DateTime64, since by a limit in whole seconds an older ClickHouse, 26.6 among them, leaves out a part whose events
+		// are all in the second before.
 		return chq.RawCond(r.start+op+r.at, t.Format(r.layout)), chq.RawCond("occur_time"+op+"toDateTime64("+r.at+", 3)", t.Format(r.layout))
 	}
 	fromRows, fromEvents := limit(" >= ", from)
@@ -97,6 +98,8 @@ const (
 	maxMemory = 4 << 30
 	// maxQuerySize has room for the names of maxGroups groups, twice.
 	maxQuerySize = 4 << 20
+	// maxTime is for all of a Find, Losses or Correct, and far off. Without a deadline the driver gives up on a query after five minutes.
+	maxTime = 24 * time.Hour
 )
 
 // Repairer finds and corrects what is off in the rollups of one database.
@@ -113,11 +116,14 @@ func (r *Repairer) Now(ctx context.Context) (time.Time, error) {
 	return now, nil
 }
 
-// gently is ctx with the settings of a repair's queries. Nobody waits for them, so they take a quarter of ClickHouse's cores.
-func (r *Repairer) gently(ctx context.Context, options ...clickhouse.QueryOption) (context.Context, error) {
+// gently is ctx with the deadline and the settings of a repair's queries. Nobody waits for them, so they take a quarter of
+// ClickHouse's cores.
+func (r *Repairer) gently(ctx context.Context) (context.Context, context.CancelFunc, error) {
+	ctx, cancel := context.WithTimeout(ctx, maxTime)
 	cores, err := insights.NewExecutor(r.ch).Cores(ctx)
 	if err != nil {
-		return nil, err
+		cancel()
+		return nil, nil, err
 	}
 	settings := clickhouse.Settings{
 		"max_threads":      max(1, cores/4),
@@ -129,22 +135,23 @@ func (r *Repairer) gently(ctx context.Context, options ...clickhouse.QueryOption
 		"apply_mutations_on_fly":    0,
 		"use_query_condition_cache": 0,
 		// An event that comes twice, and later twice again, needs an equal correction, which a replicated table would drop.
-		"insert_deduplicate": 0,
+		"deduplicate_insert_select": "disable",
 	}
 	// A profile's limit must fail a query. It would correct by what it had read until then.
 	for _, limit := range []string{"read", "group_by", "set", "sort", "result", "timeout"} {
 		settings[limit+"_overflow_mode"] = "throw"
 	}
-	return clickhouse.Context(ctx, append(options, clickhouse.WithSettings(settings))...), nil
+	return clickhouse.Context(ctx, clickhouse.WithSettings(settings)), cancel, nil
 }
 
 // Find lists the groups of scope whose counts are off in the rollup, for any value of any dimension, ordered by their start.
 // It leaves out those without any event left, such as a deleted project's.
 func (r *Repairer) Find(ctx context.Context, in Rollup, scope Scope) ([]Group, error) {
-	ctx, err := r.gently(ctx)
+	ctx, cancel, err := r.gently(ctx)
 	if err != nil {
 		return nil, err
 	}
+	defer cancel()
 	var groups []Group
 	if err := r.each(ctx, findQuery(in, scope), func(rows driver.Rows) error {
 		var g Group
