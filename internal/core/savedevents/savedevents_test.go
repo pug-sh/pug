@@ -15,9 +15,12 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/xid"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/correlation"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -217,6 +220,10 @@ func TestNames(t *testing.T) {
 			t.Errorf("renaming to %q = %v, want %v", name, err, want)
 		}
 	}
+	// An event of its name has come in since it was saved. A create sent again still has to read as one that worked.
+	if _, err := s.Create(t.Context(), s.project, "demo_requested", demo.Events); !errors.Is(err, ErrNameTaken) {
+		t.Errorf("creating one with an event's name again = %v, want ErrNameTaken", err)
+	}
 	// Its name was free when it was saved, so an event of that name since then doesn't keep it from changing.
 	demo, err := s.Update(t.Context(), s.project, demo.ID, 1, "demo_requested", []*commonv1.EventFilter{did("demo_requested")})
 	if err != nil {
@@ -325,11 +332,15 @@ func TestLastDeletedStay(t *testing.T) {
 	}
 }
 
-// cantDrop is a database that fails to drop the oldest deleted saved events.
-type cantDrop struct{ *pgxpool.Pool }
+// cantDrop is a database that fails to drop the oldest deleted saved events. Whoever asked has left by then.
+type cantDrop struct {
+	*pgxpool.Pool
+	leave context.CancelFunc
+}
 
 func (db cantDrop) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
 	if strings.HasPrefix(sql, "-- name: DropDeletedSavedEvents ") {
+		db.leave()
 		return pgconn.CommandTag{}, errors.New("no connection")
 	}
 	return db.Pool.Exec(ctx, sql, args...)
@@ -352,15 +363,23 @@ func TestDeletedThoughTheOldestStay(t *testing.T) {
 	before := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(before) })
+	spans := tracetest.NewInMemoryExporter()
+	traces := sdktrace.NewTracerProvider(sdktrace.WithSyncer(spans))
+	t.Cleanup(func() { _ = traces.Shutdown(context.Background()) })
 
-	works := s.Service
-	s.Service = NewService(cantDrop{s.pg}, nil)
-	s.delete(t, signedUp)
-	s.Service = works
+	ctx, leave := context.WithCancel(correlation.WithID(t.Context(), "request"))
+	ctx, span := traces.Tracer("test").Start(ctx, "delete")
+	if err := NewService(cantDrop{s.pg, leave}, nil).Delete(ctx, s.project, signedUp.ID, signedUp.Version); err != nil {
+		t.Errorf("delete = %v, want none", err)
+	}
+	span.End()
 	s.check(t, s.project, demo)
 	wantDeleted(101)
 	if !strings.Contains(logs.String(), "level=ERROR") || !strings.Contains(logs.String(), "no connection") {
 		t.Errorf("logged %q, want why the oldest stay", logs.String())
+	}
+	if recorded := spans.GetSpans()[0].Events; len(recorded) != 1 { // a canceled request records none of its own
+		t.Errorf("recorded %v, want why the oldest stay", recorded)
 	}
 
 	s.delete(t, demo) // it drops what the last one left

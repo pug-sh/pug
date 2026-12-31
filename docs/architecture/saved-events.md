@@ -60,7 +60,8 @@ One query counts all of it. It reads each event once, under the limits of an ins
 
 An etag is the number of writes. A change or a delete at an old one is refused, so of two people who
 edit at once the second is told. A create sent twice says that the name is taken, also when the
-project is full, so that whoever sent it can tell that the first one worked.
+project is full by then or an event of that name has come in, so that whoever sent it can tell that
+the first one worked.
 
 A deleted one keeps its row without its events, for `ListRequest.show_deleted`: a chart that still
 uses it can be told which one is missing. The project's last 100 stay, and the older ones go with

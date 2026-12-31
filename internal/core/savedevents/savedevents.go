@@ -108,13 +108,15 @@ func (s *Service) List(ctx context.Context, projectID string, showDeleted bool) 
 }
 
 // Create saves events under displayName, less the spaces around it. It returns ErrNameTaken when the project has a saved
-// event of that name, though it has no room for another either, so a create sent twice says that the first one worked. It
-// returns ErrEventName when an event that has come in is called that, ErrLimit when the project has MaxPerProject saved
-// events, and an InvalidError for events it can't store.
+// event of that name, even if it has no room for another or an event has come in under the name since, so a create sent
+// twice says that the first one worked. It returns ErrEventName when only an event is called that, ErrLimit when the project
+// has MaxPerProject saved events, and an InvalidError for events it can't store.
 func (s *Service) Create(ctx context.Context, projectID, displayName string, events []*commonv1.EventFilter) (_ SavedEvent, err error) {
 	displayName = strings.TrimSpace(displayName)
-	if err := s.checkName(ctx, projectID, "", displayName); err != nil {
-		return SavedEvent{}, err
+	// ClickHouse is asked before the project is locked, but an event of the name only counts if no saved event has it.
+	nameErr := s.checkName(ctx, projectID, "", displayName)
+	if nameErr != nil && !errors.Is(nameErr, ErrEventName) {
+		return SavedEvent{}, nameErr
 	}
 	defer func() { recordFailure(ctx, "create", err) }()
 	data, err := encode(events)
@@ -134,6 +136,9 @@ func (s *Service) Create(ctx context.Context, projectID, displayName string, eve
 		if room.NameTaken {
 			return ErrNameTaken
 		}
+		if nameErr != nil {
+			return nameErr
+		}
 		if room.Saved >= MaxPerProject {
 			return ErrLimit
 		}
@@ -150,7 +155,7 @@ func (s *Service) Create(ctx context.Context, projectID, displayName string, eve
 
 // Update replaces a saved event's name, less the spaces around it, unless displayName is "", and its events unless there are
 // none. It returns ErrChanged when the saved event is no longer at version, ErrNotFound when the project has no such saved
-// event, ErrNameTaken and ErrEventName as Create does, and an InvalidError for events it can't store.
+// event, ErrNameTaken or ErrEventName when something else has the name, and an InvalidError for events it can't store.
 func (s *Service) Update(
 	ctx context.Context, projectID, id string, version int64, displayName string, events []*commonv1.EventFilter,
 ) (_ SavedEvent, err error) {
@@ -188,9 +193,10 @@ func (s *Service) Delete(ctx context.Context, projectID, id string, version int6
 	if deleted == 0 {
 		return s.notAt(ctx, projectID, id)
 	}
-	// The saved event is gone whatever becomes of this, and the next delete drops what this one leaves.
+	// The saved event is gone whatever becomes of this, and the next delete drops what this one leaves. So only the log and the
+	// trace hear of a failure, also when the request was canceled meanwhile.
 	if err := s.write.DropDeletedSavedEvents(ctx, dbwrite.DropDeletedSavedEventsParams{ProjectID: projectID, Keep: keepDeleted}); err != nil {
-		recordFailure(ctx, "cleanup", fmt.Errorf("drop the oldest deleted saved events: %w", err))
+		recordFailure(context.WithoutCancel(ctx), "cleanup", fmt.Errorf("drop the oldest deleted saved events: %w", err))
 	}
 	return nil
 }
