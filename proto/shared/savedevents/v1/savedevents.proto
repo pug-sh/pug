@@ -1,0 +1,195 @@
+edition = "2024";
+
+package shared.savedevents.v1;
+
+import "buf/validate/validate.proto";
+import "common/v1/filters.proto";
+import "google/protobuf/timestamp.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
+
+option go_package = "github.com/pug-sh/pug/internal/gen/proto/shared/savedevents/v1;savedeventsv1";
+
+// SavedEventsService keeps a project's saved events: one name for several events that mean the same.
+service SavedEventsService {
+  // List returns the project's saved events, by name. A saved event is one name for up to 10 events that mean the same,
+  // such as "Signed up" for a view of /welcome or an account_created. An event that fits several of them counts once.
+  rpc List(ListRequest) returns (ListResponse);
+  // Preview counts events as one saved event would, over the last 30 days, without saving it. Use it before
+  // create_saved_event. An event with no count hasn't come in: say so, since its name or its filter may be wrong. When
+  // overlapping_user_count is close to a user_count, the same people do both, so a chart's total counts them twice: tell the
+  // person, and let them choose whether to leave one out.
+  rpc Preview(PreviewRequest) returns (PreviewResponse);
+  // Create saves a name for events that mean the same, for the whole project. A project has at most 50. Create one only
+  // when the person asks for it or agrees to it. For a page, use kind page_view with $pathname in both forms, "/welcome"
+  // and "/welcome/". For a button, use kind click with its text. For anything else, use the event's own kind. Name it for
+  // what the person did: "Signed up", "Asked for a demo".
+  rpc Create(CreateRequest) returns (CreateResponse);
+  // Update changes a saved event's name, its events or both, for everyone. Send the id and etag from list_saved_events or
+  // your last call, and only what changes. Do it only when the person asks for it or agrees to it.
+  rpc Update(UpdateRequest) returns (UpdateResponse);
+  // Delete removes a saved event from the project, for everyone. Do it only when the person asks for it. Send the id and
+  // etag from list_saved_events or your last call.
+  rpc Delete(DeleteRequest) returns (DeleteResponse);
+}
+
+export message ListRequest {
+  // Also list deleted ones, after the rest: their names, without their events. Pug keeps a project's last 100.
+  bool show_deleted = 1;
+}
+
+export message ListResponse {
+  repeated SavedEvent saved_events = 1;
+}
+
+export message PreviewRequest {
+  // Under CreateRequest.events' rules.
+  repeated common.v1.EventFilter events = 1 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 10
+    items: {
+      cel: {
+        id: "saved_event_kind"
+        message: "each of a saved event's events needs a kind"
+        expression: "this.kind != ''"
+      }
+      cel: {
+        id: "saved_event_not_profile"
+        message: "a saved event is what people did, so its events can't be filtered by a profile property"
+        expression: "this.filters.size() > 50 || this.filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_PROFILE)"
+      }
+    }
+  }];
+}
+
+// The last 30 days, without bots.
+export message PreviewResponse {
+  // All of them as one. An event that fits several counts once, and so does a user.
+  SavedEventCounts total = 1;
+  // Each event by itself, in the order sent. An event that fits several counts in each.
+  repeated SavedEventCounts events = 2;
+  // How many people did more than one of them, whichever of their ids each came under. An event that fits several is one.
+  int64 overlapping_user_count = 3;
+}
+
+export message SavedEventCounts {
+  // As a chart's total.
+  int64 event_count = 1;
+  // As a chart's unique users: by the id that each event came with, so somebody who did one thing before they signed in and
+  // another after is two. Visitors without a cookie are left out.
+  int64 user_count = 2;
+}
+
+export message CreateRequest {
+  // At most 40 characters, on one line. No two of a project's saved events have the same name, whatever their capitals, and
+  // none has the name of an event that has come in.
+  string display_name = 1 [(buf.validate.field) = {
+    required: true
+    string: {max_len: 40}
+    cel: {
+      id: "saved_event_display_name"
+      message: "a saved event's name is one line, with something other than spaces in it"
+      expression: "this.matches('^[^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*[^\\\\p{Cc}\\\\p{Z}][^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*$')"
+    }
+  }];
+  // The events that count as one: each a kind, with filters or without. At most 8 KiB in all, and none is filtered by a
+  // profile property.
+  repeated common.v1.EventFilter events = 2 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 10
+    items: {
+      cel: {
+        id: "saved_event_kind"
+        message: "each of a saved event's events needs a kind"
+        expression: "this.kind != ''"
+      }
+      cel: {
+        id: "saved_event_not_profile"
+        message: "a saved event is what people did, so its events can't be filtered by a profile property"
+        expression: "this.filters.size() > 50 || this.filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_PROFILE)"
+      }
+    }
+  }];
+}
+
+export message CreateResponse {
+  SavedEvent saved_event = 1;
+}
+
+// UpdateRequest replaces the fields it sets and keeps the rest.
+export message UpdateRequest {
+  option (buf.validate.message).cel = {
+    id: "saved_event_update_empty"
+    message: "send a display_name, events or both"
+    expression: "has(this.display_name) || this.events.size() > 0"
+  };
+
+  string id = 1 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9a-v]{20}$"}
+  }];
+  // The saved event's etag as last read.
+  string etag = 2 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9]{1,18}$"}
+  }];
+  // Under CreateRequest.display_name's rules.
+  string display_name = 3 [(buf.validate.field) = {
+    string: {max_len: 40}
+    cel: {
+      id: "saved_event_display_name"
+      message: "a saved event's name is one line, with something other than spaces in it"
+      expression: "this.matches('^[^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*[^\\\\p{Cc}\\\\p{Z}][^\\\\p{Cc}\\\\p{Zl}\\\\p{Zp}]*$')"
+    }
+  }];
+  // Under CreateRequest.events' rules. They replace all of its events.
+  repeated common.v1.EventFilter events = 4 [(buf.validate.field).repeated = {
+    max_items: 10
+    items: {
+      cel: {
+        id: "saved_event_kind"
+        message: "each of a saved event's events needs a kind"
+        expression: "this.kind != ''"
+      }
+      cel: {
+        id: "saved_event_not_profile"
+        message: "a saved event is what people did, so its events can't be filtered by a profile property"
+        expression: "this.filters.size() > 50 || this.filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_PROFILE)"
+      }
+    }
+  }];
+}
+
+export message UpdateResponse {
+  SavedEvent saved_event = 1;
+}
+
+export message DeleteRequest {
+  string id = 1 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9a-v]{20}$"}
+  }];
+  // The saved event's etag as last read.
+  string etag = 2 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9]{1,18}$"}
+  }];
+}
+
+export message DeleteResponse {}
+
+// One name for several events that mean the same.
+export message SavedEvent {
+  string id = 1;
+  string display_name = 2;
+  // The events that count as one. A deleted one has none.
+  repeated common.v1.EventFilter events = 3;
+  // Changes on every write to the saved event. Changing and removing it need the latest.
+  string etag = 4;
+  // Only a deleted one has it.
+  google.protobuf.Timestamp delete_time = 5;
+}
