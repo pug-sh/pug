@@ -8,6 +8,7 @@ import (
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/nats-io/nats.go/jetstream"
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/deps/clickhouse"
 	natsworker "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
@@ -77,6 +78,9 @@ func StartWorker(ctx context.Context, ch driver.Conn, natsClient *natsworker.NAT
 		BatchBytes: 4 << 20,
 		BatchWait:  3 * time.Second,
 		DLQSubject: natsworker.DLQEventsSubject,
+		CheckStore: func(ctx context.Context, err error) error {
+			return chq.CheckWritable(ctx, ch, err)
+		},
 	}
 
 	worker, err := natsworker.NewBatchWorker(config, batchProcessor, natsClient)
