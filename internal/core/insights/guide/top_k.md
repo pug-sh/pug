@@ -1,0 +1,2 @@
+Map, user flow and top-K take spec.map (it may be empty), spec.user_flow and spec.top_k, and no
+events or breakdowns.
