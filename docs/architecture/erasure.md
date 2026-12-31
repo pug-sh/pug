@@ -489,11 +489,18 @@ own.
 Migration 023 writes to it too, from `events`, while passes go on. It reads
 `events` with the waiting deletes applied, so it skips anybody whose delete there
 is queued. Somebody erased while it reads a month can still get a row after their
-delete on this table. So it ends by queuing erasure's recent deletes on the table
-once more, word for word. The copy carries the same marker, and a request is done
-with a statement only when every mutation with its marker is, so a request still
-open waits for the copy as well. A later migration that fills this table from
-`events` has to do the same.
+delete on this table. So at its end, also when a month fails, it goes through
+the people that erasure's recent deletes on this table name, and takes back what it
+wrote for them: it empties their last known place and client, and deletes those of
+their rows that count no event, which only the migration writes. Somebody who has
+come back since keeps what they did, and shows no place and client until their next
+event with one.
+
+Both parts of that change carry the marker of erasure's delete, so a request that
+still waits for its delete on this table waits for them as well. A request that a
+pass has seen done there doesn't. It can complete while the migration's row is still
+there, which goes once the migration has ended and ClickHouse has carried out the
+change. A later migration that fills this table from `events` has to do the same.
 
 A filter that someone saved can name a person too: in a goal, an idea, an audience
 or a dashboard tile. Erasure doesn't look there. Somebody on the project's team has

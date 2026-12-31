@@ -3,8 +3,11 @@ package lastknown_test
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
+	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -493,47 +496,341 @@ func TestUpgradeWhileEventsArrive(t *testing.T) {
 	}
 }
 
-// TestBackfillRepeatsOnlyRecentErasures queues two deletes with erasure's marker, one
-// before migration 022 and one after it, and runs the backfill with a margin that
-// leaves out the first and with one that takes it in. Repeating an old one would
-// delete somebody who has come back since their erasure. A run sends each delete
-// once, however many copies the runs before it left.
-func TestBackfillRepeatsOnlyRecentErasures(t *testing.T) {
-	u := before022(t)
-	erase := func(person string) {
-		t.Helper()
-		u.exec("ALTER TABLE distinct_id_activity_states DELETE WHERE distinct_id = '" + person + "' AND 'erasure:" + person + ":0' != ''")
+// erase queues a delete of a person's activity with a marker such as erasure's.
+func (u upgrade) erase(person string) {
+	u.t.Helper()
+	u.exec("ALTER TABLE distinct_id_activity_states DELETE WHERE distinct_id = '" + person + "' AND 'erasure:" + person + ":0' != ''")
+}
+
+// holdDeletes keeps the deletes on the activity table waiting until settle.
+func (u upgrade) holdDeletes() {
+	u.t.Helper()
+	u.exec("SYSTEM STOP MERGES distinct_id_activity_states")
+	u.t.Cleanup(func() {
+		_ = u.Conn.Exec(context.Background(), "SYSTEM START MERGES distinct_id_activity_states")
+	})
+}
+
+// settle has ClickHouse carry out what waits on the activity table.
+func (u upgrade) settle() {
+	u.t.Helper()
+	u.exec("SYSTEM START MERGES distinct_id_activity_states")
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		open := u.number("SELECT count() FROM system.mutations WHERE database = currentDatabase() AND table = 'distinct_id_activity_states' AND NOT is_done")
+		if open == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			u.t.Fatalf("%d changes still wait on the activity table", open)
+		}
 	}
-	copies := func() map[string]uint64 {
+}
+
+// number reads a count.
+func (u upgrade) number(query string, args ...any) (n uint64) {
+	u.t.Helper()
+	if err := u.Conn.QueryRow(u.t.Context(), query, args...).Scan(&n); err != nil {
+		u.t.Fatalf("%v\n%s", err, query)
+	}
+	return n
+}
+
+// hook steps in before a statement is sent. It returns the context to send it with, or
+// an error to fail it with.
+type hook func(ctx context.Context, query string) (context.Context, error)
+
+type hookedConnector struct {
+	driver.Connector
+	hook hook
+}
+
+func (c hookedConnector) Connect(ctx context.Context) (driver.Conn, error) {
+	conn, err := c.Connector.Connect(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return hookedConn{conn.(clickHouseConn), c.hook}, nil
+}
+
+// clickHouseConn is what database/sql uses of the driver's connection.
+type clickHouseConn interface {
+	driver.Conn
+	driver.ExecerContext
+	driver.QueryerContext
+	driver.NamedValueChecker
+}
+
+type hookedConn struct {
+	clickHouseConn
+	hook hook
+}
+
+func (c hookedConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
+	ctx, err := c.hook(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	return c.clickHouseConn.ExecContext(ctx, query, args)
+}
+
+func (c hookedConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	ctx, err := c.hook(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	return c.clickHouseConn.QueryContext(ctx, query, args)
+}
+
+// hooked is the database with h before each statement.
+func (u upgrade) hooked(h hook) *sql.DB {
+	u.t.Helper()
+	opts, err := clickhouse.ParseDSN(u.URL)
+	if err != nil {
+		u.t.Fatalf("parse the URL: %v", err)
+	}
+	db := sql.OpenDB(hookedConnector{clickhouse.Connector(opts), h})
+	u.t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+const fill = "INSERT INTO distinct_id_activity_states "
+
+// fills says whether query is the backfill's insert of a month, such as 2026-11.
+func fills(query, month string) bool {
+	return strings.HasPrefix(query, fill) && strings.Contains(query, "occur_time >= toDateTime64('"+month+"-01")
+}
+
+var (
+	inOctober  = time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC)
+	inNovember = time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
+	// onPhoneInIndia has both a place and a client.
+	onPhoneInIndia = map[string]string{"$country": "IN", "$city": "Kochi", "$os": "iOS", "$device": "iPhone"}
+)
+
+// TestErasedBy reads commands as system.mutations lists them. An identifier can look
+// like the end of a delete. What the backfill sends has erasure's condition as well.
+func TestErasedBy(t *testing.T) {
+	const who = `(project_id IN ('p')) AND (distinct_id IN ('x', 'y\n\' != \'\') AND (\'erasure:b:9\' != \'\')')) AND ('erasure:b:0' != '')`
+	for _, tc := range []struct{ name, command, want string }{
+		{"a delete of erasure's", "(DELETE WHERE " + who + ")", who},
+		{"one listed without parentheses", "DELETE WHERE " + who, who},
+		{"what the backfill empties", "(UPDATE last_place_state = defaultValueOfArgumentType(last_place_state) WHERE " + who + ")", who},
+		{"what the backfill deletes", "(DELETE WHERE " + who + " AND (finalizeAggregation(total_events_state) = 0))", who},
+		{"another job's delete", `(DELETE WHERE (project_id = 'p') AND (distinct_id = '(\'erasure:b:9\' != \'\')'))`, ""},
+	} {
+		if got, ok := lastknown.ErasedBy(tc.command); got != tc.want || ok != (tc.want != "") {
+			t.Errorf("%s: ErasedBy = %q, %t, want %q", tc.name, got, ok, tc.want)
+		}
+	}
+}
+
+// TestBackfillTakesBackWhatItWroteForTheErased runs beside erasures that have queued
+// their delete on the activity table and not yet the one on events, so the backfill
+// reads those people's events and writes their rows after the delete. It has to take
+// back what it wrote. Whoever came back after their delete keeps what they did since,
+// also once ClickHouse has merged the two rows into one.
+func TestBackfillTakesBackWhatItWroteForTheErased(t *testing.T) {
+	for _, merged := range []bool{false, true} {
+		t.Run(fmt.Sprintf("merged=%t", merged), func(t *testing.T) {
+			u := before022(t)
+			testutil.InsertEvents(t.Context(), t, u.Conn,
+				event("erased", inOctober, onPhoneInIndia), event("came-back", inOctober, onPhoneInIndia),
+				event("stays", inOctober, onPhoneInIndia), event("erased-last", inNovember, onPhoneInIndia),
+			)
+			u.migrate(22)
+			u.holdDeletes()
+			u.erase("erased")
+			u.erase("came-back")
+			back := inNovember.AddDate(0, 0, 9)
+			testutil.InsertEvents(t.Context(), t, u.Conn, event("came-back", back, nil))
+
+			filled := false
+			db := u.hooked(func(ctx context.Context, query string) (context.Context, error) {
+				switch {
+				case fills(query, "2026-11"): // the last month
+					u.erase("erased-last")
+					filled = true
+				case filled:
+					filled = false
+					written := place(u.people())
+					for _, person := range []string{"erased", "came-back", "erased-last"} {
+						if written[person] != "IN//Kochi" {
+							t.Fatalf("the backfill wrote no place for %s, so this proves nothing: %v", person, written)
+						}
+					}
+					if merged {
+						u.settle()
+						u.exec("OPTIMIZE TABLE distinct_id_activity_states FINAL")
+						if n := u.number("SELECT count() FROM distinct_id_activity_states WHERE distinct_id = 'came-back'"); n != 1 {
+							t.Fatalf("came-back has %d rows, want the two merged into 1", n)
+						}
+					}
+				}
+				return ctx, nil
+			})
+			if err := lastknown.Backfill(t.Context(), db); err != nil {
+				t.Fatalf("Backfill: %v", err)
+			}
+			u.settle()
+			want := map[string]seen{
+				"came-back": {Place: "//", Client: "////", Events: 1, Pageviews: 1, Session: 1, First: back, Last: back},
+				"stays":     {Place: "IN//Kochi", Client: "//iOS//iPhone", Events: 1, Pageviews: 1, Session: 1, First: inOctober, Last: inOctober},
+			}
+			if diff := cmp.Diff(want, u.people()); diff != "" {
+				t.Errorf("people once the deletes are done (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+// TestBackfillTakesBackAfterAMonthThatFails cuts the backfill off in its second month,
+// after the first wrote a row for somebody erased. That row must not wait for the next
+// run, though the context has ended. The insert that was cut off must have ended too,
+// or it could still write, but nobody else's has to.
+func TestBackfillTakesBackAfterAMonthThatFails(t *testing.T) {
+	u := before022(t)
+	testutil.InsertEvents(t.Context(), t, u.Conn,
+		event("erased", inOctober, inIndia), event("stays", inOctober, inIndia), event("not-reached", inNovember, inPeru))
+	u.migrate(22)
+	u.holdDeletes()
+	u.erase("erased")
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var cutOff time.Time
+	db := u.hooked(func(ctx context.Context, query string) (context.Context, error) {
+		if !fills(query, "2026-11") {
+			return ctx, nil
+		}
+		if _, err := u.openInsert(t.Context(), "somebody-else", "PE"); err != nil {
+			t.Fatal(err)
+		}
+		cutOff = time.Now().Add(500 * time.Millisecond)
+		time.AfterFunc(500*time.Millisecond, cancel)
+		return clickhouse.Context(ctx, clickhouse.WithSettings(clickhouse.Settings{
+			"additional_table_filters": "{'events': 'sleepEachRow(2.5) = 0'}",
+		})), nil
+	})
+	if err := lastknown.Backfill(ctx, db); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Backfill = %v, want the context's end", err)
+	}
+	if took := time.Since(cutOff); took > time.Minute {
+		t.Errorf("Backfill took %s once it was cut off, so it waited for somebody else's insert", took)
+	}
+	if n := u.number("SELECT count() FROM system.processes WHERE current_database = currentDatabase() AND startsWith(query, ?)", fill); n != 0 {
+		t.Errorf("%d of the backfill's inserts run on after it", n)
+	}
+	u.settle()
+	want := map[string]string{"stays": "IN/Kerala/Kochi", "not-reached": "//"}
+	if diff := cmp.Diff(want, place(u.people())); diff != "" {
+		t.Errorf("places after the failed run (-want +got):\n%s", diff)
+	}
+}
+
+// TestBackfillFailsUnlessItTakesBack refuses a statement that taking back needs. The
+// migration must not count as done then, so that the next run makes up for it.
+func TestBackfillFailsUnlessItTakesBack(t *testing.T) {
+	u := before022(t)
+	testutil.InsertEvents(t.Context(), t, u.Conn, event("erased", inOctober, inIndia), event("stays", inOctober, inIndia))
+	u.migrate(22)
+	u.holdDeletes()
+	u.erase("erased")
+
+	refused := errors.New("not enough privileges")
+	for _, statement := range []string{"FROM system.mutations", "ALTER TABLE"} {
+		filled := false
+		db := u.hooked(func(ctx context.Context, query string) (context.Context, error) {
+			if filled && strings.Contains(query, statement) {
+				return nil, refused
+			}
+			filled = filled || fills(query, "2026-10")
+			return ctx, nil
+		})
+		if err := lastknown.Backfill(t.Context(), db); !errors.Is(err, refused) {
+			t.Errorf("Backfill = %v without %s, want the refusal", err, statement)
+		}
+	}
+	if err := lastknown.Backfill(t.Context(), u.db); err != nil {
+		t.Fatalf("the next Backfill: %v", err)
+	}
+	u.settle()
+	if diff := cmp.Diff(map[string]string{"stays": "IN/Kerala/Kochi"}, place(u.people())); diff != "" {
+		t.Errorf("places after the next run (-want +got):\n%s", diff)
+	}
+}
+
+// TestBackfillRemembersWhatClickHouseForgets has an erasure's delete gone from
+// system.mutations once the first month is filled in, since ClickHouse lists only the
+// last 100 finished ones. That month has written a row for the erased person.
+func TestBackfillRemembersWhatClickHouseForgets(t *testing.T) {
+	u := before022(t)
+	testutil.InsertEvents(t.Context(), t, u.Conn,
+		event("erased", inOctober, inIndia), event("stays", inOctober, inIndia), event("stays", inNovember, inPeru))
+	u.migrate(22)
+	u.holdDeletes()
+	u.erase("erased")
+	filled := false
+	db := u.hooked(func(ctx context.Context, query string) (context.Context, error) {
+		if filled && strings.Contains(query, "system.mutations") {
+			return clickhouse.Context(ctx, clickhouse.WithSettings(clickhouse.Settings{
+				"additional_table_filters": `{'system.mutations': 'position(command, \'erasure:\') = 0'}`,
+			})), nil
+		}
+		filled = filled || fills(query, "2026-10")
+		return ctx, nil
+	})
+	if err := lastknown.Backfill(t.Context(), db); err != nil {
+		t.Fatalf("Backfill: %v", err)
+	}
+	u.settle()
+	if diff := cmp.Diff(map[string]string{"stays": "PE//Lima"}, place(u.people())); diff != "" {
+		t.Errorf("places (-want +got):\n%s", diff)
+	}
+}
+
+// TestBackfillTakesBackOnlyRecentErasures queues two deletes with erasure's marker, one
+// before migration 022 and one after it, and runs the backfill with a margin that
+// leaves out the first and with one that takes it in. Whoever came back since an old
+// one keeps the place that the backfill finds for them. A run goes by erasure's own
+// deletes, and not by what the runs before it left.
+func TestBackfillTakesBackOnlyRecentErasures(t *testing.T) {
+	u := before022(t)
+	commands := func() map[string]uint64 {
 		t.Helper()
 		n := map[string]uint64{}
 		for _, person := range []string{"before", "after"} {
-			var c uint64
-			if err := u.Conn.QueryRow(t.Context(), "SELECT count() FROM system.mutations WHERE database = currentDatabase()"+
-				" AND table = 'distinct_id_activity_states' AND position(command, ?) > 0", "erasure:"+person+":").Scan(&c); err != nil {
-				t.Fatalf("count %s's deletes: %v", person, err)
-			}
-			n[person] = c
+			n[person] = u.number("SELECT count() FROM system.mutations WHERE database = currentDatabase()"+
+				" AND table = 'distinct_id_activity_states' AND position(command, ?) > 0", "erasure:"+person+":")
 		}
 		return n
 	}
-	erase("before")
+	u.erase("before")
 	// ClickHouse keeps both times in whole seconds.
 	time.Sleep(1100 * time.Millisecond)
+	testutil.InsertEvents(t.Context(), t, u.Conn, event("before", inOctober, inIndia)) // came back
 	u.migrate(22)
-	erase("after")
+	u.erase("after")
 
 	restore := lastknown.SetErasureMargin(0)
 	defer restore()
 	u.migrate(23)
-	if diff := cmp.Diff(map[string]uint64{"before": 1, "after": 2}, copies()); diff != "" {
-		t.Errorf("each person's deletes without a margin (-want +got):\n%s", diff)
+	if diff := cmp.Diff(map[string]uint64{"before": 1, "after": 3}, commands()); diff != "" {
+		t.Errorf("commands for each person without a margin, want an UPDATE and a DELETE beside the delete of after (-want +got):\n%s", diff)
+	}
+	u.settle()
+	if diff := cmp.Diff(map[string]string{"before": "IN/Kerala/Kochi"}, place(u.people())); diff != "" {
+		t.Errorf("places without a margin (-want +got):\n%s", diff)
 	}
 	restore()
 	if err := lastknown.Backfill(t.Context(), u.db); err != nil {
 		t.Fatalf("a second Backfill: %v", err)
 	}
-	if diff := cmp.Diff(map[string]uint64{"before": 2, "after": 3}, copies()); diff != "" {
-		t.Errorf("each person's deletes after a run with the margin (-want +got):\n%s", diff)
+	if diff := cmp.Diff(map[string]uint64{"before": 3, "after": 5}, commands()); diff != "" {
+		t.Errorf("commands for each person after a run with the margin (-want +got):\n%s", diff)
+	}
+	u.settle()
+	want := map[string]seen{"before": {Place: "//", Client: "////", Events: 1, Pageviews: 1, Session: 1, First: inOctober, Last: inOctober}}
+	if diff := cmp.Diff(want, u.people()); diff != "" {
+		t.Errorf("people after a run with the margin (-want +got):\n%s", diff)
 	}
 }
