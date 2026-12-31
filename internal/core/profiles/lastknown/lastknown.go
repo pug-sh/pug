@@ -25,6 +25,10 @@ const (
 	// maxMemory caps the insert of one month. Past half of it, the insert goes on
 	// on disk.
 	maxMemory = 4 << 30
+	// blockRows is how many people one block of that insert holds. ClickHouse makes
+	// an empty state for each column that the insert leaves out, for every row of a
+	// block, which in blocks of its own size takes more memory than the grouping.
+	blockRows = 1 << 16
 	// monthTimeout is how long one month may take. Without a deadline of its own the
 	// driver gives a statement five minutes, and then sends it again.
 	monthTimeout = 30 * time.Minute
@@ -135,6 +139,14 @@ func eventMonths(ctx context.Context, db *sql.DB) ([]time.Time, error) {
 }
 
 // fillMonth adds what one UTC month of events says, the one that starts at from.
+func fillMonth(ctx context.Context, db *sql.DB, from time.Time) error {
+	ctx, cancel := context.WithTimeout(ctx, monthTimeout)
+	defer cancel()
+	_, err := db.ExecContext(ctx, fillQuery(from))
+	return err
+}
+
+// fillQuery is the insert that fillMonth sends.
 //
 // It applies the deletes that wait on events as it reads them, so somebody whose
 // erasure is under way isn't read. Among the deletes that wait on the activity table
@@ -142,21 +154,18 @@ func eventMonths(ctx context.Context, db *sql.DB) ([]time.Time, error) {
 // ClickHouse refuses to apply that way. A row more or less there does no harm, so
 // that table is read as it is. The query condition cache would remember for later
 // reads what this one skipped.
-func fillMonth(ctx context.Context, db *sql.DB, from time.Time) error {
-	ctx, cancel := context.WithTimeout(ctx, monthTimeout)
-	defer cancel()
+func fillQuery(from time.Time) string {
 	names, exprs := chq.LastKnownStates()
-	_, err := db.ExecContext(ctx, "INSERT INTO "+statesTable+" (project_id, distinct_id, bot, "+strings.Join(names, ", ")+`)
-SELECT project_id, distinct_id, toUInt8(bot) AS bot, `+strings.Join(exprs, ", ")+`
+	return "INSERT INTO " + statesTable + " (project_id, distinct_id, bot, " + strings.Join(names, ", ") + `)
+SELECT project_id, distinct_id, toUInt8(bot) AS bot, ` + strings.Join(exprs, ", ") + `
 FROM events
-WHERE occur_time >= `+utcDateTime64(from)+" AND occur_time < "+utcDateTime64(from.AddDate(0, 1, 0))+`
-  AND `+chq.SaysPlaceOrClient()+`
+WHERE occur_time >= ` + utcDateTime64(from) + " AND occur_time < " + utcDateTime64(from.AddDate(0, 1, 0)) + `
+  AND ` + chq.SaysPlaceOrClient() + `
   AND (project_id, distinct_id, toUInt8(bot)) IN (
-    SELECT project_id, distinct_id, bot FROM `+statesTable+` SETTINGS apply_mutations_on_fly = 0)
+    SELECT project_id, distinct_id, bot FROM ` + statesTable + ` SETTINGS apply_mutations_on_fly = 0)
 GROUP BY project_id, distinct_id, bot
 SETTINGS apply_mutations_on_fly = 1, use_query_condition_cache = 0,
-  `+fmt.Sprintf("max_memory_usage = %d, max_bytes_before_external_group_by = %d", maxMemory, maxMemory/2))
-	return err
+  ` + fmt.Sprintf("max_memory_usage = %d, max_bytes_before_external_group_by = %d, min_insert_block_size_rows = %d", maxMemory, maxMemory/2, blockRows)
 }
 
 // repeatErasures sends erasure's deletes on the activity table again. A delete
