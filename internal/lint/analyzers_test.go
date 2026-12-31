@@ -462,6 +462,12 @@ func namesAResultElsewhere() string { return "cnt" }
 func anotherColumn() string { return "sum(cnt_num)" }
 
 func exempted() string { return "sum(cnt)" } // puglint:exempt
+
+func besideACorrectedOne(q *chq.Query) *chq.Query { return q.Select("sum(cnt) AS n", "sum("+net+") AS corrected") }
+
+func theColumnBesideACorrectedOne(q *chq.Query) *chq.Query { return q.Select("cnt", "sum("+net+") AS corrected") }
+
+func besideTheCorrection(q *chq.Query) *chq.Query { return q.Select("sum(cnt) AS n", "correction") }
 `
 
 func TestRollupCount(t *testing.T) {
@@ -475,6 +481,9 @@ func TestRollupCount(t *testing.T) {
 		"20: formatted" + why,
 		"22: concatenated" + why,
 		"24: inACallsArgument" + why,
+		"40: besideACorrectedOne" + why,
+		"42: theColumnBesideACorrectedOne" + why,
+		"44: besideTheCorrection" + why,
 	}
 	assertDiagnostics(t, got, want)
 }

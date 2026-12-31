@@ -325,9 +325,10 @@ All in `internal/core/insights`:
     for the request's one dimension, built from the same list as the MV's
     `ARRAY JOIN` (`TestDimColumnsMatchSelect`). An edge row then has the
     table's columns and values by construction, and a `correction` of 0, since
-    a repair corrects the table to what `events` holds. It reads no `ARRAY JOIN`:
-    ClickHouse 26.5's analyzer loses an `ARRAY JOIN`'s columns when a query
-    tests them with `IN` over a CTE, which a breakdown's top N does.
+    a repair corrects the table to what `events` holds. Its `in_events` says how
+    many events it is, and no correction takes a count below that. It reads no
+    `ARRAY JOIN`: ClickHouse 26.5's analyzer loses an `ARRAY JOIN`'s columns when
+    a query tests them with `IN` over a CTE, which a breakdown's top N does.
   - The builders read a CTE that unions the two where they would read the
     table: `rollup_src` in segmentation and top K, and in trends
     `rollup_src_<i>` on each event's `UNION ALL` branch, which keeps the
@@ -412,7 +413,9 @@ All in `internal/core/insights`:
 - **Corrections.** For a project whose events were sent twice, every read of a
   count, from either rollup, equals that of a project whose events were sent once
   as soon as the corrections are in: in rows of their own, and merged into the rows
-  they are about. Corrections with no such rows count nothing.
+  they are about. Corrections with no such rows count nothing, and take nothing off
+  another week of a finding or off the events of an edge. Where corrections leave no
+  events, a chart or finding counts no visitors either.
 - **Repairs.** On the non-UTC server, each way in which a rollup can be off is found
   and corrected, for both rollups: copies, merged away or not, a copy with another
   country, events that the MVs missed, a copy and a missed event that cancel out, and
