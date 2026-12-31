@@ -8011,7 +8011,7 @@ var File_shared_insights_v1_insights_proto protoreflect.FileDescriptor
 
 const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\n" +
-	"!shared/insights/v1/insights.proto\x12\x12shared.insights.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x95\xb5\x01\n" +
+	"!shared/insights/v1/insights.proto\x12\x12shared.insights.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe4\xb5\x01\n" +
 	"\x10InsightQuerySpec\x12Q\n" +
 	"\finsight_type\x18\x01 \x01(\x0e2\x1f.shared.insights.v1.InsightTypeB\r\xbaH\n" +
 	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\vinsightType\x12@\n" +
@@ -8041,7 +8041,7 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x14retention_day_ranges\x18\x14 \x03(\v2%.shared.insights.v1.RetentionDayRangeB\x90\x02\xbaH\x8c\x02\xba\x01\x83\x02\n" +
 	"-insight_query_spec.retention_day_ranges_order\x121retention_day_ranges must be in order of last_day\x1a\x9e\x01this.size() > 20|| [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].all(i, i + 1 >= this.size() || this[i].last_day <= this[i + 1].last_day)\x92\x01\x02\x10\x14R\x12retentionDayRanges\x12'\n" +
 	"\x0fnest_breakdowns\x18\x15 \x01(\bR\x0enestBreakdowns\x12N\n" +
-	"\x0fsame_properties\x18\x16 \x03(\tB%\xbaH\"\x92\x01\x1f\x10\x01\"\x1br\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]+$R\x0esameProperties:\x81\xa6\x01\xbaH\xfc\xa5\x01\x1a\xa5\x02\n" +
+	"\x0fsame_properties\x18\x16 \x03(\tB%\xbaH\"\x92\x01\x1f\x10\x01\"\x1br\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]+$R\x0esameProperties:Ц\x01\xbaH˦\x01\x1a\xa5\x02\n" +
 	"2insight_query_spec.funnel_retention_require_events\x12=funnel and retention insight types require at least one event\x1a\xaf\x01(this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL&& this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION)|| this.events.size() > 0\x1a\xd3\x01\n" +
 	"0insight_query_spec.funnel_only_conversion_window\x127conversion_window is only valid for funnel insight type\x1afthis.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL|| !has(this.conversion_window)\x1a\xcc\x01\n" +
 	"*insight_query_spec.funnel_only_step_timing\x129include_step_timing is only valid for funnel insight type\x1acthis.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL|| !this.include_step_timing\x1a\xd3\x01\n" +
@@ -8078,8 +8078,8 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"7insight_query_spec.retention_spend_breakdown_properties\x12Rretention_spend.breakdown_properties must have one property for each of breakdowns\x1ag!has(this.retention_spend)|| this.retention_spend.breakdown_properties.size() == this.breakdowns.size()\x1a\xf2\t\n" +
 	"7insight_query_spec.numeric_agg_only_trends_segmentation\x12\xac\x01aggregation types of a property, such as SUM, AVG or PERCENTILE, are only supported for trends and segmentation, and SUM for how often and for the second event of retention\x1a\x87\bthis.events.size() > 50|| this.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION,  shared.insights.v1.InsightType.INSIGHT_TYPE_HOW_OFTEN] || this.events.all(e, e.aggregation in [    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_PER_USER_AVG  ])|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION  && this.events.size() == 2  && this.events[1].aggregation == shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM  && this.events[0].aggregation in [    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_PER_USER_AVG  ])\x1a\xda\x01\n" +
 	"'insight_query_spec.formulas_only_trends\x12.formulas are only valid for trends over events\x1a\x7fthis.formulas.size() == 0|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS && this.events.size() > 0)\x1a\xb8\x01\n" +
-	"'insight_query_spec.hidden_needs_formula\x127an event can be hidden only when the spec has a formula\x1aTthis.events.size() > 50 || this.formulas.size() > 0 || this.events.all(e, !e.hidden)\x1a\xf0\x04\n" +
-	"-insight_query_spec.saved_event_only_in_charts\x12Ra saved event works only in the events of a trends, segmentation or funnel insight\x1a\xea\x03!this.session.scope.kind.startsWith('@') && !this.user_flow.scope.kind.startsWith('@')&& !this.top_k.scope.kind.startsWith('@') && !this.map.scope.kind.startsWith('@')&& !this.retention_spend.event.kind.startsWith('@')&& (this.events.size() > 50 || this.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION,  shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL] || this.events.all(e, !e.event.kind.startsWith('@')))\x1a\xd9\x06\n" +
+	"'insight_query_spec.hidden_needs_formula\x127an event can be hidden only when the spec has a formula\x1aTthis.events.size() > 50 || this.formulas.size() > 0 || this.events.all(e, !e.hidden)\x1a\xbf\x05\n" +
+	"-insight_query_spec.saved_event_only_in_charts\x12ea saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight\x1a\xa6\x04this.events.size() > 50|| (!this.session.scope.kind.startsWith('@') && !this.user_flow.scope.kind.startsWith('@')&& !this.top_k.scope.kind.startsWith('@') && !this.map.scope.kind.startsWith('@')&& !this.retention_spend.event.kind.startsWith('@')&& (this.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION,  shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL,  shared.insights.v1.InsightType.INSIGHT_TYPE_WEEKDAY_HOUR] || this.events.all(e, !e.event.kind.startsWith('@'))))\x1a\xd9\x06\n" +
 	",insight_query_spec.nest_breakdowns_one_total\x12\xb3\x01nest_breakdowns requires trends of one event, with a kind or combine_kinds and aggregation TOTAL or SUM, or of session.metric SESSIONS, with two or more breakdowns and no formulas\x1a\xf2\x04!this.nest_breakdowns|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS  && (has(this.session)    ? this.session.metric == shared.insights.v1.SessionMetric.SESSION_METRIC_SESSIONS    : this.events.size() == 1      && (this.events[0].event.kind != '' || this.events[0].combine_kinds)      && this.events[0].aggregation in [          shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,          shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,          shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM        ])  && this.breakdowns.size() >= 2 && this.formulas.size() == 0)\x1a\xc8\x01\n" +
 	"/insight_query_spec.user_flow_only_for_user_flow\x122user_flow is only valid for user flow insight type\x1aa!has(this.user_flow)|| this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_USER_FLOW\x1a\xb4\x01\n" +
 	"%insight_query_spec.user_flow_required\x12)user flow insight type requires user_flow\x1a`this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USER_FLOW|| has(this.user_flow)\x1a\xb8\x01\n" +
@@ -8155,12 +8155,12 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x0fEventNamesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\b\n" +
-	"\x06resultJ\x04\b\x01\x10\x02\"\xad\x04\n" +
+	"\x06resultJ\x04\b\x01\x10\x02\"\xc0\x04\n" +
 	"\x13SegmentUsersRequest\x12;\n" +
 	"\n" +
-	"time_range\x18\x01 \x01(\v2\x14.common.v1.TimeRangeB\x06\xbaH\x03\xc8\x01\x01R\ttimeRange\x12\xde\x01\n" +
-	"\x06events\x18\x02 \x03(\v2\x1e.shared.insights.v1.EventQueryB\xa5\x01\xbaH\xa1\x01\x92\x01\x9d\x01\b\x01\x102\"\x96\x01\xba\x01\x92\x01\n" +
-	"\x1asaved_event_only_in_charts\x12Ra saved event works only in the events of a trends, segmentation or funnel insight\x1a !this.event.kind.startsWith('@')R\x06events\x12'\n" +
+	"time_range\x18\x01 \x01(\v2\x14.common.v1.TimeRangeB\x06\xbaH\x03\xc8\x01\x01R\ttimeRange\x12\xf1\x01\n" +
+	"\x06events\x18\x02 \x03(\v2\x1e.shared.insights.v1.EventQueryB\xb8\x01\xbaH\xb4\x01\x92\x01\xb0\x01\b\x01\x102\"\xa9\x01\xba\x01\xa5\x01\n" +
+	"\x1asaved_event_only_in_charts\x12ea saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight\x1a !this.event.kind.startsWith('@')R\x06events\x12'\n" +
 	"\tpage_size\x18\x04 \x01(\x05B\n" +
 	"\xbaH\a\x1a\x05\x18\xe8\a(\x00R\bpageSize\x12'\n" +
 	"\n" +

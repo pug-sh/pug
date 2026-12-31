@@ -46,7 +46,7 @@ func measured(ev *insightsv1.EventQuery, agg insightsv1.AggregationType, propert
 }
 
 // charted asks for events by day from 2 to 16 March 2026, and writes each series as its event, its breakdown and what its
-// points add up to, or the number over the whole range where they don't.
+// points add up to, or the number over the whole range where they don't. By weekday and hour it writes the hours that have any.
 func charted(t *testing.T, e *insights.Executor, project string, spec *insightsv1.InsightQuerySpec) string {
 	t.Helper()
 	resp, err := insights.ExecuteQuery(t.Context(), e, project, insightsv1.QueryRequest_builder{
@@ -61,6 +61,11 @@ func charted(t *testing.T, e *insights.Executor, project string, spec *insightsv
 		return fmt.Sprint(resp.GetSegmentation().GetTotal())
 	}
 	var lines []string
+	for _, h := range resp.GetWeekdayHour().GetHours() {
+		if h.GetValue() != 0 {
+			lines = append(lines, fmt.Sprintf("day %d at %d: %v", h.GetWeekday(), h.GetHour(), h.GetValue()))
+		}
+	}
 	for _, s := range resp.GetTrends().GetSeries() {
 		total := s.GetTotal()
 		if !s.HasTotal() {
@@ -113,6 +118,11 @@ func TestIntegration_ChartOfASavedEvent(t *testing.T) {
 	single := func(events ...*insightsv1.EventQuery) *insightsv1.InsightQuerySpec {
 		return insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum(), Events: events}.Build()
 	}
+	byHour := func(event *insightsv1.EventQuery) *insightsv1.InsightQuerySpec {
+		return insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR.Enum(), Events: []*insightsv1.EventQuery{event},
+		}.Build()
+	}
 	const (
 		users   = insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS
 		perUser = insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG
@@ -147,6 +157,9 @@ func TestIntegration_ChartOfASavedEvent(t *testing.T) {
 		{"one number, a median", single(measured(signedUp(), median, "amount")), "2"},
 		{"one number, with another event", single(signedUp(), funnelStep("purchase")), "6"},
 		{"one number, with every event", single(signedUp(), everyKind), "7"},
+		// Two weeks have each of these hours twice.
+		{"by weekday and hour", byHour(signedUp()), "day 3 at 10: 2, day 4 at 10: 0.5"},
+		{"by weekday and hour, users", byHour(measured(signedUp(), users, "")), "day 3 at 10: 1, day 4 at 10: 0.5"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := charted(t, e, "acme", tc.spec); got != tc.want {

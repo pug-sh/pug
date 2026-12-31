@@ -492,16 +492,18 @@ message InsightQuerySpec {
 
   option (buf.validate.message).cel = {
     id: "insight_query_spec.saved_event_only_in_charts"
-    message: "a saved event works only in the events of a trends, segmentation or funnel insight"
+    message: "a saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight"
     expression:
-      "!this.session.scope.kind.startsWith('@') && !this.user_flow.scope.kind.startsWith('@')"
+      "this.events.size() > 50"
+      "|| (!this.session.scope.kind.startsWith('@') && !this.user_flow.scope.kind.startsWith('@')"
       "&& !this.top_k.scope.kind.startsWith('@') && !this.map.scope.kind.startsWith('@')"
       "&& !this.retention_spend.event.kind.startsWith('@')"
-      "&& (this.events.size() > 50 || this.insight_type in ["
+      "&& (this.insight_type in ["
       "  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,"
       "  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION,"
-      "  shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL"
-      "] || this.events.all(e, !e.event.kind.startsWith('@')))"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL,"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_WEEKDAY_HOUR"
+      "] || this.events.all(e, !e.event.kind.startsWith('@'))))"
   };
 
   // The parts of a value have to add up to it. Only counts and sums do.
@@ -1092,7 +1094,7 @@ message SegmentUsersRequest {
     items: {
       cel: {
         id: "saved_event_only_in_charts"
-        message: "a saved event works only in the events of a trends, segmentation or funnel insight"
+        message: "a saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight"
         expression: "!this.event.kind.startsWith('@')"
       }
     }

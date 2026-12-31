@@ -59,6 +59,7 @@ func TestSavedEventsOnlyInCharts(t *testing.T) {
 					insight := insightsv1.InsightType(number)
 					want := slices.Contains([]insightsv1.InsightType{
 						insightsv1.InsightType_INSIGHT_TYPE_TRENDS, insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION, insightsv1.InsightType_INSIGHT_TYPE_FUNNEL,
+						insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR,
 					}, insight) && chartsInRequests[chart] != "refused"
 					if rules := brokenBySavedEvent(t, request, path, insight); slices.ContainsFunc(rules, isAboutSavedEvents) == want {
 						t.Errorf("%s with %s takes a saved event: %t, want %t (it breaks %v)", name, insight, !want, want, rules)

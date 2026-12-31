@@ -24,7 +24,7 @@ A segmentation of several events is one number: the first event's aggregation ov
 
 ## Saved Events
 
-An event of a trend, a segmentation or a funnel can be a [saved event](saved-events.md): one name for several events, any of which counts. Its kind is `@` and the saved event's id. `Service.Query` writes the events it stands for into `EventQuery.one_of`, on a copy of the request, so whatever calls a builder or `ExecuteQuery` without going through `Query` has to fill them in first (`savedevents.Service.Fill`). A builder returns an error for one that isn't filled in.
+An event of a trend, a segmentation, a funnel, or a weekday and hour chart can be a [saved event](saved-events.md): one name for several events, any of which counts. Its kind is `@` and the saved event's id. `Service.Query` writes the events it stands for into `EventQuery.one_of`, on a copy of the request, so whatever calls a builder or `ExecuteQuery` without going through `Query` has to fill them in first (`savedevents.Service.Fill`). A builder returns an error for one that isn't filled in.
 
 ## Statistics of a Property
 

@@ -107,7 +107,7 @@ export message GetActivityFeedRequest {
     items: {
       cel: {
         id: "saved_event_only_in_charts"
-        message: "a saved event works only in the events of a trends, segmentation or funnel insight"
+        message: "a saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight"
         expression: "!this.kind.startsWith('@')"
       }
     }
@@ -300,7 +300,7 @@ export message GetEventExplorerRequest {
     items: {
       cel: {
         id: "saved_event_only_in_charts"
-        message: "a saved event works only in the events of a trends, segmentation or funnel insight"
+        message: "a saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight"
         expression: "!this.kind.startsWith('@')"
       }
     }

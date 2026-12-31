@@ -37,8 +37,9 @@ A chart has one as the kind of an event: `@` and the id, like `@d5l0a1b2c3d4e5f6
 come in under such a kind. A server from before saved events refuses it by its rule for kinds, so it
 never answers with a 0 that looks like a number.
 
-- **Trends, segmentations and funnels take one,** wherever they take an event. The chart can add
-  filters: an event then has to fit one of the saved event's events and all of those filters.
+- **Trends, segmentations, funnels, and weekday and hour take one,** wherever they take an event. The
+  chart can add filters: an event then has to fit one of the saved event's events and all of those
+  filters.
 - **Everything else that takes an event refuses it** by the rule `saved_event_only_in_charts`, or it
   would look for an event called `@d5l0…`, find none, and say 0. `TestSavedEventsOnlyInCharts` looks
   through every request for a field with an event, and fails on a new one until somebody decides.

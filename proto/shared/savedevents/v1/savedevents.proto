@@ -18,8 +18,8 @@ option go_package = "github.com/pug-sh/pug/internal/gen/proto/shared/savedevents
 service SavedEventsService {
   // List returns the project's saved events, by name. A saved event is one name for up to 10 events that mean the same,
   // such as "Signed up" for a view of /welcome or an account_created. To count one, give "@" and its id as an event's kind
-  // in a trends, segmentation or funnel insight of query_insights, or in a tile of upsert_dashboard. An event that fits
-  // several of its events counts once. The answer's event_names has its name: use that, not the id.
+  // in a trends, segmentation, funnel, or weekday and hour insight of query_insights, or in a tile of upsert_dashboard.
+  // An event that fits several of its events counts once. The answer's event_names has its name: use that, not the id.
   rpc List(ListRequest) returns (ListResponse);
   // Preview counts events as one saved event would, over the last 30 days, without saving it. Use it before
   // create_saved_event. An event with no count hasn't come in: say so, since its name or its filter may be wrong. When
