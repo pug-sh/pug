@@ -122,7 +122,7 @@ func TestBuildTrendsFromRollup_TopValsMirrorsApplyTrendsTopN(t *testing.T) {
 		// the rollup must (a) evaluate this event's metric at the query's own bucket
 		// grain and (b) rank by the SUM of those values.
 		//
-		// Ranking by sum(cnt) would order countries by page views: a plain "unique
+		// Ranking by the count would order countries by page views: a plain "unique
 		// users by country" tile naming wrong values. Ranking by a WINDOW-WIDE
 		// uniqMerge is subtler and was the last axis to be fixed: it equals the
 		// per-bucket sum for TOTAL, so only a multi-day non-additive-metric corpus
@@ -164,23 +164,26 @@ func TestBuildTrendsFromRollup_TopValsMirrorsApplyTrendsTopN(t *testing.T) {
 	})
 }
 
+// correctedCount is a rollup's count with its corrections, as every query writes it.
+const correctedCount = "toUInt64(greatest(sum(toInt64(cnt) + correction), 0))"
+
 func TestRollupAggExpr(t *testing.T) {
 	cases := []struct {
 		agg  insightsv1.AggregationType
 		want string
 		ok   bool
 	}{
-		{insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "toFloat64(sum(cnt))", true},
-		{insightsv1.AggregationType_AGGREGATION_TYPE_UNSPECIFIED, "toFloat64(sum(cnt))", true},
+		{insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "toFloat64(" + correctedCount + ")", true},
+		{insightsv1.AggregationType_AGGREGATION_TYPE_UNSPECIFIED, "toFloat64(" + correctedCount + ")", true},
 		{insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS, "toFloat64(uniqMerge(uniq_state))", true},
-		{insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG, "if(uniqMerge(uniq_state) = 0, 0, toFloat64(sum(cnt)) / toFloat64(uniqMerge(uniq_state)))", true},
+		{insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG, "if(uniqMerge(uniq_state) = 0, 0, toFloat64(" + correctedCount + ") / toFloat64(uniqMerge(uniq_state)))", true},
 		{insightsv1.AggregationType_AGGREGATION_TYPE_SUM, "", false},
 		{insightsv1.AggregationType_AGGREGATION_TYPE_AVG, "", false},
 		{insightsv1.AggregationType_AGGREGATION_TYPE_MIN, "", false},
 		{insightsv1.AggregationType_AGGREGATION_TYPE_MAX, "", false},
 	}
 	for _, c := range cases {
-		got, ok := rollupAggExpr(c.agg)
+		got, ok := rollupAggExpr(c.agg, rollupCount)
 		if got != c.want || ok != c.ok {
 			t.Errorf("rollupAggExpr(%v) = (%q, %v), want (%q, %v)", c.agg, got, ok, c.want, c.ok)
 		}
@@ -299,7 +302,7 @@ func TestBuildTrendsFromRollup_Breakdown(t *testing.T) {
 		"top_vals_0",
 		"dim_name",
 		"if(dim_value IN (SELECT dim_value FROM top_vals_0), dim_value, '$others') AS breakdown_0",
-		"toFloat64(sum(cnt)) AS value",
+		"toFloat64(" + correctedCount + ") AS value",
 		"toStartOfDay(toDateTime(day)) AS t",
 	} {
 		if !strings.Contains(sql, want) {
@@ -512,8 +515,8 @@ func TestBuildSegmentationFromRollup(t *testing.T) {
 	if !strings.Contains(sql, "FROM dashboard_event_rollup_daily") {
 		t.Errorf("expected rollup table\nSQL:\n%s", sql)
 	}
-	if !strings.Contains(sql, "toFloat64(sum(cnt)) AS value") {
-		t.Errorf("expected sum(cnt) value\nSQL:\n%s", sql)
+	if !strings.Contains(sql, "toFloat64("+correctedCount+") AS value") {
+		t.Errorf("expected the corrected count as value\nSQL:\n%s", sql)
 	}
 	found := false
 	for _, a := range q.Args() {
@@ -1105,7 +1108,7 @@ func TestBuildTopKFromRollup(t *testing.T) {
 			"dim_value AS top_dim",
 			"if(dim_value IN (SELECT top_dim FROM top_vals), dim_value, '$others') AS dim_bucket",
 			"AS is_others",
-			"toFloat64(sum(cnt)) AS value",
+			"toFloat64(" + correctedCount + ") AS value",
 			"GROUP BY dim_bucket, is_others",
 			"ORDER BY is_others ASC, value DESC, dim_bucket ASC",
 			"SETTINGS use_query_cache = 1, query_cache_ttl = 60",

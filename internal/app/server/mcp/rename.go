@@ -18,6 +18,7 @@ import (
 	insightsv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1/insightsv1mcp"
 	profilesv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1/sharedprojectsv1mcp"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/savedevents/v1/savedeventsv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/trackinghealth/v1/sharedtrackinghealthv1mcp"
 	mcpruntime "github.com/redpanda-data/protoc-gen-go-mcp/pkg/runtime"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -48,6 +49,8 @@ func exposeWrite(curated, title string) toolDisposition {
 func hide(reason string) toolDisposition { return toolDisposition{reason: reason} }
 
 func (d toolDisposition) exposed() bool { return d.curated != "" }
+
+const noSavedEvents = "no insight takes a saved event yet, so an assistant could do nothing with one"
 
 // toolPolicy is the single source of truth for the MCP tool surface: one row per
 // generated tool, either naming it or explaining why it is withheld. Naming and
@@ -92,6 +95,13 @@ var toolPolicy = map[string]toolDisposition{
 	goalsv1mcp.GoalsService_CreateTool.Name:  exposeWrite("create_goal", "Set a goal"),
 	goalsv1mcp.GoalsService_UpdateTool.Name:  exposeWrite("update_goal", "Change a goal"),
 	goalsv1mcp.GoalsService_DeleteTool.Name:  exposeWrite("delete_goal", "Remove a goal"),
+
+	// saved events
+	savedeventsv1mcp.SavedEventsService_ListTool.Name:    hide(noSavedEvents),
+	savedeventsv1mcp.SavedEventsService_PreviewTool.Name: hide(noSavedEvents),
+	savedeventsv1mcp.SavedEventsService_CreateTool.Name:  hide(noSavedEvents),
+	savedeventsv1mcp.SavedEventsService_UpdateTool.Name:  hide(noSavedEvents),
+	savedeventsv1mcp.SavedEventsService_DeleteTool.Name:  hide(noSavedEvents),
 
 	// ideas
 	sharedideasv1mcp.IdeasService_ListTool.Name: expose("list_ideas", "List ideas"),

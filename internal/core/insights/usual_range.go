@@ -156,11 +156,12 @@ func (e *Executor) pastDaysQuery(projectID string, req *insightsv1.QueryRequest,
 			return "", nil, err
 		}
 		users := insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS
-		people := ""
+		ends, next := "at < ends", "at < next"
+		count = eventsOf(ends)
 		if excludeCookielessForAgg(req.GetSpec(), users) {
-			people = " AND cookieless = 0"
+			ends, next = ends+" AND cookieless = 0", next+" AND cookieless = 0"
 		}
-		visitors, size = "uniqMergeIf(u, at < ends"+people+")", "uniqMergeIf(u, at < next"+people+")"
+		visitors, size = visitorsOf(ends), visitorsOf(next)
 		if aggregationType(req) == users {
 			count = visitors
 		}
@@ -183,10 +184,20 @@ func (e *Executor) pastDaysQuery(projectID string, req *insightsv1.QueryRequest,
 		Build()
 }
 
+// eventsOf is how many events the pieces that cond keeps hold, as mixedCount has it.
+func eventsOf(cond string) string {
+	return "greatest(sumIf(n, " + cond + "), sumIf(in_events, " + cond + "))"
+}
+
+// visitorsOf is how many people did those events.
+func visitorsOf(cond string) string {
+	return "if(" + eventsOf(cond) + " > 0, uniqMergeIf(u, " + cond + "), 0)"
+}
+
 // pastEvents adds to q the pieces of an event: for each chart hour, last cut before it (at) and
-// whether its visitors are cookieless, how many events there are (n) and the state of their visitors
-// (u). They come from the 30-minute rollup where it serves the chart, but for the half hours that a
-// cut splits, which come from events.
+// whether its visitors are cookieless, how many events there are (n), how many of them were counted
+// from events (in_events) and the state of their visitors (u). They come from the 30-minute rollup
+// where it serves the chart, but for the half hours that a cut splits, which come from events.
 func (e *Executor) pastEvents(q *chq.Query, projectID string, req *insightsv1.QueryRequest, cuts []time.Time) error {
 	from, to := cuts[0], cuts[len(cuts)-1]
 	conds, err := eventConditions(req, projectID)
@@ -200,7 +211,7 @@ func (e *Executor) pastEvents(q *chq.Query, projectID string, req *insightsv1.Qu
 	events := chq.NewQuery().
 		Select(hour+" AS hour").
 		SelectExpr(lastCut("occur_time"), millis(cuts)).
-		Select("toUInt8(startsWith(distinct_id, '"+cookieless.IDPrefix+"')) AS cookieless", "count() AS n", "uniqState(distinct_id) AS u").
+		Select("toUInt8(startsWith(distinct_id, '"+cookieless.IDPrefix+"')) AS cookieless", "toInt64(count()) AS n", "n AS in_events", "uniqState(distinct_id) AS u").
 		From("events").
 		Where(chq.Eq("project_id", projectID), chq.Gte("occur_time", from), chq.Lt("occur_time", to)).
 		Where(conds...).
@@ -223,7 +234,7 @@ func (e *Executor) pastEvents(q *chq.Query, projectID string, req *insightsv1.Qu
 		}
 	}
 	reads := []*chq.Query{chq.NewQuery().
-		Select(hour+" AS hour", "toInt64(toUnixTimestamp(bucket)) * 1000 AS at", "cookieless", "cnt AS n", "uniq_state AS u").
+		Select(hour+" AS hour", "toInt64(toUnixTimestamp(bucket)) * 1000 AS at", "cookieless", rollupNet+" AS n", "toInt64(0) AS in_events", "uniq_state AS u").
 		From(rollup30mTable).
 		Where(
 			chq.Eq("project_id", projectID),
