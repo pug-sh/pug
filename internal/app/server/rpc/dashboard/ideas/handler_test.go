@@ -344,6 +344,7 @@ func TestPagesOfJourneys(t *testing.T) {
 		came := time.Now().Add(-time.Duration(40-i) * 24 * time.Hour)
 		for _, e := range []testutil.Event{{Kind: "page_view", OccurTime: came}, {Kind: "page_view", OccurTime: came.Add(8 * 24 * time.Hour)}} {
 			e.EventID, e.SessionID, e.ProjectID, e.DistinctID = uuid.NewString(), uuid.NewString(), project.ID, who
+			e.InsertTime = e.OccurTime // what came in during this second isn't on the list yet
 			events = append(events, e)
 		}
 	}

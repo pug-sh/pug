@@ -570,6 +570,63 @@ func TestVisitorsWithoutCookiesAreNeverShown(t *testing.T) {
 	}
 }
 
+// An event can come in late, as from a phone that was offline. All pages show the list as it was before.
+func TestLateEventsMoveNobody(t *testing.T) {
+	ch := newClickHouse(t)
+	now := at(30, 12, 0)
+	cameBack := []testutil.Event{
+		sees("ada", at(20, 9, 0), "/"), sees("ada", at(28, 9, 0), "/"), sees("bo", at(19, 9, 0), "/"), sees("bo", at(27, 9, 0), "/"),
+	}
+	var greeted, came []testutil.Event
+	for i := range 18 {
+		other := fmt.Sprint("other", i)
+		greeted, came = append(greeted, acts(other, at(21, 9, 5), "greeted")), append(came, sees(other, at(21, 9, 0), "/"))
+	}
+	for name, c := range map[string]struct {
+		outcome      *ideasv1.Outcome
+		before, late []testutil.Event
+	}{
+		"what one of them did":    {comesBack(), cameBack, []testutil.Event{acts("bo", at(19, 9, 5), "greeted")}},
+		"somebody else came back": {comesBack(), cameBack, []testutil.Event{sees("cy", at(21, 9, 0), "/"), sees("cy", at(29, 9, 0), "/")}},
+		"somebody else signed up": {
+			reaches(does("signup")),
+			[]testutil.Event{
+				sees("ada", at(20, 9, 0), "/"), acts("ada", at(20, 9, 10), "signup"), sees("bo", at(19, 9, 0), "/"), acts("bo", at(19, 9, 10), "signup"),
+				sees("cy", at(21, 9, 0), "/"),
+			},
+			[]testutil.Event{acts("cy", at(21, 9, 10), "signup")},
+		},
+		"others came, who all did what one of them did": {
+			reaches(does("signup")),
+			append(greeted,
+				sees("ada", at(19, 9, 0), "/"), acts("ada", at(19, 9, 5), "greeted"), acts("ada", at(19, 9, 10), "signup"),
+				sees("bo", at(20, 9, 0), "/"), acts("bo", at(20, 9, 10), "signup"),
+			),
+			came,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, id := shows(ch), project(t, ch, c.before)
+			page := func(token string, asked time.Time) (string, string) {
+				t.Helper()
+				page, next, err := s.List(t.Context(), id, "UTC", c.outcome, 1, token, asked)
+				if err != nil || len(page) != 1 {
+					t.Fatalf("a page of one has %v and the error %v", page, err)
+				}
+				return who(page[0]), next
+			}
+			first, token := page("", now)
+			for i := range c.late {
+				c.late[i].InsertTime = now
+			}
+			insert(t, ch, id, c.late)
+			if second, _ := page(token, now.Add(time.Hour)); first != "ada" || second != "bo" {
+				t.Errorf("the pages have %s and then %s, want ada and bo", first, second)
+			}
+		})
+	}
+}
+
 func TestPagesOfJourneys(t *testing.T) {
 	ch := newClickHouse(t)
 	now := at(30, 12, 0)

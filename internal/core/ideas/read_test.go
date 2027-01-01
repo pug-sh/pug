@@ -103,10 +103,12 @@ func project(t *testing.T, ch driver.Conn, events []testutil.Event) string {
 	return id
 }
 
+// insert has each event come in as it happened, unless it says when it did.
 func insert(t *testing.T, ch driver.Conn, project string, events []testutil.Event) {
 	t.Helper()
 	for i := range events {
 		events[i].ProjectID = project
+		events[i].InsertTime = cmp.Or(events[i].InsertTime, events[i].OccurTime)
 	}
 	testutil.InsertEvents(t.Context(), t, ch, events...)
 }

@@ -261,8 +261,11 @@ others do, which tells people apart the most. Those of whom nothing is left come
 came.
 
 **Pages.** All pages together have 40 people at most. They show the list as it was when the first one was
-asked for, which the token says, so nobody is on two of them or on none because others came meanwhile.
-After a day a token goes on in the list as it is by then.
+asked for, which the token says. Whoever came later isn't on it, and an event that came in later doesn't
+count, however long ago it happened (`storedBefore`). So nobody is on two pages or on none. One thing isn't
+kept: whom it looks at for coming back is found in `distinct_id_activity_states`, which doesn't say when an
+event came in. A late one can change that, mostly where more than 200 people came again. After a day a token
+goes on in the list as it is by then.
 
 **It names people,** so it takes the right to read profiles as well as the one to read ideas, and nothing
 of it goes into logs. Visitors without cookies are never on the list and only count among the others: that
