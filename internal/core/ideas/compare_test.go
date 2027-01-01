@@ -31,33 +31,33 @@ func TestSides(t *testing.T) {
 		name  string
 		as    activity
 		steps func(i int) []step
-		// how many did it, and how many chances the others had to do it
-		did, others float64
+		// how many did it, how many chances the others had to do it, and how many the others are
+		did, others, people float64
 	}{
 		{"nobody stands on both sides of a state", asActiveUntilThen, func(i int) []step {
 			if i%4 < 2 {
 				return []step{click(0, 0)}
 			}
 			return []step{click(0)}
-		}, n / 2, n / 2},
+		}, n / 2, n / 2, n / 2},
 		{"who does it later is one of the others until then", asActiveUntilThen, func(i int) []step {
 			if i%4 < 2 {
 				return []step{click(0, 0)}
 			}
 			return []step{click(0), click(second, 0)}
-		}, n, n / 2},
+		}, n, n / 2, n / 2},
 		{"each step before it is a chance, also where several are alike", asActiveUntilThen, func(i int) []step {
 			if i%4 < 2 {
 				return taken(13, 12) // the third of those after ten
 			}
 			return taken(14, 14)
-		}, n / 2, 2*n/2 + 4*n/2},
+		}, n / 2, 2*n/2 + 4*n/2, n},
 		{"so is each in the states before that", asActiveUntilThen, func(i int) []step {
 			if i%4 < 2 {
 				return taken(13, 12)
 			}
 			return taken(17, 16) // five steps where the first ones did it, and one where these did
-		}, n, 2*n/2 + 5*n/2 + n/2},
+		}, n, 2*n/2 + 5*n/2 + n/2, n + n/2},
 		{"who landed on it is on neither side", asActiveUntilThen, func(i int) []step {
 			switch i % 8 {
 			case 0, 1:
@@ -66,31 +66,46 @@ func TestSides(t *testing.T) {
 				return []step{page(0), click(second, 0)}
 			}
 			return []step{page(0), click(second)}
-		}, n / 4, n / 2},
+		}, n / 4, n / 2, n / 2},
+		{"landing is no chance", asActiveUntilThen, func(i int) []step {
+			if i%4 < 2 {
+				return []step{click(0, 0)}
+			}
+			return []step{page(0), click(second)}
+		}, n / 2, 0, 0},
 		{"over the day, only who never did it", asActiveAllDay, func(i int) []step {
 			if i%4 < 2 {
 				return []step{click(0), click(second, 0)}
 			}
 			return []step{click(0)}
-		}, n / 2, n / 2},
+		}, n / 2, n / 2, n / 2},
 		{"over the day, each step is a chance", asActiveAllDay, func(i int) []step {
 			if i%4 < 2 {
 				return taken(5, 1)
 			}
 			return taken(3, 3)
-		}, n / 2, 3 * n / 2},
+		}, n / 2, 3 * n / 2, n / 2},
+		{"over the day, landing is none, so who only landed had none", asActiveAllDay, func(i int) []step {
+			switch i % 8 {
+			case 0, 1:
+				return []step{page(0), click(second, 0)}
+			case 2, 3:
+				return []step{page(0), click(second), click(2 * second)}
+			}
+			return []step{page(0)}
+		}, n / 4, 2 * n / 4, 3 * n / 4},
 		{"doing it makes nobody's day longer", asActiveAllDay, func(i int) []step {
 			if i%4 < 2 {
 				return []step{click(0), click(11*minute, 0)}
 			}
 			return []step{click(0)}
-		}, n / 2, n / 2},
+		}, n / 2, n / 2, n / 2},
 		{"only within a group", asActiveUntilThen, func(i int) []step {
 			if i%4 == 0 {
 				return []step{click(0, 0)}
 			}
 			return []step{click(0)}
-		}, n / 4, n / 4},
+		}, n / 4, n / 4, n / 4},
 		{"beside others of its kind, after as many of them", asManyOfItsKind, func(i int) []step {
 			switch i % 8 {
 			case 0, 1: // the second one is it
@@ -101,25 +116,25 @@ func TestSides(t *testing.T) {
 				return []step{click(0).ofKind(), click(second)}
 			}
 			return []step{click(0), click(second)}
-		}, n / 4, n / 4},
+		}, n / 4, n / 4, n / 4},
 		{"who does it later is beside it until then", asManyOfItsKind, func(i int) []step {
 			if i%4 < 2 {
 				return []step{click(0, 0)}
 			}
 			return []step{click(0).ofKind(), click(second, 0).ofKind()}
-		}, n, n / 2},
+		}, n, n / 2, n / 2},
 		{"each of its kind before it is a chance, also where several are alike", asManyOfItsKind, func(i int) []step {
 			if i%4 < 2 {
 				return append(taken(13, 12), click(minute))
 			}
 			return append(taken(14, 14), click(minute))
-		}, n / 2, 2*n/2 + 4*n/2},
+		}, n / 2, 2*n/2 + 4*n/2, n},
 		{"from a hundred on, all are alike", asManyOfItsKind, func(i int) []step {
 			if i%4 < 2 {
 				return taken(151, 150)
 			}
 			return taken(120, 120)
-		}, n / 2, 50*n/2 + 20*n/2},
+		}, n / 2, 50*n/2 + 20*n/2, n},
 		{"over the day, only who did something else of its kind", itsKindAllDay, func(i int) []step {
 			switch i % 8 {
 			case 0, 1:
@@ -128,13 +143,13 @@ func TestSides(t *testing.T) {
 				return []step{click(0).ofKind(), click(second), click(2 * second).ofKind()}
 			}
 			return []step{click(0)}
-		}, n / 4, 2 * n / 4},
+		}, n / 4, 2 * n / 4, n / 4},
 		{"at first sight, everybody of every group", howeverActive, func(i int) []step {
 			if i%4 == 0 {
 				return []step{click(0), click(second), click(11*minute, 0)}
 			}
 			return []step{click(0)}
-		}, n / 4, 3 * n / 4},
+		}, n / 4, 3 * n / 4, 3 * n / 4},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -144,12 +159,12 @@ func TestSides(t *testing.T) {
 				a.walk(tt.steps(i), math.MaxUint32, c.narrowed)
 				c.arrivals = append(c.arrivals, a)
 			}
-			var did, others float64
+			var did, others, people float64
 			for _, cell := range c.compare(0, tt.as).of {
-				did, others = did+cell.did.n(), others+cell.others.n()
+				did, others, people = did+cell.did.n(), others+cell.others.n(), people+cell.people.n()
 			}
-			if did != tt.did || others != tt.others {
-				t.Errorf("%.0f did it beside %.0f chances of others, want %.0f beside %.0f", did, others, tt.did, tt.others)
+			if did != tt.did || others != tt.others || people != tt.people {
+				t.Errorf("%.0f did it beside %.0f chances of %.0f others, want %.0f beside %.0f of %.0f", did, others, people, tt.did, tt.others, tt.people)
 			}
 		})
 	}
@@ -375,6 +390,24 @@ func TestOnceEach(t *testing.T) {
 	}
 	if c.of[0].others != (side{40, 30}) {
 		t.Errorf("the cells themselves have %+v others now", c.of[0].others)
+	}
+}
+
+// Whoever only landed had no chance to do it, so beside them nothing shows over the whole day. But where each of the others
+// counts once, they do too: anybody can do something as they leave.
+func TestWhoOnlyLanded(t *testing.T) {
+	c := crowd{rates: everybody(1)}.with(1_000, 10, "iOS", page(0)).with(40, 50, "iOS", page(0), click(second, 0)).
+		with(enoughOthers-1, 50, "iOS", page(0), click(second))
+	if s := c.compare(0, asActiveAllDay).sides(1, nil); s.did != 40 || s.alike != 0 {
+		t.Errorf("%.0f of %.0f have others like them, want none of 40", s.alike, s.did)
+	}
+	c = c.with(40, 50, "iOS", page(0), click(second), click(2*second))
+	day := c.compare(0, asActiveAllDay)
+	if s := day.sides(1, nil); s.alike != 40 || math.Abs(s.others-0.5) > 1e-9 {
+		t.Errorf("beside %.0f of them, %.4f of the others came back, want half beside 40", s.alike, s.others)
+	}
+	if s := day.onceEach().sides(1, nil); s.alike != 40 || math.Abs(s.others-122.0/1_044) > 1e-9 {
+		t.Errorf("beside %.0f of them, %.4f of the others came back with each counted once, want 122 of 1,044 beside 40", s.alike, s.others)
 	}
 }
 

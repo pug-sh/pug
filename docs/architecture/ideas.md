@@ -67,9 +67,9 @@ chances to do it later, so without them only the less keen would be left, and an
 hold up.
 
 **Each of the others counts once for every step they took while they were as active**, since each step
-is a chance to do it. Keen people take more steps. If everybody counted once, those who did it would be
-a little keener than the others, whatever it was, and beside something that works strongly that is
-enough to hold up.
+is a chance to do it. Landing on a page isn't one. Keen people take more steps. If everybody counted
+once, those who did it would be a little keener than the others, whatever it was, and beside something
+that works strongly that is enough to hold up.
 
 **An idea whose event has filters** is compared within its kind of event. Beside those who opened the
 pricing page are people who had opened as many other pages by then, and beside those who took one
@@ -81,9 +81,10 @@ keen people count again. `others_same_kind` says which others a comparison has.
 
 **Coming back has a second comparison**, over the whole first day. It is with those who never did it
 that day and were active in as many stretches of ten minutes, each counted once for every step of that
-day. For those who did it, a stretch that holds nothing else doesn't count. An idea has to be ahead in
-both comparisons, and one of them is enough to say no. When they contradict each other, it depends on
-which one shows a lead:
+day. So whoever went no further than the page they landed on isn't among them. They had no chance to do
+anything, and they come back least. For those who did it, a stretch that holds nothing else doesn't
+count. An idea has to be ahead in both comparisons, and one of them is enough to say no. When they
+contradict each other, it depends on which one shows a lead:
 
 - **Only the whole day does, by a quarter or more.** Pug can't tell. It is so with something that ends
   a visit, such as signing up. Whoever does it does less afterwards than the others at that moment. If
@@ -97,8 +98,8 @@ which one shows a lead:
   a team after the wrong goal, and a wrong no costs it one idea.
 
 To go the other way, an idea has to be behind in both as well, and over the whole day also where each of
-the others counts once. Nobody leaves twice, however many steps they take. So whoever does something as
-they leave would look worse there than they are.
+the others counts once, with those who only landed. Anybody can do something as they leave, but nobody
+leaves twice, however many steps they take. So whoever does that would look worse than they are.
 
 **Two known limits.** Pug sees how keen somebody is only by how much they do. What keen people pick more
 often than others who have done as much looks good, though it means nothing. And of something that more

@@ -229,7 +229,7 @@ type cell struct {
 	did, others side // each of the others counts once for every chance they had to do it
 	squares     side // the same with each one's number of chances squared
 	people      side // and with each of them counted once
-	sure        int  // how many others the lower of their two rates reads
+	sure        int  // how many others who had a chance the lower of their two rates reads
 }
 
 func (c crowd) compare(idea int, as activity) cells {
@@ -276,14 +276,14 @@ func (c crowd) compare(idea int, as activity) cells {
 		}
 		a.other(idea, as, func(at state, chances int) {
 			i, known := cellAt[in(a, at)]
-			if !known || chances == 0 {
+			if !known {
 				return
 			}
 			n := float64(chances)
 			out.of[i].others = out.of[i].others.plus(a.reached, n)
 			out.of[i].squares = out.of[i].squares.plus(a.reached, n*n)
 			out.of[i].people = out.of[i].people.with(a.reached)
-			if a.draw < min(out.others.reached, out.others.not) {
+			if chances > 0 && a.draw < min(out.others.reached, out.others.not) {
 				out.of[i].sure++
 			}
 		})
@@ -293,19 +293,22 @@ func (c crowd) compare(idea int, as activity) cells {
 
 // other calls in with each state in which somebody was one of the others for an idea, and with how many chances they had
 // there to do it. Each step is one. Whoever takes more steps has more of them, and keen people take more, so if each of the
-// others counted once, those who did it would be keener than the others, just because they had more chances.
+// others counted once, those who did it would be keener than the others, just because they had more chances. Over the whole
+// day, whoever only landed is one of the others without any: they count only where each counts once.
 func (a *arrival) other(idea int, as activity, in func(at state, chances int)) {
 	d, did := a.deed(idea)
 	ofItsKind := a.beside(idea)
 	switch {
 	case as == asActiveUntilThen && did:
 		for _, s := range a.path[:d.at] {
-			in(s.at, int(s.steps))
+			in(s.at, int(s.chances))
 		}
-		in(a.path[d.at].at, int(d.before))
+		if d.before > 0 {
+			in(a.path[d.at].at, int(d.before))
+		}
 	case as == asActiveUntilThen:
 		for _, s := range a.path {
-			in(s.at, int(s.steps))
+			in(s.at, int(s.chances))
 		}
 	case as == asManyOfItsKind:
 		for class, from := 0, 0; from < ofItsKind; class++ {
@@ -318,15 +321,15 @@ func (a *arrival) other(idea int, as activity, in func(at state, chances int)) {
 		}
 	case did:
 	case as == asActiveAllDay:
-		in(stretchClass(a.day), a.steps())
-	case as == itsKindAllDay:
+		in(stretchClass(a.day), a.chances())
+	case as == itsKindAllDay && ofItsKind > 0:
 		in(stretchClass(a.day), ofItsKind)
 	case as == howeverActive:
 		in(0, 1)
 	}
 }
 
-// onceEach is the same cells with each of the others counted once, however many chances they had.
+// onceEach is the same cells with each of the others counted once, however many chances they had, or none.
 func (c cells) onceEach() cells {
 	c.of = slices.Clone(c.of)
 	for i := range c.of {

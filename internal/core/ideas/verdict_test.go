@@ -189,14 +189,26 @@ func TestTheLastThingOfADay(t *testing.T) {
 	}
 }
 
-// One in ten do it as they leave, keen or not, and it means nothing. Keen people take more steps, but nobody leaves twice.
+// One in ten do it as they leave, keen or not, and also who went no further than the page they landed on. It means nothing.
+// Keen people take more steps, but nobody leaves twice.
 func TestLeavingIsDoneOnce(t *testing.T) {
 	c := crowd{rates: everybody(1)}
-	for _, of := range []struct{ steps, back int }{{2, 20}, {8, 60}} {
-		c = c.with(200, of.back, "iOS", taken(of.steps, of.steps-1)...).with(1_800, of.back, "iOS", taken(of.steps, of.steps)...)
+	for _, of := range []struct{ people, steps, back int }{{3_000, 0, 10}, {2_000, 1, 20}, {2_000, 7, 60}} {
+		day := append([]step{page(0)}, taken(of.steps, of.steps)...)
+		c = c.with(9*of.people/10, of.back, "iOS", day...).with(of.people/10, of.back, "iOS", append(day, click(minute, 0))...)
 	}
 	if got := lookAtIdea(c, 0).everybody; got.verdict != ideasv1.Verdict_VERDICT_NO_DIFFERENCE {
 		t.Errorf("%v, want that it makes no difference, by %v", got.verdict, got.comparison)
+	}
+}
+
+// Most people go no further than the page they land on, and they come back least. So whoever did anything at all looks good
+// beside them, also over the whole day.
+func TestMostOnlyLand(t *testing.T) {
+	c := crowd{rates: everybody(1)}.with(6_000, 10, "iOS", page(0)).with(3_600, 30, "iOS", page(0), click(second), click(2*second)).
+		with(200, 30, "iOS", page(0), click(second, 0), click(2*second)).with(200, 30, "iOS", page(0), click(second), click(2*second, 0))
+	if got := lookAtIdea(c, 0).everybody; got.verdict != ideasv1.Verdict_VERDICT_ONLY_KEEN {
+		t.Errorf("verdict = %v, want that it only shows who is keen, by %v", got.verdict, got.comparison)
 	}
 }
 

@@ -45,24 +45,25 @@ type arrival struct {
 	group   int       // among the crowd's
 	reached bool
 	who     uint32  // a hash of the person, the same on each of their days
-	path    []phase // the states in which they took a step, in order
+	path    []phase // the states in which they had a chance to do something, in order
 	deeds   []deed
 	besides []uint16 // by idea, how many other things of its kind they did, until they did it
 	landed  uint64   // bit i: the page they landed on is what idea i says
 	day     int      // how many stretches they were active in
 }
 
-// phase is how many steps somebody took in a state.
+// phase is how many chances somebody had in a state. Each step they took there is one, except for landing: nobody does
+// anything by that.
 type phase struct {
-	at    state
-	steps uint16
+	at      state
+	chances uint16
 }
 
 // deed is an idea that somebody did.
 type deed struct {
 	idea   uint8
 	at     uint8  // where in the path they did it first
-	before uint16 // how many steps they had taken there by then
+	before uint16 // how many chances they had had there by then
 	rest   uint8  // how many of the day's stretches hold anything else
 }
 
@@ -95,12 +96,11 @@ func class(n int, bounds []int) state {
 func (a *arrival) walk(steps []step, until uint32, narrowed []uint64) {
 	const stretch = 10 * 60 * 1000
 	some := anyOf(narrowed)
-	var taken int
 	var landed bool
 	var done uint64       // what they did, or landed on
 	var onlyThat []uint64 // by stretch, the ideas that say all there is in it
 	last := uint32(0)
-	for _, s := range steps {
+	for taken, s := range steps {
 		if s.ms >= until {
 			break
 		}
@@ -119,17 +119,16 @@ func (a *arrival) walk(steps []step, until uint32, narrowed []uint64) {
 		} else {
 			onlyThat[len(onlyThat)-1] &= ideas
 		}
+		if lands {
+			continue
+		}
 		if at := stateOf(taken, len(onlyThat)); len(a.path) == 0 || at != a.path[len(a.path)-1].at {
 			a.path = append(a.path, phase{at: at})
 		}
 		here := &a.path[len(a.path)-1]
-		here.steps++
-		taken++
-		if lands {
-			continue
-		}
+		here.chances++
 		for first := ideas &^ done; first != 0; first &= first - 1 {
-			a.deeds = append(a.deeds, deed{idea: uint8(bits.TrailingZeros64(first)), at: uint8(len(a.path) - 1), before: here.steps - 1})
+			a.deeds = append(a.deeds, deed{idea: uint8(bits.TrailingZeros64(first)), at: uint8(len(a.path) - 1), before: here.chances - 1})
 		}
 		done |= ideas
 		for kind, ideas := range narrowed {
@@ -164,11 +163,11 @@ func anyOf(narrowed []uint64) uint64 {
 	return out
 }
 
-// steps is how many steps they took.
-func (a *arrival) steps() int {
+// chances is how many chances they had in all. Whoever only landed had none.
+func (a *arrival) chances() int {
 	n := 0
 	for _, s := range a.path {
-		n += int(s.steps)
+		n += int(s.chances)
 	}
 	return n
 }
