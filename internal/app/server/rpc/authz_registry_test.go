@@ -80,6 +80,9 @@ func TestPermissionRegistryRoleEntriesAreComplete(t *testing.T) {
 		if spec.Resource() == "" || spec.Action() == "" {
 			t.Errorf("role-gated entry %q must set resource and action", proc)
 		}
+		if resource, action, ok := spec.Also(); ok && (resource == "" || action == "") {
+			t.Errorf("role-gated entry %q must set the resource and action of its second permission", proc)
+		}
 		if spec.OrgSource() != authzspec.OrgFromMessage && spec.OrgSource() != authzspec.OrgFromProject {
 			t.Errorf("role-gated entry %q must set a valid orgSource", proc)
 		}

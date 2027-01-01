@@ -20,14 +20,15 @@ import (
 const testTimeout = 55 * time.Second
 
 type Server struct {
-	service *coreideas.Service
-	nightly func(context.Context) (time.Time, error)
+	service  *coreideas.Service
+	journeys *coreideas.Journeys
+	nightly  func(context.Context) (time.Time, error)
 }
 
 // NewServer serves ideas. nightly says when the job that tests everybody's began its last run that worked, which is zero when
 // none has.
-func NewServer(service *coreideas.Service, nightly func(context.Context) (time.Time, error)) *Server {
-	return &Server{service: service, nightly: nightly}
+func NewServer(service *coreideas.Service, journeys *coreideas.Journeys, nightly func(context.Context) (time.Time, error)) *Server {
+	return &Server{service: service, journeys: journeys, nightly: nightly}
 }
 
 func (s *Server) List(ctx context.Context, _ *connect.Request[ideasv1.ListRequest]) (*connect.Response[ideasv1.ListResponse], error) {
@@ -101,6 +102,19 @@ func (s *Server) Test(ctx context.Context, req *connect.Request[ideasv1.TestRequ
 		return nil, ideaError(err)
 	}
 	return connect.NewResponse(ideasv1.TestResponse_builder{Idea: idea}.Build()), nil
+}
+
+func (s *Server) ListJourneys(ctx context.Context, req *connect.Request[ideasv1.ListJourneysRequest]) (*connect.Response[ideasv1.ListJourneysResponse], error) {
+	principal, err := rpc.MustGetPrincipalWithProject(ctx)
+	if err != nil {
+		return nil, err
+	}
+	journeys, next, err := s.journeys.List(ctx, principal.Project.ID, principal.Project.ReportingTimezone,
+		req.Msg.GetOutcome(), int(req.Msg.GetPageSize()), req.Msg.GetPageToken(), time.Now())
+	if err != nil {
+		return nil, ideaError(err)
+	}
+	return connect.NewResponse(ideasv1.ListJourneysResponse_builder{Journeys: journeys, NextPageToken: &next}.Build()), nil
 }
 
 // ideaError translates a service error into words for the page, which shows them. The service logged and recorded any

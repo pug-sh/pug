@@ -286,9 +286,10 @@ func start(ctx context.Context, d *deps) error {
 		audiencesrpc.NewServer(coreaudiences.NewService(d.pgW, d.ch)), handlerOpts)
 	goalsSvc := coregoals.NewService(d.pgW, insightsExecutor)
 	ideasSvc := coreideas.NewService(d.pgW, insightsExecutor, goalsSvc)
+	profilesSvc := coreprofiles.NewService(d.pgW, d.ch).WithLimitedReader(insightsExecutor)
 	ideasJob := cron.NewState(d.pgRo, d.pgW, cron.JobIdeas)
 	ideasPath, ideasHandler := ideasv1connect.NewIdeasServiceHandler(
-		ideasrpc.NewServer(ideasSvc, func(ctx context.Context) (time.Time, error) {
+		ideasrpc.NewServer(ideasSvc, coreideas.NewJourneys(ideasSvc, profilesSvc), func(ctx context.Context) (time.Time, error) {
 			return ideasJob.LastRun(ctx, cron.TaskTestIdeas)
 		}), handlerOpts)
 	trackingHealthSvc := coretrackinghealth.NewService(d.ch, releasesSvc)
@@ -319,7 +320,6 @@ func start(ctx context.Context, d *deps) error {
 		findingsrpc.NewServer(findingsSvc, weeksSvc), handlerOpts)
 	activityPath, activityHandler := activityv1connect.NewActivityServiceHandler(
 		activityrpc.NewServer(d.ch, insightsSvc, dbread.New(d.pgRo)), handlerOpts)
-	profilesSvc := coreprofiles.NewService(d.pgW, d.ch).WithLimitedReader(insightsExecutor)
 	sharedProfilesPath, sharedProfilesHandler := profilesv1connect.NewProfilesServiceHandler(
 		sharedprofilesrpc.NewServer(profilesSvc, insightsSvc), handlerOpts)
 

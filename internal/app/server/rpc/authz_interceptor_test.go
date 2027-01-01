@@ -464,6 +464,14 @@ func TestAuthzInterceptorRegistryEntriesEnforced(t *testing.T) {
 	}
 }
 
+// Journeys name people, so whoever lists them has to be allowed to read profiles, should a role ever not be.
+func TestJourneysTakeTheRightToReadProfiles(t *testing.T) {
+	spec := permissionRegistry["/dashboard.ideas.v1.IdeasService/ListJourneys"]
+	if resource, action, ok := spec.Also(); !ok || resource != authz.ResourceProfile || action != authz.ActionRead {
+		t.Errorf("beside ideas they take (%q, %q, %v), want to read profiles", resource, action, ok)
+	}
+}
+
 // TestRoleGatedAdminOnlyRPCs pins the admin-only control-plane RPCs: a member is
 // denied and an admin allowed. adminOnly is an INDEPENDENT oracle (separate from
 // the policy), so a (resource, action) drift that downgrades one of these to
@@ -582,11 +590,12 @@ func TestRoleGatedRPCsAreGated(t *testing.T) {
 		"/shared.profiles.v1.ProfilesService/Delete":                  true,
 		"/shared.profiles.v1.ProfilesService/DeleteDataSubject":       true,
 
-		"/dashboard.ideas.v1.IdeasService/List":   true,
-		"/dashboard.ideas.v1.IdeasService/Create": true,
-		"/dashboard.ideas.v1.IdeasService/Update": true,
-		"/dashboard.ideas.v1.IdeasService/Delete": true,
-		"/dashboard.ideas.v1.IdeasService/Test":   true,
+		"/dashboard.ideas.v1.IdeasService/List":         true,
+		"/dashboard.ideas.v1.IdeasService/Create":       true,
+		"/dashboard.ideas.v1.IdeasService/Update":       true,
+		"/dashboard.ideas.v1.IdeasService/Delete":       true,
+		"/dashboard.ideas.v1.IdeasService/Test":         true,
+		"/dashboard.ideas.v1.IdeasService/ListJourneys": true,
 
 		"/dashboard.endpoints.v1.EndpointsService/List":   true,
 		"/dashboard.endpoints.v1.EndpointsService/Create": true,

@@ -222,6 +222,55 @@ vain earlier that day. Any other run can't tell whether the job works. `List` re
 is unset or days old, the job doesn't run or tests nothing, so ideas are tested only when somebody asks
 for it, and the app says so.
 
+## A few people who got there
+
+Most projects have too few people for any answer. Until they have enough, `ListJourneys` shows a few who
+got to an outcome, each with what they did before, and that is where somebody gets an idea of their own.
+It stores nothing (`journeys.go`, and `journey.go` for what is told of a day).
+
+**Who is shown.** It looks at the last 90 days.
+
+- **Coming back:** new people who came again 24 hours later or after that, with their first 24 hours.
+  Those who did so in the second week are first, and then whoever came last.
+- **An event on the same day:** people who did it for the first time ever, on a day on which they had
+  come, with that day until then. Whoever did it last is first.
+
+It never begins with whoever came back most often. In a small project that is the team itself, and it was
+also there first, so it comes at the end. Who reached an event, and when, is the same as in a test
+(`addReached`). Unlike in a test, people of a project's first 28 days and of the last 14 are there too,
+since nothing is compared.
+
+**What is told** is at most four things, in the order in which they first did them, each with how many
+times. Left out is:
+
+- Where they landed. It is in `arrival`, with the channel, the referrer and the campaign.
+- What a site or an app sends of itself, and what doesn't say what somebody did: `goals.NotSuggested`,
+  `goals.ComesByItself` and `silent`. So are buttons, pages and screens without a name, and any with an
+  email address in it.
+- What more than 9 in 10 others do too. When the outcome is coming back, the others are the 200 people who
+  came last, with their first 24 hours. When it is an event, they are 200 visits of the last 28 days. With
+  fewer than ten of them nothing is left out for this.
+- What came within a second of something that says more, each time. A button's event says more than the
+  button, a page's event more than the page, and a button more than the page it opens.
+
+When more than four are left, events come before pages, screens and buttons, and then what about half of the
+others do, which tells people apart the most. Those of whom nothing is left come last, with only how they
+came.
+
+**Pages.** All pages together have 40 people at most. They show the list as it was when the first one was
+asked for, which the token says, so nobody is on two of them or on none because others came meanwhile.
+After a day a token goes on in the list as it is by then.
+
+**It names people,** so it takes the right to read profiles as well as the one to read ideas, and nothing
+of it goes into logs. A visitor without cookies has no profile, and comes with their id and place instead.
+Whoever was deleted isn't shown, though their events may still be there.
+
+Each call reads the events again, since a first day can still be going on. An event needs five queries and
+coming back four, and then each person on the page is looked up. People are found first and their ids put
+into the next query, which then reads only what is theirs. ClickHouse takes no query of more than 256 KiB,
+so somebody with more than 100 ids is left out, and where all of them have many, fewer than 200 are looked
+at. At most 2,000 events of a day are read.
+
 ## Limits
 
 - **50 ideas.** `Create` locks the project's row, so two people can't both add the last one, and an
@@ -232,7 +281,7 @@ for it, and the app says so.
 ## Who can use it
 
 Viewers read, members write ideas down and test them, and admins inherit (`authz.ResourceIdea`). It
-takes a person who is signed in.
+takes a person who is signed in. `ListJourneys` names people, so it takes `authz.ResourceProfile` too.
 
 Private keys and apps connected over MCP only read them, through `shared.ideas.v1` (the tool
 `list_ideas`). It says less than the app's API, since an assistant passes on whatever it reads: the two

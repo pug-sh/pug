@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"connectrpc.com/otelconnect"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/xid"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
@@ -27,6 +29,7 @@ import (
 	coreideas "github.com/pug-sh/pug/internal/core/ideas"
 	"github.com/pug-sh/pug/internal/core/insights"
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
+	"github.com/pug-sh/pug/internal/core/profiles"
 	commonerrorsv1 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	ideasv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1"
@@ -45,12 +48,15 @@ type office struct {
 	project string
 	tokens  map[string]string // by person
 	query   func(context.Context) error
+	mu      sync.Mutex
 	args    []any // of all queries
 	nightly func() (time.Time, error)
 }
 
 // EachRow answers each ClickHouse query with no rows.
 func (o *office) EachRow(ctx context.Context, _, _, _ string, args []any, _ func(driver.Rows) error) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
 	o.args = append(o.args, args...)
 	return o.query(ctx)
 }
@@ -96,8 +102,9 @@ func open(t *testing.T) *office {
 	if err != nil {
 		t.Fatal(err)
 	}
+	service := coreideas.NewService(o.pg, o, goals.NewService(o.pg, nil))
 	path, handler := ideasv1connect.NewIdeasServiceHandler(
-		NewServer(coreideas.NewService(o.pg, o, goals.NewService(o.pg, nil)), func(context.Context) (time.Time, error) { return o.nightly() }),
+		NewServer(service, coreideas.NewJourneys(service, profiles.NewService(nil, nil)), func(context.Context) (time.Time, error) { return o.nightly() }),
 		rpc.HandlerOptions(otel, authorizer, coreorgs.NewService(o.pg, o.pg, nil)))
 	mux := http.NewServeMux()
 	mux.Handle(path, authn.NewMiddleware(rpc.WithJWTAuth(key, dbread.New(o.pg))).Wrap(handler))
@@ -300,4 +307,66 @@ func TestListSaysWhenPugTestedLast(t *testing.T) {
 	o.nightly = func() (time.Time, error) { return time.Time{}, errors.New("no Postgres here") }
 	_, err := ask(t, o, "viewer", o.client.List, &ideasv1.ListRequest{})
 	wantRefusal(t, "List without the job's state", err, connect.CodeInternal, "INTERNAL", "internal error")
+}
+
+// It names people, whom every role may look up in Profiles.
+func TestJourneysForEveryRole(t *testing.T) {
+	o := open(t)
+	o.exec(t, "update projects set reporting_timezone = 'Asia/Kolkata' where id = $1", o.project)
+	signup := ideasv1.ListJourneysRequest_builder{Outcome: before(nil).GetOutcome()}.Build()
+	for _, person := range []string{"viewer", "member", "demo"} {
+		if got, err := ask(t, o, person, o.client.ListJourneys, signup); err != nil || len(got.GetJourneys()) != 0 || got.GetNextPageToken() != "" {
+			t.Errorf("the %s sees %v, %v, want nobody", person, got, err)
+		}
+	}
+	if !slices.Contains(o.args, any("Asia/Kolkata")) {
+		t.Errorf("the queries have the arguments %v, want the project's time zone among them", o.args)
+	}
+
+	o.query = func(context.Context) error {
+		return &insights.LimitError{Reason: commonerrorsv1.ErrorReason_ERROR_REASON_QUERY_TOO_SLOW, Message: "It ran too long."}
+	}
+	_, err := ask(t, o, "viewer", o.client.ListJourneys, signup)
+	wantRefusal(t, "journeys over a limit", err, connect.CodeResourceExhausted, "QUERY_TOO_SLOW", "It ran too long.")
+}
+
+// Each page is as long as asked, and the next one goes on where it ended.
+func TestPagesOfJourneys(t *testing.T) {
+	if testing.Short() {
+		t.Skip("requires ClickHouse")
+	}
+	ch := testutil.SetupClickHouse(t).Conn
+	service := coreideas.NewService(nil, insights.NewExecutor(ch), nil)
+	server := NewServer(service, coreideas.NewJourneys(service, profiles.NewService(nil, ch)), nil)
+	project := dbread.Project{ID: xid.New().String()}
+	var events []testutil.Event
+	for i, who := range []string{"cy", "bo", "ada"} {
+		came := time.Now().Add(-time.Duration(40-i) * 24 * time.Hour)
+		for _, e := range []testutil.Event{{Kind: "page_view", OccurTime: came}, {Kind: "page_view", OccurTime: came.Add(8 * 24 * time.Hour)}} {
+			e.EventID, e.SessionID, e.ProjectID, e.DistinctID = uuid.NewString(), uuid.NewString(), project.ID, who
+			events = append(events, e)
+		}
+	}
+	testutil.InsertEvents(t.Context(), t, ch, events...)
+	ctx := authn.SetInfo(t.Context(), &rpc.Principal{Project: &project})
+	var token string
+	for _, want := range [][]string{{"ada", "bo"}, {"cy"}} {
+		resp, err := server.ListJourneys(ctx, connect.NewRequest(ideasv1.ListJourneysRequest_builder{
+			Outcome: ideasv1.Outcome_builder{SecondWeekReturn: &ideasv1.SecondWeekReturn{}}.Build(), PageSize: proto.Int32(2), PageToken: &token,
+		}.Build()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, j := range resp.Msg.GetJourneys() {
+			got = append(got, j.GetProfile().GetId())
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("a page of 2 has %q, want %q", got, want)
+		}
+		token = resp.Msg.GetNextPageToken()
+	}
+	if token != "" {
+		t.Errorf("the last page leads to %q, want no further page", token)
+	}
 }

@@ -1,0 +1,718 @@
+package ideas
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"buf.build/go/protovalidate"
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/google/uuid"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/pug-sh/pug/internal/autoprop"
+	"github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/profiles"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	ideasv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1"
+	"github.com/pug-sh/pug/internal/testutil"
+)
+
+// shows is a Journeys that reads from ch.
+func shows(ch driver.Conn) *Journeys {
+	return NewJourneys(reads(insights.NewExecutor(ch)), profiles.NewService(nil, ch))
+}
+
+// everybody is the people of all pages.
+func (j *Journeys) everybody(t *testing.T, project string, outcome *ideasv1.Outcome, now time.Time) []*ideasv1.Journey {
+	t.Helper()
+	var everybody []*ideasv1.Journey
+	for token := ""; ; {
+		page, next, err := j.List(t.Context(), project, now.Location().String(), outcome, 20, token, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		everybody = append(everybody, page...)
+		if next == "" {
+			return everybody
+		}
+		token = next
+	}
+}
+
+// who is somebody's id as the tests have it.
+func who(j *ideasv1.Journey) string {
+	return cmp.Or(j.GetCookielessVisitor().GetDistinctId(), j.GetProfile().GetExternalId(), j.GetProfile().GetId())
+}
+
+// story says when somebody came, on how many days they came again or how long they took, and what they did.
+func story(j *ideasv1.Journey) string {
+	words := []string{j.GetStartTime().AsTime().Format("2 15:04")}
+	if j.GetReturnDayCount() != 0 {
+		words = append(words, fmt.Sprint("back on ", j.GetReturnDayCount()))
+	}
+	if j.HasOutcomeTime() {
+		words = append(words, fmt.Sprint("after ", j.GetOutcomeTime().AsTime().Sub(j.GetStartTime().AsTime())))
+	}
+	return strings.Join(append(words, told(j.GetSteps())...), ", ")
+}
+
+// showScenes checks the stories of each scene's people.
+func showScenes(t *testing.T, outcome *ideasv1.Outcome, now time.Time, scenes []scene) {
+	t.Helper()
+	ch := newClickHouse(t)
+	everybody := shows(ch).everybody(t, stage(t, ch, scenes), outcome, now)
+	if len(everybody) == mostShown {
+		t.Fatal("some scenes may be past the last page")
+	}
+	for i, c := range scenes {
+		t.Run(c.name, func(t *testing.T) {
+			var got []string
+			for _, j := range everybody {
+				if strings.HasSuffix(who(j), fmt.Sprint(" of scene ", i)) {
+					got = append(got, story(j))
+				}
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("the journeys are %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// says is an event with a property of the project's own, or one that an SDK sends as such.
+func says(e testutil.Event, property, value string) testutil.Event {
+	e.Custom = map[string]string{property: value}
+	return e
+}
+
+func TestWhoCameBack(t *testing.T) {
+	back := sees("ada", at(18, 12, 0), "/")
+	showScenes(t, comesBack(), at(30, 12, 0), []scene{
+		{
+			name: "on two days of the second week and a later one",
+			did: []testutil.Event{
+				sees("ada", at(1, 9, 0), "/"), sees("ada", at(8, 9, 0), "/"), sees("ada", at(8, 10, 0), "/"), sees("ada", at(9, 9, 0), "/"),
+				sees("ada", at(20, 9, 0), "/"),
+			},
+			want: []string{"1 09:00, back on 3"},
+		},
+		{
+			name: "24 hours later",
+			did:  []testutil.Event{sees("ada", at(25, 9, 0), "/"), sees("ada", at(26, 9, 0), "/")},
+			want: []string{"25 09:00, back on 1"},
+		},
+		{
+			name: "a minute too early for that",
+			did:  []testutil.Event{sees("ada", at(25, 9, 0), "/"), sees("ada", at(26, 8, 59), "/")},
+		},
+		{
+			name: "first here within the 90 days",
+			did:  []testutil.Event{sees("ada", at(-60, 0, 0), "/"), back},
+			want: []string{"30 00:00, back on 1"}, // of December
+		},
+		{
+			name: "first here before them",
+			did:  []testutil.Event{sees("ada", at(-61, 23, 58), "/"), back},
+		},
+		{
+			name: "a server knew them before the 90 days",
+			did:  []testutil.Event{acts("ada", at(-61, 9, 0), "signup"), sees("ada", at(10, 9, 0), "/"), back},
+		},
+		{
+			name: "a server knew them first",
+			did:  []testutil.Event{acts("ada", at(9, 9, 0), "signup"), sees("ada", at(10, 9, 0), "/"), sees("ada", at(11, 8, 59), "/"), back},
+			want: []string{"10 09:00, back on 1"},
+		},
+		{
+			name: "only a server's event later",
+			did:  []testutil.Event{sees("ada", at(10, 9, 0), "/"), acts("ada", at(18, 9, 0), "invoice_paid")},
+		},
+		{
+			name: "a bot later",
+			did:  []testutil.Event{sees("ada", at(10, 9, 0), "/"), with(sees("ada", at(18, 9, 0), "/"), autoprop.PropBot, "true")},
+		},
+		{
+			name: "without cookies",
+			did:  []testutil.Event{sees("cookieless-a", at(10, 9, 0), "/"), sees("cookieless-a", at(18, 9, 0), "/")},
+		},
+		{
+			name:     "under another id",
+			did:      []testutil.Event{sees("ada", at(10, 9, 0), "/"), sees("ada@example.com", at(18, 9, 0), "/")},
+			signedIn: "ada@example.com",
+			want:     []string{"10 09:00, back on 1"},
+		},
+		{
+			name: "opening an app again",
+			did:  []testutil.Event{acts("ada", at(10, 9, 0), "app_open"), acts("ada", at(18, 9, 0), "app_open")},
+			want: []string{"10 09:00, back on 1"},
+		},
+	})
+}
+
+func TestFirstDays(t *testing.T) {
+	back := sees("ada", at(18, 12, 0), "/")
+	screen := func(t time.Time, property, name string) testutil.Event {
+		return says(acts("ada", t, "screen_view"), property, name)
+	}
+	press := func(t time.Time, text string) testutil.Event { return says(acts("ada", t, "click"), "text", text) }
+	showScenes(t, comesBack(), at(30, 12, 0), []scene{
+		{
+			name: "what they did within 24 hours",
+			did: []testutil.Event{
+				sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 5), "product_viewed"), acts("ada", at(11, 8, 59), "add_to_cart"),
+				acts("ada", at(11, 9, 0), "purchase"), back,
+			},
+			want: []string{"10 09:00, back on 1, product_viewed, add_to_cart"},
+		},
+		{
+			name: "nothing from before they came",
+			did: []testutil.Event{
+				acts("ada", at(10, 8, 59), "signup"), sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 5), "product_viewed"), back,
+			},
+			want: []string{"10 09:00, back on 1, product_viewed"},
+		},
+		{
+			name: "in the millisecond they came",
+			did:  []testutil.Event{sees("ada", at(10, 9, 0), "/pricing"), acts("ada", at(10, 9, 0), "product_viewed"), back},
+			want: []string{"10 09:00, back on 1, product_viewed"},
+		},
+		{
+			name: "under two ids",
+			did: []testutil.Event{
+				sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 5), "product_viewed"), acts("ada@example.com", at(10, 9, 10), "product_viewed"), back,
+			},
+			signedIn: "ada@example.com",
+			want:     []string{"10 09:00, back on 1, product_viewed x2"},
+		},
+		{
+			name:   "stored three times",
+			did:    []testutil.Event{sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 5), "product_viewed"), back},
+			copies: 2,
+			want:   []string{"10 09:00, back on 1, product_viewed"},
+		},
+		{
+			name: "two at once",
+			did: []testutil.Event{
+				sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 5), "product_viewed"), acts("ada", at(10, 9, 5), "product_viewed"), back,
+			},
+			want: []string{"10 09:00, back on 1, product_viewed x2"},
+		},
+		{
+			name: "pages with a slash at their end and without",
+			did: []testutil.Event{
+				sees("ada", at(10, 9, 0), "/pricing"), sees("ada", at(10, 9, 5), "/pricing/"), sees("ada", at(10, 9, 6), "/docs/"),
+				sees("ada", at(10, 9, 7), "/docs"), sees("ada", at(10, 9, 8), "/"), back,
+			},
+			want: []string{"10 09:00, back on 1, page_view /docs /docs/ x2"},
+		},
+		{
+			name: "an app's screens",
+			did: []testutil.Event{
+				acts("ada", at(10, 9, 0), "app_open"), screen(at(10, 9, 1), "screenName", "Home"), screen(at(10, 9, 5), "screenName", "Plans"),
+				screen(at(10, 9, 6), "screen_name", "Offers"), screen(at(10, 9, 7), "title", "Help"), back,
+			},
+			want: []string{"10 09:00, back on 1, screen_view Plans, screen_view Offers"},
+		},
+		{
+			name: "a button, and a text that is none",
+			did: []testutil.Event{
+				sees("ada", at(10, 9, 0), "/"), press(at(10, 9, 5), strings.Repeat("\u767b", 40)), press(at(10, 9, 6), strings.Repeat("a", 41)),
+				acts("ada", at(10, 9, 7), "click"), back,
+			},
+			want: []string{"10 09:00, back on 1, click " + strings.Repeat("\u767b", 40)},
+		},
+		{
+			name: "what they searched for",
+			did:  []testutil.Event{sees("ada", at(10, 9, 0), "/"), says(acts("ada", at(10, 9, 5), "search"), "query", "hedgehog"), back},
+			want: []string{"10 09:00, back on 1, search hedgehog"},
+		},
+		{
+			name: "nothing that comes by itself or doesn't say what they did",
+			did: []testutil.Event{
+				sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 5), "video_started"), acts("ada", at(10, 9, 6), "video_play"),
+				acts("ada", at(10, 9, 7), "chat_message_received"), acts("ada", at(10, 9, 8), "scroll"), acts("ada", at(10, 9, 9), "video_heartbeat"),
+				back,
+			},
+			want: []string{"10 09:00, back on 1, video_started"},
+		},
+	})
+}
+
+func TestWhoReachedAnEvent(t *testing.T) {
+	showScenes(t, reaches(does("signup")), at(30, 12, 0), []scene{
+		{
+			name: "with what they did before",
+			did: []testutil.Event{
+				sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 5), "product_viewed"), acts("ada", at(10, 9, 10), "signup"),
+				acts("ada", at(10, 9, 15), "invite_sent"),
+			},
+			want: []string{"10 09:00, after 10m0s, product_viewed"},
+		},
+		{
+			name: "only the first time",
+			did: []testutil.Event{
+				sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 10), "signup"), sees("ada", at(12, 9, 0), "/"), acts("ada", at(12, 9, 20), "signup"),
+			},
+			want: []string{"10 09:00, after 10m0s"},
+		},
+		{
+			name: "for the first time before the 90 days",
+			did:  []testutil.Event{acts("ada", at(-300, 9, 0), "signup"), sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 10), "signup")},
+		},
+		{
+			name: "today",
+			did:  []testutil.Event{sees("ada", at(30, 9, 0), "/"), acts("ada", at(30, 9, 10), "signup")},
+			want: []string{"30 09:00, after 10m0s"},
+		},
+		{
+			name: "as they came",
+			did:  []testutil.Event{sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 0), "signup")},
+			want: []string{"10 09:00, after 0s"},
+		},
+		{
+			name: "before they came",
+			did:  []testutil.Event{acts("ada", at(10, 8, 58), "signup"), sees("ada", at(10, 9, 0), "/")},
+		},
+		{
+			name: "on another day than they came",
+			did:  []testutil.Event{sees("ada", at(10, 9, 0), "/"), acts("ada", at(11, 9, 0), "signup")},
+		},
+		{
+			name: "past midnight",
+			did:  []testutil.Event{sees("ada", at(10, 23, 57), "/"), sees("ada", at(11, 0, 1), "/pricing"), acts("ada", at(11, 0, 2), "signup")},
+			want: []string{"11 00:01, after 1m0s"},
+		},
+		{
+			name:     "under another id",
+			did:      []testutil.Event{sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 5), "search"), acts("ada@example.com", at(10, 9, 10), "signup")},
+			signedIn: "ada@example.com",
+			want:     []string{"10 09:00, after 10m0s, search"},
+		},
+		{
+			name: "without cookies",
+			did:  []testutil.Event{sees("cookieless-a", at(10, 9, 0), "/"), acts("cookieless-a", at(10, 9, 10), "signup")},
+			want: []string{"10 09:00, after 10m0s"},
+		},
+		{
+			name: "a bot",
+			did:  []testutil.Event{with(sees("ada", at(10, 9, 0), "/"), autoprop.PropBot, "true"), acts("ada", at(10, 9, 10), "signup")},
+		},
+	})
+}
+
+// Landing on a page isn't opening it, here as in a test.
+func TestWhoOpenedAPage(t *testing.T) {
+	showScenes(t, reaches(does("page_view", is("$pathname", "/pricing"))), at(30, 12, 0), []scene{
+		{
+			name: "from another page",
+			did:  []testutil.Event{sees("ada", at(10, 9, 0), "/"), sees("ada", at(10, 9, 5), "/docs"), sees("ada", at(10, 9, 10), "/pricing")},
+			want: []string{"10 09:00, after 10m0s, page_view /docs /docs/"},
+		},
+		{
+			name: "only by landing on it",
+			did:  []testutil.Event{sees("ada", at(10, 9, 0), "/pricing"), sees("ada", at(10, 9, 5), "/docs")},
+		},
+		{
+			name: "on a later day than they landed on it",
+			did:  []testutil.Event{sees("ada", at(10, 9, 0), "/pricing"), sees("ada", at(12, 9, 0), "/"), sees("ada", at(12, 9, 10), "/pricing")},
+			want: []string{"12 09:00, after 10m0s"},
+		},
+	})
+}
+
+// Days are the project's: in India one begins at 18:30 UTC.
+func TestJourneysByTheProjectsClock(t *testing.T) {
+	t.Run("coming back", func(t *testing.T) {
+		showScenes(t, comesBack(), inIndia(30, 12, 0), []scene{{
+			name: "before and after midnight",
+			did:  []testutil.Event{sees("ada", inIndia(10, 9, 0), "/"), sees("ada", inIndia(18, 23, 30), "/"), sees("ada", inIndia(19, 0, 30), "/")},
+			want: []string{"10 03:30, back on 2"},
+		}})
+	})
+	t.Run("an event", func(t *testing.T) {
+		showScenes(t, reaches(does("signup")), inIndia(30, 12, 0), []scene{
+			{
+				name: "before and after midnight",
+				did:  []testutil.Event{sees("ada", inIndia(10, 23, 58), "/"), acts("ada", inIndia(11, 0, 5), "signup")},
+			},
+			{
+				name: "on one day in India, and on two in UTC",
+				did:  []testutil.Event{sees("ada", inIndia(10, 5, 0), "/"), acts("ada", inIndia(10, 6, 0), "signup")},
+				want: []string{"9 23:30, after 1h0m0s"},
+			},
+		})
+	})
+}
+
+func TestHowTheyCame(t *testing.T) {
+	ch := newClickHouse(t)
+	from := func(e testutil.Event, channel, referrer, source, campaign string) testutil.Event {
+		return with(with(with(with(e, "$channel", channel), "$referrerDomain", referrer), "$utmSource", source), "$utmCampaign", campaign)
+	}
+	screen := func(who, name string) testutil.Event {
+		return says(acts(who, at(10, 9, 1), "screen_view"), "screenName", name)
+	}
+	page := from(sees("page", at(10, 9, 0), "/pricing/"), "Email", "mail.example.com", "newsletter", "spring")
+	sent := sees("sent by a server", at(10, 9, 0), "/")
+	sent.SessionID = uuid.Nil.String()
+	id := project(t, ch, []testutil.Event{
+		page, from(sees("page", at(10, 9, 5), "/docs"), "Direct", "", "", ""),
+		acts("screen", at(10, 9, 0), "app_open"), screen("screen", "Home"),
+		acts("nothing", at(10, 9, 0), "app_open"),
+		acts("nameless", at(10, 9, 0), "app_open"), screen("nameless", " "),
+		sees("address", at(10, 9, 0), "/u/ada@example.com"),
+		from(sees("garbled", at(10, 9, 0), "/"), "Paid Search", "", "caf\xe9", "caf\xe9"),
+		with(with(with(sees("cookieless-a", at(10, 9, 0), "/"), "$country", "India"), "$region", "Karnataka"), "$city", "Bengaluru"),
+		acts("page", at(10, 9, 10), "signup"), acts("screen", at(10, 9, 10), "signup"), acts("nothing", at(10, 9, 10), "signup"),
+		acts("nameless", at(10, 9, 10), "signup"), acts("address", at(10, 9, 10), "signup"), acts("garbled", at(10, 9, 10), "signup"),
+		acts("cookieless-a", at(10, 9, 10), "signup"), sent, acts("sent by a server", at(10, 9, 10), "signup"),
+	})
+	got := map[string]*ideasv1.Journey{}
+	for _, j := range shows(ch).everybody(t, id, reaches(does("signup")), at(30, 12, 0)) {
+		got[who(j)] = j
+	}
+	arrival := func(channel, referrer, source, campaign string, landing *commonv1.EventFilter) *ideasv1.Arrival {
+		return ideasv1.Arrival_builder{
+			Channel: &channel, ReferrerDomain: &referrer, UtmSource: &source, UtmCampaign: &campaign, Landing: landing,
+		}.Build()
+	}
+	pages := func(paths ...string) *commonv1.EventFilter {
+		f := in("$pathname", paths...)
+		f.SetSource(commonv1.PropertySource_PROPERTY_SOURCE_AUTO)
+		return does("page_view", f)
+	}
+	home := is("screenName", "Home")
+	home.SetSource(commonv1.PropertySource_PROPERTY_SOURCE_CUSTOM)
+	for name, want := range map[string]*ideasv1.Arrival{
+		"page":         arrival("Email", "mail.example.com", "newsletter", "spring", pages("/pricing", "/pricing/")),
+		"screen":       arrival("", "", "", "", does("screen_view", home)),
+		"nothing":      arrival("", "", "", "", nil),
+		"nameless":     arrival("", "", "", "", nil),
+		"address":      arrival("", "", "", "", nil),
+		"garbled":      arrival("Paid Search", "", "caf\ufffd", "caf\ufffd", pages("/")),
+		"cookieless-a": arrival("", "", "", "", pages("/")),
+	} {
+		if !proto.Equal(got[name].GetArrival(), want) {
+			t.Errorf("%s came by %v, want %v", name, got[name].GetArrival(), want)
+		}
+		if err := protovalidate.Validate(got[name]); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	if s := got["page"].GetSessionId(); s != page.SessionID {
+		t.Errorf("the session is %s, want the one they came with, %s", s, page.SessionID)
+	}
+	if s := got["sent by a server"].GetSessionId(); s != "" {
+		t.Errorf("without a session it is %s, want none", s)
+	}
+	if p := got["page"].GetProfile(); got["page"].HasCookielessVisitor() || p.GetActivity() == nil {
+		t.Errorf("a visitor with cookies is %v, want who they are with what Profiles sums up", got["page"])
+	}
+	want := ideasv1.CookielessVisitor_builder{
+		DistinctId: proto.String("cookieless-a"), Country: proto.String("India"), Region: proto.String("Karnataka"), City: proto.String("Bengaluru"),
+	}.Build()
+	if got := got["cookieless-a"]; got.HasProfile() || !proto.Equal(got.GetCookielessVisitor(), want) {
+		t.Errorf("a visitor without cookies is %v, want %v", got, want)
+	}
+}
+
+// The team of a young project came first and comes back most often, so nobody is to see it at the top.
+func TestWhoComesFirst(t *testing.T) {
+	ch := newClickHouse(t)
+	came := func(who string, days ...int) []testutil.Event {
+		events := []testutil.Event{acts(who, at(days[0], 9, 30), "product_viewed")}
+		for _, d := range days {
+			events = append(events, sees(who, at(d, 9, 0), "/"))
+		}
+		return events
+	}
+	id := project(t, ch, slices.Concat(
+		came("team", 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12),
+		came("second week's first day", 5, 12), came("second week's last", 6, 19), came("the day before it", 7, 13), came("the day after it", 8, 22),
+		came("next day", 20, 21),
+		[]testutil.Event{sees("only landed", at(10, 9, 0), "/"), sees("only landed", at(17, 9, 0), "/")},
+	))
+	s := shows(ch)
+	var got []string
+	for _, j := range s.everybody(t, id, comesBack(), at(30, 12, 0)) {
+		got = append(got, who(j))
+	}
+	want := []string{"second week's last", "second week's first day", "team", "next day", "the day after it", "the day before it", "only landed"}
+	if !slices.Equal(got, want) {
+		t.Errorf("they come as %q, want %q", got, want)
+	}
+
+	got = nil
+	for _, j := range s.everybody(t, id, reaches(does("product_viewed")), at(30, 12, 0)) {
+		got = append(got, who(j))
+	}
+	if want := []string{"next day", "the day after it", "the day before it", "second week's last", "second week's first day", "team"}; !slices.Equal(got, want) {
+		t.Errorf("those who did an event come as %q, want the newest first, %q", got, want)
+	}
+}
+
+// The others say what is worth telling: what nearly everybody does isn't.
+func TestJourneysBesideOthers(t *testing.T) {
+	ch := newClickHouse(t)
+	visit := func(who string, t time.Time, did ...string) []testutil.Event {
+		events := []testutil.Event{sees(who, t, "/")}
+		for i, kind := range did {
+			events = append(events, acts(who, t.Add(time.Duration(i+1)*time.Minute), kind))
+		}
+		return events
+	}
+	var events []testutil.Event
+	for i := range 12 {
+		other := fmt.Sprint("other", i)
+		events = append(events, visit(other, at(20+i%4, 9, i), "tour_seen")...)
+		// Neither counts as what they did on the day one looks at.
+		events = append(events, acts(other, at(20+i%4, 8, 0), "greeted"), acts(other, at(26, 9, 0), "greeted"))
+	}
+	for i := range 5 {
+		events = append(events, with(sees(fmt.Sprint("bot", i), at(24, 9, i), "/"), autoprop.PropBot, "true"))
+	}
+	events = append(events, visit("ada", at(21, 10, 0), "tour_seen", "greeted", "invite_sent")...)
+	events = append(events, sees("ada", at(28, 10, 0), "/"))
+	id := project(t, ch, events)
+	for name, outcome := range map[string]*ideasv1.Outcome{"coming back": comesBack(), "an event": reaches(does("invite_sent"))} {
+		got := shows(ch).everybody(t, id, outcome, at(30, 12, 0))
+		if len(got) != 1 || !slices.Equal(told(got[0].GetSteps()), map[string][]string{
+			"coming back": {"greeted", "invite_sent"}, "an event": {"greeted"},
+		}[name]) {
+			t.Errorf("%s: the journeys are %v, want ada's without the tour that everybody sees", name, got)
+		}
+	}
+}
+
+func TestPagesOfJourneys(t *testing.T) {
+	ch := newClickHouse(t)
+	now := at(30, 12, 0)
+	var events []testutil.Event
+	for i := range 45 {
+		who, came := fmt.Sprint("visitor ", i), at(15, 9, 59-i)
+		events = append(events, sees(who, came, "/"), acts(who, came.Add(10*time.Second), "product_viewed"), sees(who, came.Add(8*day), "/"))
+	}
+	id := project(t, ch, events)
+	// A deleted person, whose events are still there.
+	if err := ch.Exec(t.Context(), "insert into profiles (project_id, id, external_id, properties, is_deleted) values (?, 'gone', 'visitor 2', '{}', 1)", id); err != nil {
+		t.Fatal(err)
+	}
+	s := shows(ch)
+	page := func(size int, token string, now time.Time) ([]string, string) {
+		t.Helper()
+		got, next, err := s.List(t.Context(), id, "UTC", comesBack(), size, token, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, j := range got {
+			names = append(names, strings.TrimPrefix(who(j), "visitor "))
+		}
+		return names, next
+	}
+	first, token := page(0, "", now.Add(300*time.Millisecond))
+	if want := []string{"0", "1", "3", "4"}; !slices.Equal(first, want) || token != fmt.Sprintf("%d_5", now.Unix()) {
+		t.Errorf("the first page has %q and the token %q, want %q without the deleted 2", first, token, want)
+	}
+	// Somebody new, who would be first by now.
+	insert(t, ch, id, []testutil.Event{sees("visitor new", now.Add(-30*time.Hour), "/"), sees("visitor new", now.Add(time.Hour), "/")})
+	insert(t, ch, id, []testutil.Event{sees("visitor newer", at(22, 13, 0), "/"), sees("visitor newer", now.Add(time.Hour), "/")})
+	if second, _ := page(3, token, now.Add(2*time.Hour)); !slices.Equal(second, []string{"5", "6", "7"}) {
+		t.Errorf("the second page has %q two hours later, want 5 to 7, as the list was", second)
+	}
+	if late, _ := page(3, token, now.Add(25*time.Hour)); !slices.Equal(late, []string{"4", "5", "6"}) {
+		t.Errorf("the second page has %q a day later, want 4 to 6, as the list is by then", late)
+	}
+	if all, end := page(40, "", now); len(all) != 39 || end != "" {
+		t.Errorf("there are %d people and the token %q, want 39 of the first 40, and no more", len(all), end)
+	}
+	if none, end := page(4, fmt.Sprintf("%d_99", now.Unix()), now); len(none) != 0 || end != "" {
+		t.Errorf("past the end there are %q and the token %q, want nothing", none, end)
+	}
+}
+
+// The people are those a test counts as having got there, when they came then.
+func TestJourneysAgreeWithATest(t *testing.T) {
+	ch := newClickHouse(t)
+	source := rand.NewChaCha8([32]byte{1})
+	r := rand.New(source)
+	var events []testutil.Event
+	for i := range 60 {
+		who := fmt.Sprintf("visitor-%d", i)
+		if i%10 == 0 {
+			who = "cookieless-" + who
+		}
+		for range 1 + r.IntN(8) {
+			when := at([]int{10, 11, 18}[r.IntN(3)], 9, 0).Add(time.Duration(r.IntN(20)) * time.Millisecond)
+			e := acts(who, when, "signup")
+			switch r.IntN(4) {
+			case 0:
+				e = sees(who, when, []string{"/", "/pricing"}[r.IntN(2)])
+			case 1:
+				e = acts(who, when, "app_open")
+			case 2:
+				e = acts(who, when, "search")
+			}
+			e.EventID = uuid.Must(uuid.NewRandomFromReader(source)).String()
+			events = append(events, e)
+		}
+	}
+	random := project(t, ch, events)
+	for name, c := range map[string]struct {
+		project string
+		outcome *commonv1.EventFilter
+	}{
+		"coming back": {project(t, ch, visitors("visitor", 45, at(1, 9, 0))), nil}, // none of them on any day but one of the second week
+		"signing up":  {random, does("signup")}, "opening the app": {random, does("app_open")}, "a page": {random, does("page_view", is("$pathname", "/pricing"))},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ideas := about(c.outcome, does("search"))
+			tested, _ := reads(insights.NewExecutor(ch)).see(t, c.project, ideas, window{at(1, 0, 0), at(30, 0, 0)})
+			var want, got []time.Time
+			for _, a := range tested.arrivals {
+				if a.reached {
+					want = append(want, a.at)
+				}
+			}
+			for _, j := range shows(ch).everybody(t, c.project, ideas[0].GetOutcome(), at(30, 12, 0)) {
+				got = append(got, j.GetStartTime().AsTime())
+			}
+			slices.SortFunc(got, time.Time.Compare)
+			if len(want) < 5 || len(want) >= mostShown {
+				t.Fatalf("a test counts %d people, too few or too many to compare", len(want))
+			}
+			if !slices.EqualFunc(got, want, time.Time.Equal) {
+				t.Errorf("they came at %v, a test says %v", got, want)
+			}
+		})
+	}
+}
+
+// Somebody with a great many ids is an account that everybody uses, and a query can't hold them all.
+func TestPeopleOfManyIDs(t *testing.T) {
+	ids := func(n int, id string) stay {
+		var s stay
+		for range n {
+			s.ids = append(s.ids, id)
+		}
+		return s
+	}
+	long := strings.Repeat("a", 250)
+	for name, c := range map[string]struct {
+		stays []stay
+		want  int
+	}{
+		"nobody":            {nil, 0},
+		"all":               {[]stay{ids(100, long), ids(100, long)}, 2},
+		"as many as fit":    {[]stay{ids(100, long), ids(100, long), ids(100, long), ids(1, "a")}, 2},
+		"quoted characters": {[]stay{ids(100, strings.Repeat(`\`, 250)), ids(100, strings.Repeat("'", 250)), ids(1, "a")}, 1},
+	} {
+		if got := fitting(c.stays); got != c.want {
+			t.Errorf("%s: room for the first %d, want %d", name, got, c.want)
+		}
+	}
+}
+
+func TestAccountsOfManyPeople(t *testing.T) {
+	ch := newClickHouse(t)
+	id := uuid.NewString()
+	var events []testutil.Event
+	for account, ids := range map[string]int{"family": mostIDs - 2, "the whole office": mostIDs + 1} {
+		for i := range ids {
+			events = append(events, sees(fmt.Sprint(account, i), at(10, 9, 0), "/"))
+		}
+		events = append(events, acts(account+"0", at(10, 9, 5), "signup"), sees(account+"0", at(18, 9, 0), "/"))
+		profile := uuid.NewString()
+		for _, insert := range []string{
+			"insert into profiles (project_id, id, external_id, properties) select ?, ?, ?, '{}' from numbers(1 + 0 * ?)",
+			"insert into profile_aliases (project_id, profile_id, alias_id) select ?, ?, concat(?, toString(number)) from numbers(?)",
+		} {
+			if err := ch.Exec(t.Context(), insert, id, profile, account, ids); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	insert(t, ch, id, events)
+	for name, outcome := range map[string]*ideasv1.Outcome{"coming back": comesBack(), "an event": reaches(does("signup"))} {
+		got := shows(ch).everybody(t, id, outcome, at(30, 12, 0))
+		if len(got) != 1 || who(got[0]) != "family" {
+			t.Errorf("%s: %d people, %v, want only the family", name, len(got), got)
+		}
+	}
+}
+
+// No idea can have an outcome this long either, and nothing is read for it.
+func TestJourneysOfATooLongOutcome(t *testing.T) {
+	long := reaches(does("page_view", is("$pathname", strings.Repeat("a", 8<<10))))
+	_, _, err := NewJourneys(reads(&failing{err: errors.New("it was read")}), nil).List(t.Context(), "", "UTC", long, 0, "", at(30, 12, 0))
+	if invalid, ok := errors.AsType[*InvalidEventError](err); !ok || !strings.Contains(invalid.Message, "The outcome's filters are too long") {
+		t.Errorf("%v, want an InvalidEventError about the outcome", err)
+	}
+}
+
+// failing is a reader whose query fails once left is 0.
+type failing struct {
+	reader
+	left atomic.Int32
+	err  error
+}
+
+func (f *failing) EachRow(ctx context.Context, what, projectID, sql string, args []any, scan func(driver.Rows) error) error {
+	if f.left.Add(-1) == -1 {
+		return f.err
+	}
+	return f.reader.EachRow(ctx, what, projectID, sql, args, scan)
+}
+
+// unfound is people whom nobody can look up.
+type unfound struct{ err error }
+
+func (u unfound) GetByID(context.Context, string, string, bool) (profiles.Profile, error) {
+	return profiles.Profile{}, u.err
+}
+
+// Whoever asked must hear which limit a query hit, and the logs must not hear whom it was about.
+func TestJourneysPassErrorsOn(t *testing.T) {
+	ch := newClickHouse(t)
+	id := project(t, ch, []testutil.Event{
+		sees("ada@example.com", at(10, 9, 0), "/"), acts("ada@example.com", at(10, 9, 5), "signup"), sees("ada@example.com", at(18, 9, 0), "/"),
+	})
+	limit := &insights.LimitError{Message: "too slow"}
+	for name, c := range map[string]struct {
+		outcome *ideasv1.Outcome
+		queries int
+	}{"coming back": {comesBack(), 4}, "an event": {reaches(does("signup")), 5}} {
+		for n := range c.queries + 1 {
+			queries := &failing{reader: insights.NewExecutor(ch), err: limit}
+			queries.left.Store(int32(n))
+			got, _, err := NewJourneys(reads(queries), profiles.NewService(nil, ch)).List(t.Context(), id, "UTC", c.outcome, 4, "", at(30, 12, 0))
+			if fails := n < c.queries; errors.Is(err, limit) != fails || (len(got) == 0) != fails {
+				t.Errorf("%s, with query %d failing: %v, %v, want it to fail: %t", name, n+1, got, err, fails)
+			}
+		}
+	}
+
+	var logs bytes.Buffer
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	defer slog.SetDefault(before)
+	down := errors.New("no ClickHouse here")
+	if _, _, err := NewJourneys(reads(insights.NewExecutor(ch)), unfound{down}).
+		List(t.Context(), id, "UTC", comesBack(), 4, "", at(30, 12, 0)); !errors.Is(err, down) {
+		t.Errorf("with nobody to ask who they are: %v, want %v", err, down)
+	}
+	if !strings.Contains(logs.String(), "no ClickHouse here") || strings.Contains(logs.String(), "ada") {
+		t.Errorf("the logs say %q, want why it failed and not for whom", logs.String())
+	}
+}
