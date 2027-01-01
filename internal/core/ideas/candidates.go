@@ -34,11 +34,11 @@ const (
 )
 
 // unasked are the kinds that nobody can be asked to do and whose names don't say so: what says nothing of what somebody did,
-// and what others do, or what happens by itself.
+// and what others do, or what happens by itself. Those of events that are passive aren't among them, as none of those is tried.
 var unasked = slices.Concat(goals.NotSuggested, silent, []string{
-	"subscription_changed", "subscription_resumed", "subscription_trial_will_end", "invoice_paid",
+	"subscription_changed", "subscription_resumed",
 	"chat_archived", "chat_unarchived", "chat_member_role_changed", "chat_message_edited",
-	"support_ticket_created", "support_ticket_resolved", "workspace_role_changed",
+	"support_ticket_created", "workspace_role_changed",
 })
 
 // These match what nobody can be asked to do, beside what doesn't say what somebody did.
@@ -117,7 +117,7 @@ func (c candidate) isOutcome(n counted) bool {
 
 // candidates are the things that fewestKnown or more of the arrivals did before they reached the outcome, and that people can
 // be asked to do: events first, then pages and buttons, and of each what the most of them did. Landing on a page isn't opening
-// it. An app's screens aren't among them, as with the suggestions for goals.
+// it, and nobody did what came while they were away. An app's screens aren't among them, as with the suggestions for goals.
 func (s *Service) candidates(ctx context.Context, q question) ([]candidate, error) {
 	query, last := q.starting()
 	// Clicks are read apart: only theirs needs an event's properties, which are most of what there is to read.
@@ -128,6 +128,7 @@ func (s *Service) candidates(ctx context.Context, q question) ([]candidate, erro
 			q.scan(q.from, last).
 				Select("if(e.kind = 'page_view', trimRight(e.pathname, '/'), e.kind) AS what").
 				Where(
+					chq.RawCond("NOT e.passive"),
 					chq.RawCond("NOT has(?, e.kind)", append([]string{"click"}, unasked...)),
 					chq.Or(chq.Eq("e.kind", "page_view"), chq.RawCond("NOT "+byItself.SQL(), byItself.Args()...)),
 					chq.RawCond("(e.kind != 'page_view' OR NOT endsWith(e.pathname, '//'))"), // which the path of no idea matches
@@ -135,6 +136,7 @@ func (s *Service) candidates(ctx context.Context, q question) ([]candidate, erro
 			q.scan(q.from, last, "click").
 				Select(text+" AS what").
 				Where(
+					chq.RawCond("NOT e.passive"),
 					chq.RawCond("lengthUTF8(what) <= ?", goals.MaxActionRunes),
 					chq.RawCond("NOT match(concat("+id+", ' ', "+class+"), ?)", cookieBanner),
 				),

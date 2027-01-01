@@ -74,13 +74,13 @@ func TestWhichOfPugsKindsPeopleCanBeAskedToDo(t *testing.T) {
 		"checkout_step_completed", "coupon_applied", "email_verified", "export_completed", "export_started", "feature_used", "feedback_submitted",
 		"file_downloaded", "file_uploaded", "filter_applied", "help_article_viewed", "integration_connected", "invite_accepted", "invite_sent",
 		"mcp_prompt_used", "mcp_resource_read", "mcp_tool_called", "mfa_enabled", "notification_clicked", "nps_submitted", "payment_method_added",
-		"payment_succeeded", "product_list_viewed", "product_viewed", "purchase", "recommendation_clicked", "search", "search_result_clicked", "share",
-		"signup", "sort_changed", "subscription_started", "support_chat_started", "survey_completed", "survey_started", "trial_converted",
+		"product_list_viewed", "product_viewed", "purchase", "recommendation_clicked", "search", "search_result_clicked", "share",
+		"signup", "sort_changed", "subscription_started", "support_chat_started", "survey_completed", "survey_started",
 		"trial_started", "video_completed", "video_started", "wishlist_added", "workspace_created", "workspace_joined", "workspace_settings_updated",
 	}
 	var got []string
 	for _, kind := range slices.Sorted(maps.Keys(wellknown.Events())) {
-		if !slices.Contains(unasked, kind) && (thing{kind: kind}).askable() {
+		if !wellknown.Passive(kind) && !slices.Contains(unasked, kind) && (thing{kind: kind}).askable() {
 			got = append(got, kind)
 		}
 	}
@@ -209,6 +209,12 @@ func TestWhatVisitorsDid(t *testing.T) {
 			return e
 		}), nil},
 		{"a page with somebody's address", 12, after(page("/u/kim@example.com")), nil},
+		{"what came while they were away, by its kind or by its mark", 12, after(
+			event("payment_succeeded"),
+			func(who string, t time.Time) testutil.Event { return whileAway(acts(who, t, "report_mailed")) },
+			func(who string, t time.Time) testutil.Event { return whileAway(sees(who, t, "/news")) },
+			func(who string, t time.Time) testutil.Event { return whileAway(presses(who, t, "Play the next one")) },
+		), nil},
 		{"bots", 12, func(who string, came time.Time) []testutil.Event {
 			return []testutil.Event{with(sees(who, came, "/"), autoprop.PropBot, "true"), with(acts(who, minute(came, 1), "crawled"), autoprop.PropBot, "true")}
 		}, nil},
