@@ -9,9 +9,12 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/ClickHouse/clickhouse-go/v2"
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -179,6 +182,86 @@ func TestIntegration_CountWindowsMatchTheChart(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+}
+
+// A filter by where sessions began keeps all that such a session did in a window, one from the evening before included, and
+// nothing of the others. The chart shows the same, and so does the sum of every dimension.
+func TestIntegration_CountWindowsBySession(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	ch := testutil.SetupClickHouse(t)
+	const project = "proj"
+	now := utc(12, 20, 0, 0)
+	days := make([]insights.TimeWindow, 5)
+	var events []testutil.Event
+	visit := func(person, first string, start time.Time) {
+		session := uuid.NewString()
+		for i, path := range []string{first, "/pricing", "/ad"} {
+			e := by(person, windowEvent(project, "page_view", start.Add(time.Duration(i)*10*time.Minute), map[string]string{"$pathname": path}))
+			e.SessionID = session
+			events = append(events, e)
+		}
+	}
+	for k := range days {
+		from := utc(12, 15, 0, 0).AddDate(0, 0, -7*k)
+		days[k] = insights.TimeWindow{From: from, To: from.AddDate(0, 0, 1)}
+		for i := range k + 1 {
+			visit(fmt.Sprintf("u%d", i), "/ad", from.Add(-5*time.Minute)) // two of its views are in the window
+		}
+		visit("u9", "/home", from.Add(2*time.Hour)) // none counts, though it sees /ad as well
+		visit("u0", "/ad", days[k].To.Add(-15*time.Minute))
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn, events...)
+
+	fromAd := equals("$pathname", "/ad")
+	fromAd.SetSource(commonv1.PropertySource_PROPERTY_SOURCE_SESSION_ENTRY)
+	// An hour of the first day is asked for beside it, as the usual range of an hour is beside that of its day.
+	windows := append(slices.Clone(days), insights.TimeWindow{From: days[0].From, To: days[0].From.Add(time.Hour)})
+	for name, tc := range map[string]struct {
+		req   *insightsv1.QueryRequest
+		want  []int64
+		total insights.ValueCount
+	}{
+		"events": {countsReq("", false, "", fromAd), []int64{4, 6, 8, 10, 12, 2}, insights.ValueCount{Count: 4, Baseline: 36}},
+		"people": {ofPeople(countsReq("", false, "", fromAd), false), []int64{1, 2, 3, 4, 5, 1}, insights.ValueCount{Count: 1, Baseline: 14}},
+	} {
+		for _, on := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/rollup=%v", name, on), func(t *testing.T) {
+				executor := insights.NewExecutor(ch.Conn, insights.WithRollup30m(on))
+				got, err := executor.CountWindows(ctx, project, tc.req, nil, windows, now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !slices.Equal(got, tc.want) {
+					t.Errorf("the windows count %v, want %v", got, tc.want)
+				}
+				for k, day := range days {
+					resp, err := insights.ExecuteQuery(ctx, executor, project, over(tc.req, day.From, day.To), now)
+					if err != nil {
+						t.Fatal(err)
+					}
+					var shown int64
+					for _, s := range resp.GetTrends().GetSeries() {
+						for _, p := range s.GetPoints() {
+							shown += int64(p.GetValue())
+						}
+					}
+					if shown != tc.want[k] {
+						t.Errorf("the chart shows %d for day %d, want %d", shown, k+1, tc.want[k])
+					}
+				}
+				total, _, err := executor.CountDimensions(ctx, project, tc.req, nil, days[0], days[1:], nil, 5, 4, flat, now)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if total != tc.total {
+					t.Errorf("the dimensions' total is %+v, want %+v", total, tc.total)
+				}
+			})
 		}
 	}
 }
@@ -1258,44 +1341,63 @@ func TestIntegration_CountWindowsLongFilterLists(t *testing.T) {
 	}
 }
 
-// CountWindows' reads share rows that have no time range of their own: a window's read selects
-// only its window's granules because ClickHouse pushes the window's span into it. Without that,
-// every window would read the project's whole history and count the same, so only the plan
-// shows it.
+// countingConn adds up the rows that its queries read.
+type countingConn struct {
+	driver.Conn
+	rows atomic.Uint64
+}
+
+func (c *countingConn) Query(ctx context.Context, sql string, args ...any) (driver.Rows, error) {
+	counted := clickhouse.WithProgress(func(p *clickhouse.Progress) { c.rows.Add(p.Rows) })
+	return c.Conn.Query(clickhouse.Context(ctx, counted), sql, args...)
+}
+
+// CountWindows reads events once for all of its windows, and only the parts that one of them reaches into. A filter by where
+// sessions began or ended looks those up once more, whichever number of windows there are, a day further on either side.
 func TestIntegration_CountWindowsReadOnlyTheirSpans(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
 	}
 	ctx := t.Context()
 	ch := testutil.SetupClickHouse(t)
+	if err := ch.Conn.Exec(ctx, "SYSTEM STOP MERGES events"); err != nil {
+		t.Fatal(err)
+	}
 	const project = "proj_window_spans"
 	now := utc(12, 17, 0, 0)
 	windows := make([]insights.TimeWindow, 5)
-	var events []testutil.Event
 	for i := range windows {
 		to := now.AddDate(0, 0, -7*i)
 		windows[i] = insights.TimeWindow{From: to.AddDate(0, 0, -1), To: to}
-		events = append(events, windowEvent(project, "page_view", windows[i].From, nil))
-	}
-	testutil.InsertEvents(ctx, t, ch.Conn, events...)
-
-	req := countsReq("", false, "", equals("order_id", "o1"))
-	sql, args, err := insights.WindowCountsSQL(insights.NewExecutor(ch.Conn), project, req, windows, now)
-	if err != nil {
-		t.Fatalf("WindowCountsSQL: %v", err)
-	}
-	plan := explainPlan(ctx, t, ch.Conn, "indexes = 1", sql, args)
-	if got := strings.Count(plan, "ReadFromMergeTree"); got != len(windows) {
-		t.Errorf("events is read %d times, want %d, once per window:\n%s", got, len(windows), plan)
-	}
-	for _, w := range windows {
-		for _, want := range []string{
-			fmt.Sprintf("toStartOfMinute(occur_time) in [%d, +Inf)", w.From.Unix()),
-			fmt.Sprintf("toStartOfMinute(occur_time) in (-Inf, %d]", w.To.Unix()),
-		} {
-			if !strings.Contains(plan, want) {
-				t.Errorf("no read selects granules by %s:\n%s", want, plan)
-			}
+		// Each insert makes a part of its own, so a row read is a part read.
+		for _, at := range []time.Time{windows[i].From, windows[i].From.Add(-20 * time.Hour), windows[i].From.AddDate(0, 0, -3)} {
+			testutil.InsertEvents(ctx, t, ch.Conn, windowEvent(project, "page_view", at, map[string]string{"$pathname": "/ad"}))
 		}
+	}
+
+	bySession := equals("$pathname", "/ad")
+	bySession.SetSource(commonv1.PropertySource_PROPERTY_SOURCE_SESSION_ENTRY)
+	for name, tc := range map[string]struct {
+		filters []*commonv1.PropertyFilter
+		want    uint64
+	}{
+		"by an event's own property":         {[]*commonv1.PropertyFilter{equals("$pathname", "/ad")}, 5},
+		"by where a session began":           {[]*commonv1.PropertyFilter{bySession}, 5 + 10},
+		"by where it began, asked for twice": {[]*commonv1.PropertyFilter{bySession, bySession}, 5 + 10},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// A plan doesn't show the look-up, which ClickHouse runs while it makes one.
+			conn := &countingConn{Conn: ch.Conn}
+			counts, err := insights.NewExecutor(conn).CountWindows(ctx, project, countsReq("", false, "", tc.filters...), nil, windows, now)
+			if err != nil {
+				t.Fatalf("CountWindows: %v", err)
+			}
+			if want := []int64{1, 1, 1, 1, 1}; !slices.Equal(counts, want) {
+				t.Errorf("counts %v, want %v", counts, want)
+			}
+			if read := conn.rows.Load(); read != tc.want {
+				t.Errorf("read %d parts, want %d", read, tc.want)
+			}
+		})
 	}
 }

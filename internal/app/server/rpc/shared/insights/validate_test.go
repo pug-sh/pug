@@ -2,6 +2,7 @@ package insights
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"buf.build/go/protovalidate"
@@ -55,15 +56,27 @@ func TestGetPropertyValuesRequest_AutoKeyRequiresDollarPrefix(t *testing.T) {
 	}
 }
 
-// required only checks presence under editions, so an explicit UNSPECIFIED needs
-// not_in: without it the request reached the service's default case as internal.
-func TestGetPropertyValuesRequest_RejectsUnspecifiedSource(t *testing.T) {
-	err := protovalidate.Validate(insightsv1.GetPropertyValuesRequest_builder{
-		PropertyKey: proto.String("plan"),
-		Source:      commonv1.PropertySource_PROPERTY_SOURCE_UNSPECIFIED.Enum(),
-	}.Build())
-	ve, ok := errors.AsType[*protovalidate.ValidationError](err)
-	if !ok || len(ve.Violations) != 1 || ve.Violations[0].Proto.GetRuleId() != "enum.not_in" {
-		t.Fatalf("got %v, want only an enum.not_in violation", err)
+// A property's values are those of events or of people, so a picker for a filter by a session asks for the property's own.
+// required only checks presence under editions, so an explicit UNSPECIFIED has to be refused too: without that the request
+// reached the service's default case as internal.
+func TestGetPropertyValuesRequest_Source(t *testing.T) {
+	taken := []commonv1.PropertySource{
+		commonv1.PropertySource_PROPERTY_SOURCE_AUTO, commonv1.PropertySource_PROPERTY_SOURCE_CUSTOM, commonv1.PropertySource_PROPERTY_SOURCE_PROFILE,
+	}
+	for value, name := range commonv1.PropertySource_name {
+		t.Run(name, func(t *testing.T) {
+			source := commonv1.PropertySource(value)
+			err := protovalidate.Validate(insightsv1.GetPropertyValuesRequest_builder{PropertyKey: proto.String("$browser"), Source: source.Enum()}.Build())
+			if slices.Contains(taken, source) {
+				if err != nil {
+					t.Errorf("expected valid, got %v", err)
+				}
+				return
+			}
+			ve, ok := errors.AsType[*protovalidate.ValidationError](err)
+			if !ok || len(ve.Violations) != 1 || ve.Violations[0].Proto.GetRuleId() != "enum.in" {
+				t.Errorf("got %v, want only an enum.in violation", err)
+			}
+		})
 	}
 }

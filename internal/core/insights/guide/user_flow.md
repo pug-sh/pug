@@ -25,6 +25,8 @@ two. A Sankey.
   Without them, they hold for each event, so filter by what all events of a session have, such as
   `$os` or `$country`. On many sites, only the page that a session begins on says where somebody
   came from, and a filter on `$referrerDomain` or `$utmCampaign` leaves nothing after that page.
+  With the `source` `PROPERTY_SOURCE_SESSION_ENTRY`, it keeps the whole sessions that came from
+  there.
 - `max_hops` is how many steps to follow after the first: 4 with `after` or `before` if you don't
   set it, otherwise 5, and at most 10.
 - `max_nodes` is how many names to keep for each step, 7 if you don't set it and at most 50.

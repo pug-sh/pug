@@ -14,6 +14,8 @@ Several session metrics at once, also beside an earlier period.
   event, whatever the operator, so by where a session began. By anything else, one event is enough:
   with `$pathname`, all visits that saw the page. With `NOT_EQUALS`, `NOT_CONTAINS`, `NOT_IN` and
   `IS_NOT_SET` on anything else, no event may have the value.
+- For the visits that began on a page, give the filter on `$pathname` the `source`
+  `PROPERTY_SOURCE_SESSION_ENTRY`, and for those that ended there `SESSION_EXIT`.
 - Only `$hostname` leaves out events, those on other sites. To measure a part of each session by
   anything else, such as the time in the docs, put the filter in `filters` of `session.scope`.
 - `comparison_time_range` is an earlier period to compare with. It ends when `time_range` starts or

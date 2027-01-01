@@ -1717,12 +1717,13 @@ func (b0 ProfileListEventMeasure_builder) Build() *ProfileListEventMeasure {
 // A person did what any of their ids did, as in a ranking of users in insights,
 // and like there, cookieless visitors are nobody.
 type ProfileListEventCondition struct {
-	state                protoimpl.MessageState   `protogen:"opaque.v1"`
-	xxx_hidden_Event     *v1.EventFilter          `protobuf:"bytes,1,opt,name=event"`
-	xxx_hidden_TimeRange *v1.TimeRange            `protobuf:"bytes,2,opt,name=time_range,json=timeRange"`
-	xxx_hidden_Measure   *ProfileListEventMeasure `protobuf:"bytes,3,opt,name=measure"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	state                      protoimpl.MessageState   `protogen:"opaque.v1"`
+	xxx_hidden_Event           *v1.EventFilter          `protobuf:"bytes,1,opt,name=event"`
+	xxx_hidden_TimeRange       *v1.TimeRange            `protobuf:"bytes,2,opt,name=time_range,json=timeRange"`
+	xxx_hidden_Measure         *ProfileListEventMeasure `protobuf:"bytes,3,opt,name=measure"`
+	xxx_hidden_PropertyFilters *[]*v1.PropertyFilter    `protobuf:"bytes,4,rep,name=property_filters,json=propertyFilters"`
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
 }
 
 func (x *ProfileListEventCondition) Reset() {
@@ -1771,6 +1772,15 @@ func (x *ProfileListEventCondition) GetMeasure() *ProfileListEventMeasure {
 	return nil
 }
 
+func (x *ProfileListEventCondition) GetPropertyFilters() []*v1.PropertyFilter {
+	if x != nil {
+		if x.xxx_hidden_PropertyFilters != nil {
+			return *x.xxx_hidden_PropertyFilters
+		}
+	}
+	return nil
+}
+
 func (x *ProfileListEventCondition) SetEvent(v *v1.EventFilter) {
 	x.xxx_hidden_Event = v
 }
@@ -1781,6 +1791,10 @@ func (x *ProfileListEventCondition) SetTimeRange(v *v1.TimeRange) {
 
 func (x *ProfileListEventCondition) SetMeasure(v *ProfileListEventMeasure) {
 	x.xxx_hidden_Measure = v
+}
+
+func (x *ProfileListEventCondition) SetPropertyFilters(v []*v1.PropertyFilter) {
+	x.xxx_hidden_PropertyFilters = &v
 }
 
 func (x *ProfileListEventCondition) HasEvent() bool {
@@ -1825,6 +1839,10 @@ type ProfileListEventCondition_builder struct {
 	TimeRange *v1.TimeRange
 	// Optional. Adds ProfileEventSummary.value.
 	Measure *ProfileListEventMeasure
+	// Optional. Filters that the event has to pass beside its own, as in a chart's filter_groups. Only
+	// here can one go by where the event's session began or ended (PROPERTY_SOURCE_SESSION_ENTRY and
+	// PROPERTY_SOURCE_SESSION_EXIT). A server from before this field ignores it.
+	PropertyFilters []*v1.PropertyFilter
 }
 
 func (b0 ProfileListEventCondition_builder) Build() *ProfileListEventCondition {
@@ -1834,6 +1852,7 @@ func (b0 ProfileListEventCondition_builder) Build() *ProfileListEventCondition {
 	x.xxx_hidden_Event = b.Event
 	x.xxx_hidden_TimeRange = b.TimeRange
 	x.xxx_hidden_Measure = b.Measure
+	x.xxx_hidden_PropertyFilters = &b.PropertyFilters
 	return m0
 }
 
@@ -4333,13 +4352,14 @@ const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"\x17ProfileListEventMeasure\x12`\n" +
 	"\vaggregation\x18\x01 \x01(\x0e2/.shared.profiles.v1.ProfileListEventAggregationB\r\xbaH\n" +
 	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\vaggregation\x12=\n" +
-	"\bproperty\x18\x02 \x01(\tB!\xbaH\x1e\xc8\x01\x01r\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]+$R\bpropertyX\x02\"\xfd\x02\n" +
+	"\bproperty\x18\x02 \x01(\tB!\xbaH\x1e\xc8\x01\x01r\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]+$R\bpropertyX\x02\"\xcd\x03\n" +
 	"\x19ProfileListEventCondition\x12\xd9\x01\n" +
 	"\x05event\x18\x01 \x01(\v2\x16.common.v1.EventFilterB\xaa\x01\xbaH\xa6\x01\xba\x01\x9f\x01\n" +
 	"\x1asaved_event_only_in_charts\x12ea saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight\x1a\x1a!this.kind.startsWith('@')\xc8\x01\x01R\x05event\x12;\n" +
 	"\n" +
 	"time_range\x18\x02 \x01(\v2\x14.common.v1.TimeRangeB\x06\xbaH\x03\xc8\x01\x01R\ttimeRange\x12E\n" +
-	"\ameasure\x18\x03 \x01(\v2+.shared.profiles.v1.ProfileListEventMeasureR\ameasureX\x02\"\xa2\n" +
+	"\ameasure\x18\x03 \x01(\v2+.shared.profiles.v1.ProfileListEventMeasureR\ameasure\x12N\n" +
+	"\x10property_filters\x18\x04 \x03(\v2\x19.common.v1.PropertyFilterB\b\xbaH\x05\x92\x01\x02\x102R\x0fpropertyFiltersX\x02\"\xa2\n" +
 	"\n" +
 	"\x1aProfileListFunnelCondition\x12@\n" +
 	"\x04spec\x18\x01 \x01(\v2$.shared.insights.v1.InsightQuerySpecB\x06\xbaH\x03\xc8\x01\x01R\x04spec\x12;\n" +
@@ -4541,50 +4561,51 @@ var file_shared_profiles_v1_profiles_proto_depIdxs = []int32{
 	34, // 11: shared.profiles.v1.ProfileListEventCondition.event:type_name -> common.v1.EventFilter
 	35, // 12: shared.profiles.v1.ProfileListEventCondition.time_range:type_name -> common.v1.TimeRange
 	16, // 13: shared.profiles.v1.ProfileListEventCondition.measure:type_name -> shared.profiles.v1.ProfileListEventMeasure
-	36, // 14: shared.profiles.v1.ProfileListFunnelCondition.spec:type_name -> shared.insights.v1.InsightQuerySpec
-	35, // 15: shared.profiles.v1.ProfileListFunnelCondition.time_range:type_name -> common.v1.TimeRange
-	28, // 16: shared.profiles.v1.ProfileListFunnelCondition.breakdown:type_name -> shared.profiles.v1.ProfileListFunnelCondition.BreakdownEntry
-	36, // 17: shared.profiles.v1.ProfileListPathCondition.spec:type_name -> shared.insights.v1.InsightQuerySpec
-	35, // 18: shared.profiles.v1.ProfileListPathCondition.time_range:type_name -> common.v1.TimeRange
-	29, // 19: shared.profiles.v1.ProfileListPathCondition.node:type_name -> shared.profiles.v1.ProfileListPathCondition.Node
-	29, // 20: shared.profiles.v1.ProfileListPathCondition.next_node:type_name -> shared.profiles.v1.ProfileListPathCondition.Node
-	14, // 21: shared.profiles.v1.ListRequest.filter_groups:type_name -> shared.profiles.v1.FilterGroup
-	32, // 22: shared.profiles.v1.ListRequest.filter_groups_operator:type_name -> common.v1.LogicalOperator
-	1,  // 23: shared.profiles.v1.ListRequest.sort:type_name -> shared.profiles.v1.ProfileListSort
-	2,  // 24: shared.profiles.v1.ListRequest.sort_direction:type_name -> shared.profiles.v1.ProfileListSortDirection
-	15, // 25: shared.profiles.v1.ListRequest.sort_property:type_name -> shared.profiles.v1.ProfileListSortProperty
-	17, // 26: shared.profiles.v1.ListRequest.event_condition:type_name -> shared.profiles.v1.ProfileListEventCondition
-	18, // 27: shared.profiles.v1.ListRequest.funnel_condition:type_name -> shared.profiles.v1.ProfileListFunnelCondition
-	19, // 28: shared.profiles.v1.ListRequest.path_condition:type_name -> shared.profiles.v1.ProfileListPathCondition
-	27, // 29: shared.profiles.v1.ListResponse.profiles:type_name -> shared.profiles.v1.Profile
-	22, // 30: shared.profiles.v1.ListResponse.funnel_counts:type_name -> shared.profiles.v1.ProfileListFunnelCounts
-	23, // 31: shared.profiles.v1.ListResponse.path_counts:type_name -> shared.profiles.v1.ProfileListPathCounts
-	30, // 32: shared.profiles.v1.ProfileActivitySummary.first_seen:type_name -> google.protobuf.Timestamp
-	30, // 33: shared.profiles.v1.ProfileActivitySummary.last_seen:type_name -> google.protobuf.Timestamp
-	30, // 34: shared.profiles.v1.Profile.create_time:type_name -> google.protobuf.Timestamp
-	37, // 35: shared.profiles.v1.Profile.properties:type_name -> google.protobuf.Struct
-	30, // 36: shared.profiles.v1.Profile.update_time:type_name -> google.protobuf.Timestamp
-	24, // 37: shared.profiles.v1.Profile.activity:type_name -> shared.profiles.v1.ProfileActivitySummary
-	25, // 38: shared.profiles.v1.Profile.event_summary:type_name -> shared.profiles.v1.ProfileEventSummary
-	26, // 39: shared.profiles.v1.Profile.funnel_summary:type_name -> shared.profiles.v1.ProfileFunnelSummary
-	38, // 40: shared.profiles.v1.ProfileListPathCondition.Node.role:type_name -> shared.insights.v1.UserFlowNode.Role
-	12, // 41: shared.profiles.v1.ProfilesService.Get:input_type -> shared.profiles.v1.GetRequest
-	10, // 42: shared.profiles.v1.ProfilesService.GetByExternalId:input_type -> shared.profiles.v1.GetByExternalIdRequest
-	20, // 43: shared.profiles.v1.ProfilesService.List:input_type -> shared.profiles.v1.ListRequest
-	4,  // 44: shared.profiles.v1.ProfilesService.Delete:input_type -> shared.profiles.v1.DeleteRequest
-	5,  // 45: shared.profiles.v1.ProfilesService.DeleteDataSubject:input_type -> shared.profiles.v1.DeleteDataSubjectRequest
-	8,  // 46: shared.profiles.v1.ProfilesService.GetDeletionRequest:input_type -> shared.profiles.v1.GetDeletionRequestRequest
-	13, // 47: shared.profiles.v1.ProfilesService.Get:output_type -> shared.profiles.v1.GetResponse
-	11, // 48: shared.profiles.v1.ProfilesService.GetByExternalId:output_type -> shared.profiles.v1.GetByExternalIdResponse
-	21, // 49: shared.profiles.v1.ProfilesService.List:output_type -> shared.profiles.v1.ListResponse
-	6,  // 50: shared.profiles.v1.ProfilesService.Delete:output_type -> shared.profiles.v1.DeleteResponse
-	7,  // 51: shared.profiles.v1.ProfilesService.DeleteDataSubject:output_type -> shared.profiles.v1.DeleteDataSubjectResponse
-	9,  // 52: shared.profiles.v1.ProfilesService.GetDeletionRequest:output_type -> shared.profiles.v1.GetDeletionRequestResponse
-	47, // [47:53] is the sub-list for method output_type
-	41, // [41:47] is the sub-list for method input_type
-	41, // [41:41] is the sub-list for extension type_name
-	41, // [41:41] is the sub-list for extension extendee
-	0,  // [0:41] is the sub-list for field type_name
+	31, // 14: shared.profiles.v1.ProfileListEventCondition.property_filters:type_name -> common.v1.PropertyFilter
+	36, // 15: shared.profiles.v1.ProfileListFunnelCondition.spec:type_name -> shared.insights.v1.InsightQuerySpec
+	35, // 16: shared.profiles.v1.ProfileListFunnelCondition.time_range:type_name -> common.v1.TimeRange
+	28, // 17: shared.profiles.v1.ProfileListFunnelCondition.breakdown:type_name -> shared.profiles.v1.ProfileListFunnelCondition.BreakdownEntry
+	36, // 18: shared.profiles.v1.ProfileListPathCondition.spec:type_name -> shared.insights.v1.InsightQuerySpec
+	35, // 19: shared.profiles.v1.ProfileListPathCondition.time_range:type_name -> common.v1.TimeRange
+	29, // 20: shared.profiles.v1.ProfileListPathCondition.node:type_name -> shared.profiles.v1.ProfileListPathCondition.Node
+	29, // 21: shared.profiles.v1.ProfileListPathCondition.next_node:type_name -> shared.profiles.v1.ProfileListPathCondition.Node
+	14, // 22: shared.profiles.v1.ListRequest.filter_groups:type_name -> shared.profiles.v1.FilterGroup
+	32, // 23: shared.profiles.v1.ListRequest.filter_groups_operator:type_name -> common.v1.LogicalOperator
+	1,  // 24: shared.profiles.v1.ListRequest.sort:type_name -> shared.profiles.v1.ProfileListSort
+	2,  // 25: shared.profiles.v1.ListRequest.sort_direction:type_name -> shared.profiles.v1.ProfileListSortDirection
+	15, // 26: shared.profiles.v1.ListRequest.sort_property:type_name -> shared.profiles.v1.ProfileListSortProperty
+	17, // 27: shared.profiles.v1.ListRequest.event_condition:type_name -> shared.profiles.v1.ProfileListEventCondition
+	18, // 28: shared.profiles.v1.ListRequest.funnel_condition:type_name -> shared.profiles.v1.ProfileListFunnelCondition
+	19, // 29: shared.profiles.v1.ListRequest.path_condition:type_name -> shared.profiles.v1.ProfileListPathCondition
+	27, // 30: shared.profiles.v1.ListResponse.profiles:type_name -> shared.profiles.v1.Profile
+	22, // 31: shared.profiles.v1.ListResponse.funnel_counts:type_name -> shared.profiles.v1.ProfileListFunnelCounts
+	23, // 32: shared.profiles.v1.ListResponse.path_counts:type_name -> shared.profiles.v1.ProfileListPathCounts
+	30, // 33: shared.profiles.v1.ProfileActivitySummary.first_seen:type_name -> google.protobuf.Timestamp
+	30, // 34: shared.profiles.v1.ProfileActivitySummary.last_seen:type_name -> google.protobuf.Timestamp
+	30, // 35: shared.profiles.v1.Profile.create_time:type_name -> google.protobuf.Timestamp
+	37, // 36: shared.profiles.v1.Profile.properties:type_name -> google.protobuf.Struct
+	30, // 37: shared.profiles.v1.Profile.update_time:type_name -> google.protobuf.Timestamp
+	24, // 38: shared.profiles.v1.Profile.activity:type_name -> shared.profiles.v1.ProfileActivitySummary
+	25, // 39: shared.profiles.v1.Profile.event_summary:type_name -> shared.profiles.v1.ProfileEventSummary
+	26, // 40: shared.profiles.v1.Profile.funnel_summary:type_name -> shared.profiles.v1.ProfileFunnelSummary
+	38, // 41: shared.profiles.v1.ProfileListPathCondition.Node.role:type_name -> shared.insights.v1.UserFlowNode.Role
+	12, // 42: shared.profiles.v1.ProfilesService.Get:input_type -> shared.profiles.v1.GetRequest
+	10, // 43: shared.profiles.v1.ProfilesService.GetByExternalId:input_type -> shared.profiles.v1.GetByExternalIdRequest
+	20, // 44: shared.profiles.v1.ProfilesService.List:input_type -> shared.profiles.v1.ListRequest
+	4,  // 45: shared.profiles.v1.ProfilesService.Delete:input_type -> shared.profiles.v1.DeleteRequest
+	5,  // 46: shared.profiles.v1.ProfilesService.DeleteDataSubject:input_type -> shared.profiles.v1.DeleteDataSubjectRequest
+	8,  // 47: shared.profiles.v1.ProfilesService.GetDeletionRequest:input_type -> shared.profiles.v1.GetDeletionRequestRequest
+	13, // 48: shared.profiles.v1.ProfilesService.Get:output_type -> shared.profiles.v1.GetResponse
+	11, // 49: shared.profiles.v1.ProfilesService.GetByExternalId:output_type -> shared.profiles.v1.GetByExternalIdResponse
+	21, // 50: shared.profiles.v1.ProfilesService.List:output_type -> shared.profiles.v1.ListResponse
+	6,  // 51: shared.profiles.v1.ProfilesService.Delete:output_type -> shared.profiles.v1.DeleteResponse
+	7,  // 52: shared.profiles.v1.ProfilesService.DeleteDataSubject:output_type -> shared.profiles.v1.DeleteDataSubjectResponse
+	9,  // 53: shared.profiles.v1.ProfilesService.GetDeletionRequest:output_type -> shared.profiles.v1.GetDeletionRequestResponse
+	48, // [48:54] is the sub-list for method output_type
+	42, // [42:48] is the sub-list for method input_type
+	42, // [42:42] is the sub-list for extension type_name
+	42, // [42:42] is the sub-list for extension extendee
+	0,  // [0:42] is the sub-list for field type_name
 }
 
 func init() { file_shared_profiles_v1_profiles_proto_init() }

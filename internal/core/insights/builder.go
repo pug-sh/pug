@@ -373,7 +373,7 @@ func eventKindExpr(ev *insightsv1.EventQuery) string {
 // outer query's ORDER BY sorts the rows of every branch.
 func buildTrendsUnion(req *insightsv1.QueryRequest, projectID string, events []*insightsv1.EventQuery) (*chq.Query, error) {
 	spec := req.GetSpec()
-	topLevelFilterCond, err := buildTopLevelFilterCondition(spec.GetFilterGroups(), spec.GetFilterGroupsOperator(), projectID, "")
+	topLevelFilterCond, err := buildTopLevelFilterCondition(spec.GetFilterGroups(), spec.GetFilterGroupsOperator(), projectID, "", requested(req))
 	if err != nil {
 		return nil, fmt.Errorf("trends: %w", err)
 	}
@@ -415,7 +415,7 @@ func buildTrendsUnion(req *insightsv1.QueryRequest, projectID string, events []*
 }
 
 func buildTrendsSingleBranch(req *insightsv1.QueryRequest, projectID string, ev *insightsv1.EventQuery, idx int) (*chq.Query, error) {
-	topLevelFilterCond, err := buildTopLevelFilterCondition(req.GetSpec().GetFilterGroups(), req.GetSpec().GetFilterGroupsOperator(), projectID, "")
+	topLevelFilterCond, err := buildTopLevelFilterCondition(req.GetSpec().GetFilterGroups(), req.GetSpec().GetFilterGroupsOperator(), projectID, "", requested(req))
 	if err != nil {
 		return nil, fmt.Errorf("trends: %w", err)
 	}
@@ -502,7 +502,7 @@ func buildTrendsMultiEvent(req *insightsv1.QueryRequest, projectID string, event
 	from := req.GetTimeRange().GetFrom().AsTime()
 	to := req.GetTimeRange().GetTo().AsTime()
 
-	topLevelFilterCond, err := buildTopLevelFilterCondition(req.GetSpec().GetFilterGroups(), req.GetSpec().GetFilterGroupsOperator(), projectID, "")
+	topLevelFilterCond, err := buildTopLevelFilterCondition(req.GetSpec().GetFilterGroups(), req.GetSpec().GetFilterGroupsOperator(), projectID, "", requested(req))
 	if err != nil {
 		return nil, fmt.Errorf("trends: %w", err)
 	}
@@ -607,7 +607,7 @@ func buildSegmentation(req *insightsv1.QueryRequest, projectID string) (*chq.Que
 	if firstEvent != nil {
 		aggProp = firstEvent.GetAggregationProperty()
 	}
-	conds, err := eventConditions(req, projectID)
+	conds, err := eventConditions(req, projectID, requested(req))
 	if err != nil {
 		return nil, fmt.Errorf("segmentation: %w", err)
 	}
@@ -639,10 +639,10 @@ func buildSegmentation(req *insightsv1.QueryRequest, projectID string) (*chq.Que
 }
 
 // eventConditions are what a raw read keeps of a project's events in a window: the request's
-// events and filters, and its cookieless and bot settings.
-func eventConditions(req *insightsv1.QueryRequest, projectID string) ([]chq.Condition, error) {
+// events and filters, and its cookieless and bot settings. reads are the times it reads events in.
+func eventConditions(req *insightsv1.QueryRequest, projectID string, reads ...chq.Span) ([]chq.Condition, error) {
 	spec := req.GetSpec()
-	filters, err := buildTopLevelFilterCondition(spec.GetFilterGroups(), spec.GetFilterGroupsOperator(), projectID, "")
+	filters, err := buildTopLevelFilterCondition(spec.GetFilterGroups(), spec.GetFilterGroupsOperator(), projectID, "", reads...)
 	if err != nil {
 		return nil, err
 	}
@@ -729,9 +729,6 @@ func buildSessionSegmentation(req *insightsv1.QueryRequest, projectID string) (*
 		From("sessions"), nil
 }
 
-// The web and mobile SDKs cap a session at 24 hours by default.
-const sessionWindowMargin = 24 * time.Hour
-
 // buildSessionRowsCTE builds the per-session aggregation CTE shared by the raw
 // session trends and segmentation builders. Each row is one session: its start
 // (min occur_time), end (max occur_time), scoped event_count, and, when a
@@ -742,7 +739,7 @@ const sessionWindowMargin = 24 * time.Hour
 // events and bucketed by its start instant, NOT clipped to the query
 // window. The window is therefore applied as a HAVING on the computed start_time
 // (`start_time >= from AND start_time < to`), and the WHERE reads occur_time only
-// within sessionWindowMargin of the window. Clipping events to the window itself
+// within chq.SessionMargin of the window. Clipping events to the window itself
 // would truncate a session straddling the boundary, changing its duration,
 // entry/exit page, and bounce classification. See
 // docs/architecture/insights.md (Session insights).
@@ -775,11 +772,11 @@ func buildSessionRowsCTE(req *insightsv1.QueryRequest, projectID string) (*chq.Q
 }
 
 // sessionRowsQuery reads the events in [readFrom, readTo) widened by
-// sessionWindowMargin each side, groups them into one row per session (start,
+// chq.SessionMargin each side, groups them into one row per session (start,
 // end, event count) and keeps the sessions whose start satisfies started.
 // Filters, scope and the bot rule apply as buildSessionRowsCTE describes.
 func sessionRowsQuery(spec *insightsv1.InsightQuerySpec, projectID string, readFrom, readTo time.Time, started chq.Condition) (*chq.Query, error) {
-	sites, chosen, err := sessionFilters(spec, projectID)
+	sites, chosen, err := sessionFilters(spec, projectID, chq.Span{From: readFrom, To: readTo})
 	if err != nil {
 		return nil, err
 	}
@@ -799,8 +796,8 @@ func sessionRowsQuery(spec *insightsv1.InsightQuerySpec, projectID string, readF
 		From("events").
 		Where(
 			chq.Eq("project_id", projectID),
-			chq.Gte("occur_time", readFrom.Add(-sessionWindowMargin)),
-			chq.Lt("occur_time", readTo.Add(sessionWindowMargin)),
+			chq.Gte("occur_time", readFrom.Add(-chq.SessionMargin)),
+			chq.Lt("occur_time", readTo.Add(chq.SessionMargin)),
 			sites,
 			scopeCond,
 		).
@@ -992,7 +989,7 @@ func buildRetention(req *insightsv1.QueryRequest, projectID string) (*chq.Query,
 	// Both scans (cohorts and return_events) are identity-joined, so every
 	// event-scan condition binds "e" (see profiles.IdentityJoinedEvents: a
 	// missed alias resolves to events silently rather than erroring).
-	topLevelFilterCond, err := buildTopLevelFilterCondition(req.GetSpec().GetFilterGroups(), req.GetSpec().GetFilterGroupsOperator(), projectID, "e")
+	topLevelFilterCond, err := buildTopLevelFilterCondition(req.GetSpec().GetFilterGroups(), req.GetSpec().GetFilterGroupsOperator(), projectID, "e", requested(req))
 	if err != nil {
 		return nil, fmt.Errorf("retention: %w", err)
 	}
@@ -1217,7 +1214,7 @@ func buildFunnelStepCondition(step *insightsv1.EventQuery, projectID, alias stri
 // admitted anyway: migration 011 keeps them out of
 // distinct_id_activity_states_mv, so profiles.GetByID returns ErrProfileNotFound.
 func BuildSegmentUsersQuery(req *insightsv1.SegmentUsersRequest, projectID string) (string, []any, error) {
-	topLevelFilterCond, err := buildTopLevelFilterCondition(req.GetFilterGroups(), req.GetFilterGroupsOperator(), projectID, "")
+	topLevelFilterCond, err := buildTopLevelFilterCondition(req.GetFilterGroups(), req.GetFilterGroupsOperator(), projectID, "", requested(req))
 	if err != nil {
 		return "", nil, fmt.Errorf("segment_users: %w", err)
 	}
@@ -1298,53 +1295,6 @@ func buildPropertyValuesQuery(projectID, propertyKey, mapCol, eventKind string) 
 		).
 		Limit(int64(PropertyValuesLimit))
 	return q.Build()
-}
-
-// buildTopLevelFilterCondition builds filter groups into a single Condition
-// using And/Or composition. projectID is required for profile property filter subqueries.
-// alias is an optional table alias prefix for column references (empty = no prefix).
-func buildTopLevelFilterCondition(
-	groups []*insightsv1.FilterGroup,
-	groupsOp commonv1.LogicalOperator,
-	projectID, alias string,
-) (chq.Condition, error) {
-	return joinFilterGroups(groups, groupsOp, func(f *commonv1.PropertyFilter) (chq.Condition, error) {
-		return chq.PropertyConditionAliased(f, projectID, alias)
-	})
-}
-
-// joinFilterGroups joins what condition makes of each filter, by the operators of the groups and groupsOp between them.
-func joinFilterGroups(
-	groups []*insightsv1.FilterGroup,
-	groupsOp commonv1.LogicalOperator,
-	condition func(*commonv1.PropertyFilter) (chq.Condition, error),
-) (chq.Condition, error) {
-	groupConds := make([]chq.Condition, len(groups))
-	for i, g := range groups {
-		if len(g.GetFilters()) == 0 {
-			return chq.Condition{}, fmt.Errorf("filter_groups[%d]: group must contain at least one filter", i)
-		}
-		conds := make([]chq.Condition, len(g.GetFilters()))
-		for j, f := range g.GetFilters() {
-			var err error
-			if conds[j], err = condition(f); err != nil {
-				return chq.Condition{}, fmt.Errorf("filter_groups[%d]: filters[%d]: %w", i, j, err)
-			}
-		}
-		groupConds[i] = joinConditions(g.GetOperator(), conds)
-	}
-	return joinConditions(groupsOp, groupConds), nil
-}
-
-// joinConditions joins conds by op. An empty one always holds, and so does an "or" with it.
-func joinConditions(op commonv1.LogicalOperator, conds []chq.Condition) chq.Condition {
-	if op != commonv1.LogicalOperator_LOGICAL_OPERATOR_OR {
-		return chq.And(conds...)
-	}
-	if slices.ContainsFunc(conds, chq.Condition.IsZero) {
-		return chq.Condition{}
-	}
-	return chq.Or(conds...)
 }
 
 // BuildEventNamesQuery returns a query against event_names for event names with count and last_seen.

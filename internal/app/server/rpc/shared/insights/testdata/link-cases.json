@@ -711,5 +711,44 @@
       "granularity": "GRANULARITY_DAY"
     },
     "q": "sz2FigonCAEaCgoIJGNoYW5uZWwaDgoMJHV0bUNhbXBhaWduSgIIAWABqAEBEhAKBgiAnLjYBhIGCJi90dkGGAM"
+  },
+  {
+    "name": "what visits from one page to another bought",
+    "question": {
+      "spec": {
+        "insightType": "INSIGHT_TYPE_TRENDS",
+        "events": [
+          {
+            "event": {
+              "kind": "purchase"
+            }
+          }
+        ],
+        "filterGroups": [
+          {
+            "filters": [
+              {
+                "property": "$pathname",
+                "operator": "FILTER_OPERATOR_EQUALS",
+                "value": "/sale",
+                "source": "PROPERTY_SOURCE_SESSION_ENTRY"
+              },
+              {
+                "property": "$pathname",
+                "operator": "FILTER_OPERATOR_NOT_EQUALS",
+                "value": "/help",
+                "source": "PROPERTY_SOURCE_SESSION_EXIT"
+              }
+            ]
+          }
+        ]
+      },
+      "timeRange": {
+        "from": "2026-12-01T00:00:00Z",
+        "to": "2026-12-30T01:30:00Z"
+      },
+      "granularity": "GRANULARITY_DAY"
+    },
+    "q": "4BPkYwpCCAESDAoKCghwdXJjaGFzZSowChYKCSRwYXRobmFtZRABGgUvc2FsZSgEChYKCSRwYXRobmFtZRACGgUvaGVscCgFEhAKBgiAnLjYBhIGCJi90dkGGAM"
   }
 ]

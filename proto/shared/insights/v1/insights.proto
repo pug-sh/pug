@@ -89,6 +89,10 @@ service InsightsService {
   // On web events, $channel, $referrerDomain and the $utm properties are about the page an
   // event happened on. So on many sites only the first page of a visit says where somebody
   // came from, and most sign-ups have no $utmCampaign. pug's app SDKs send none at all.
+  // To count what the sessions from one place did, such as the sign-ups of those from
+  // google.com, filter in filter_groups with source PROPERTY_SOURCE_SESSION_ENTRY. With
+  // $pathname that is the page a session began on, and with PROPERTY_SOURCE_SESSION_EXIT the
+  // one it ended on.
   // buf:lint:ignore RPC_REQUEST_STANDARD_NAME
   // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
   // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
@@ -565,6 +569,8 @@ message InsightQuerySpec {
   // Each group combines its filters via group.operator.
   // Groups are combined via filter_groups_operator.
   // Retention that adds up (see RetentionMeasure) applies them to events[0] only.
+  // Only here can a filter go by where an event's session began or ended
+  // (PROPERTY_SOURCE_SESSION_ENTRY and PROPERTY_SOURCE_SESSION_EXIT).
   repeated FilterGroup filter_groups = 5 [(buf.validate.field).repeated.max_items = 50];
   common.v1.LogicalOperator filter_groups_operator = 6;
 
@@ -2256,9 +2262,11 @@ message GetPropertyValuesRequest {
       max_len: 1024
     }
   }];
+  // PROPERTY_SOURCE_AUTO, PROPERTY_SOURCE_CUSTOM or PROPERTY_SOURCE_PROFILE. For a filter by where
+  // a session began or ended, ask for the property's own values.
   common.v1.PropertySource source = 2 [(buf.validate.field) = {
     required: true
-    enum: {defined_only: true, not_in: [0]}
+    enum: {in: [1, 2, 3]}
   }];
   string event_kind = 3 [(buf.validate.field) = {
     string: {

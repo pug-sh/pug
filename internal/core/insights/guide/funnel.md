@@ -24,7 +24,9 @@ How many people go from one event to the next, and where they stop.
   the last step, since nothing comes after that one to compare. For that one, ask for a trend of its
   event with the same breakdown.
 - `filter_groups` hold for every step. What only the first one has, such as `$referrerDomain` or
-  `$utmCampaign`, goes into that step's `event.filters`.
+  `$utmCampaign`, goes into that step's `event.filters`. With the `source`
+  `PROPERTY_SOURCE_SESSION_ENTRY`, a filter in `filter_groups` asks of every step where its session
+  began.
 - `include_step_timing` adds how long people took from each step to the next.
 - `include_points` adds the conversion rate over time, to see whether it gets better: how many
   people started in each bucket of `granularity`, and how many of those finished. Without a

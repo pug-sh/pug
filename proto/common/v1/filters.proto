@@ -140,6 +140,15 @@ export message PropertyFilter {
 // EventFilter selects events by kind with optional per-event property filters.
 // Used across activity feeds, event explorer, and insights queries.
 export message EventFilter {
+  // An event's own filters are about that event alone.
+  option (buf.validate.message).cel = {
+    id: "event_filter.not_of_session"
+    message: "an event's own filters can't go by where its session began or ended; put such a filter into filter_groups, or into property_filters of a list"
+    expression:
+      "this.filters.size() > 50"
+      "|| this.filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_SESSION_ENTRY"
+      "&& f.source != common.v1.PropertySource.PROPERTY_SOURCE_SESSION_EXIT)"
+  };
   // At most 255 characters, as long as an event's kind can be. "@" and a saved event's id stand for any of its events,
   // but only in the events of a chart: whatever else has an event refuses one.
   string kind = 1 [(buf.validate.field).string = {

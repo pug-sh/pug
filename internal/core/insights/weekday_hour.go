@@ -114,7 +114,7 @@ func (e *Executor) hourCountsQuery(projectID string, req *insightsv1.QueryReques
 	if err != nil {
 		return "", nil, false, err
 	}
-	conds, err := eventConditions(req, projectID)
+	conds, err := eventConditions(req, projectID, chq.Span{From: from, To: to})
 	if err != nil {
 		return "", nil, false, err
 	}

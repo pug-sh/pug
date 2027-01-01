@@ -123,7 +123,7 @@ func topKBaseConditions(req *insightsv1.QueryRequest, projectID, alias string) (
 		conds = append(conds, scopeCond)
 	}
 
-	filterCond, err := buildTopLevelFilterCondition(spec.GetFilterGroups(), spec.GetFilterGroupsOperator(), projectID, alias)
+	filterCond, err := buildTopLevelFilterCondition(spec.GetFilterGroups(), spec.GetFilterGroupsOperator(), projectID, alias, requested(req))
 	if err != nil {
 		return nil, err
 	}

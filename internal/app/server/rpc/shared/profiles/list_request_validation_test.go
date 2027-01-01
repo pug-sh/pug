@@ -40,6 +40,10 @@ func TestListRequest_Validation(t *testing.T) {
 	week := commonv1.TimeRange_builder{From: timestamppb.New(from), To: timestamppb.New(from.AddDate(0, 0, 7))}.Build()
 	backwards := commonv1.TimeRange_builder{From: week.GetTo(), To: week.GetFrom()}.Build()
 	purchase := commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build()
+	began := commonv1.PropertyFilter_builder{
+		Property: proto.String("$pathname"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String("/pricing"),
+		Source: commonv1.PropertySource_PROPERTY_SOURCE_SESSION_ENTRY.Enum(),
+	}.Build()
 	eventSort := profilesv1.ProfileListSort_PROFILE_LIST_SORT_EVENT.Enum()
 	sum := profilesv1.ProfileListEventAggregation_PROFILE_LIST_EVENT_AGGREGATION_SUM.Enum()
 	who := func(did profilesv1.ProfileListEventCondition_builder) *profilesv1.ListRequest {
@@ -128,6 +132,16 @@ func TestListRequest_Validation(t *testing.T) {
 			Aggregation: profilesv1.ProfileListEventAggregation_PROFILE_LIST_EVENT_AGGREGATION_UNSPECIFIED.Enum(), Property: proto.String("amount"),
 		}), "event_condition.measure.aggregation"},
 		{"measured property with a quote", measured(profilesv1.ProfileListEventMeasure_builder{Aggregation: sum, Property: proto.String("a'b")}), "event_condition.measure.property"},
+		{"event of sessions that began on a page", who(profilesv1.ProfileListEventCondition_builder{
+			Event: purchase, TimeRange: week, PropertyFilters: []*commonv1.PropertyFilter{began},
+		}), ""},
+		{"event whose own filter goes by its session", who(profilesv1.ProfileListEventCondition_builder{
+			Event:     commonv1.EventFilter_builder{Kind: proto.String("purchase"), Filters: []*commonv1.PropertyFilter{began}}.Build(),
+			TimeRange: week,
+		}), "event_filter.not_of_session"},
+		{"event with too many filters beside it", who(profilesv1.ProfileListEventCondition_builder{
+			Event: purchase, TimeRange: week, PropertyFilters: slices.Repeat([]*commonv1.PropertyFilter{began}, 51),
+		}), "event_condition.property_filters"},
 		{"funnel", inFunnel(profilesv1.ProfileListFunnelCondition_builder{}), ""},
 		{"who completed the last step", inFunnel(profilesv1.ProfileListFunnelCondition_builder{MinStep: proto.Int32(3)}), ""},
 		{"who dropped off before it", inFunnel(profilesv1.ProfileListFunnelCondition_builder{MinStep: proto.Int32(2), MaxStep: proto.Int32(2)}), ""},

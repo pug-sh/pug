@@ -1,11 +1,13 @@
 package events_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -1534,6 +1536,117 @@ func pageThrough(t *testing.T, read func(token *events.EventCursor) ([]events.Ev
 			return all
 		}
 		token = next
+	}
+}
+
+// Both lists of events take a filter by where an event's session began or ended, and then list all that those sessions did:
+// the events that the chart counts which they are opened from. Here one person comes four times, once before midnight.
+func TestEventLists_BySessionsPages(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ch := testutil.SetupClickHouse(t)
+	ctx := t.Context()
+	midnight := time.Date(2026, 3, 3, 0, 0, 0, 0, time.UTC)
+	for name, visit := range map[string]struct {
+		start time.Duration // from midnight
+		pages []string      // those that begin with "shop" are on a site of their own
+	}{
+		"1st": {-10 * time.Minute, []string{"/ad", "/pricing", "/bye"}},
+		"2nd": {10 * time.Hour, []string{"/home", "/ad"}},
+		"3rd": {12 * time.Hour, []string{"/ad", "/bye"}},
+		"4th": {14 * time.Hour, []string{"/ad", "/home"}},
+		"5th": {58 * time.Hour, []string{"/home", "shop/ad", "shop/paid"}},
+		"6th": {60 * time.Hour, []string{"/ad", "shop/home"}},
+	} {
+		session := uuid.NewString()
+		insert := func(kind, page string, after time.Duration) {
+			site, path, _ := strings.Cut(page, "/")
+			testutil.InsertEvents(ctx, t, ch.Conn, testutil.Event{
+				EventID: uuid.NewString(), ProjectID: "proj-1", DistinctID: "user-1", Kind: kind, SessionID: session,
+				Auto:      map[string]string{"$hostname": cmp.Or(site, "www") + ".example.com", "$pathname": "/" + path},
+				Custom:    map[string]string{"what": name + " " + kind + " " + page},
+				OccurTime: midnight.Add(visit.start + after),
+			})
+		}
+		for i, page := range visit.pages {
+			insert("page_view", page, time.Duration(i)*10*time.Minute)
+		}
+		insert("purchase", "/checkout", 25*time.Minute)
+	}
+
+	by := func(source commonv1.PropertySource, op commonv1.FilterOperator, path string) *commonv1.PropertyFilter {
+		return commonv1.PropertyFilter_builder{
+			Property: proto.String("$pathname"), Operator: op.Enum(), Value: proto.String(path), Source: source.Enum(),
+		}.Build()
+	}
+	const (
+		auto  = commonv1.PropertySource_PROPERTY_SOURCE_AUTO
+		entry = commonv1.PropertySource_PROPERTY_SOURCE_SESSION_ENTRY
+		exit  = commonv1.PropertySource_PROPERTY_SOURCE_SESSION_EXIT
+		is    = commonv1.FilterOperator_FILTER_OPERATOR_EQUALS
+		isNot = commonv1.FilterOperator_FILTER_OPERATOR_NOT_EQUALS
+	)
+	purchases := []*commonv1.EventFilter{commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build()}
+	inShop := commonv1.PropertyFilter_builder{Property: proto.String("$hostname"), Operator: is.Enum(), Value: proto.String("shop.example.com")}.Build()
+	day := commonv1.TimeRange_builder{From: timestamppb.New(midnight), To: timestamppb.New(midnight.AddDate(0, 0, 1))}.Build()
+	twoDaysOn := commonv1.TimeRange_builder{From: timestamppb.New(midnight.AddDate(0, 0, 2)), To: timestamppb.New(midnight.AddDate(0, 0, 3))}.Build()
+	reader := events.NewReader(ch.Conn)
+	type question struct {
+		dates   *commonv1.TimeRange
+		kinds   []*commonv1.EventFilter
+		filters []*commonv1.PropertyFilter
+	}
+	for list, read := range map[string]func(question, *events.EventCursor) ([]events.Event, *events.EventCursor, error){
+		"explorer": func(q question, token *events.EventCursor) ([]events.Event, *events.EventCursor, error) {
+			return reader.GetEventExplorer(ctx, events.EventExplorerParams{
+				ProjectID: "proj-1", TimeRange: q.dates, EventFilters: q.kinds, PropertyFilters: q.filters, PageSize: 2, PageToken: token,
+			})
+		},
+		"feed": func(q question, token *events.EventCursor) ([]events.Event, *events.EventCursor, error) {
+			return reader.GetActivityFeed(ctx, events.ActivityFeedParams{
+				ProjectID: "proj-1", DistinctID: "user-1", TimeRange: q.dates, EventFilters: q.kinds, PropertyFilters: q.filters, PageSize: 2, PageToken: token,
+			})
+		},
+	} {
+		for _, tc := range []struct {
+			name string
+			question
+			want []string
+		}{
+			{"all that sessions from a page did", question{day, nil, []*commonv1.PropertyFilter{by(entry, is, "/ad")}}, []string{
+				"4th purchase /checkout", "4th page_view /home", "4th page_view /ad",
+				"3rd purchase /checkout", "3rd page_view /bye", "3rd page_view /ad",
+				"1st purchase /checkout", "1st page_view /bye", "1st page_view /pricing",
+			}},
+			{"what sessions bought that ended on a page", question{day, purchases, []*commonv1.PropertyFilter{by(exit, is, "/bye")}}, []string{
+				"3rd purchase /checkout", "1st purchase /checkout",
+			}},
+			{"a page that sessions from elsewhere saw", question{day, nil, []*commonv1.PropertyFilter{by(auto, is, "/ad"), by(entry, isNot, "/ad")}}, []string{
+				"2nd page_view /ad",
+			}},
+			{"what sessions did on a site, by their first page there", question{twoDaysOn, nil, []*commonv1.PropertyFilter{inShop, by(entry, is, "/ad")}}, []string{
+				"5th page_view shop/paid", "5th page_view shop/ad",
+			}},
+		} {
+			t.Run(list+"/"+tc.name, func(t *testing.T) {
+				var got []string
+				for _, e := range pageThrough(t, func(token *events.EventCursor) ([]events.Event, *events.EventCursor, error) {
+					return read(tc.question, token)
+				}) {
+					got = append(got, fmt.Sprint(e.CustomProperties["what"]))
+				}
+				if !slices.Equal(got, tc.want) {
+					t.Errorf("listed %q\nwant   %q", got, tc.want)
+				}
+			})
+		}
+		// A session can only be looked up in some dates, which the contract asks for too.
+		t.Run(list+"/without dates", func(t *testing.T) {
+			if _, _, err := read(question{filters: []*commonv1.PropertyFilter{by(entry, is, "/ad")}}, nil); !errors.Is(err, events.ErrInvalidFilter) {
+				t.Errorf("got %v, want ErrInvalidFilter", err)
+			}
+		})
 	}
 }
 
