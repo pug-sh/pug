@@ -210,6 +210,13 @@ func start(ctx context.Context, d *deps) error {
 		appverificationrpc.NewServer(appverification.NewService(d.pgW)), handlerOpts)
 	dashboardsPath, dashboardsHandler := dashboardsv1connect.NewDashboardsServiceHandler(
 		dashboardsrpc.NewServer(dashboardsSvc, insightsSvc), handlerOpts)
+	// Postgres only: an entitlement is a row, a subscription and the clock, and the
+	// allowance it carries enforces nothing, so no ingestion or ClickHouse path is
+	// involved.
+	entitlementSvc, err := entitlement.NewService(d.pgRo, d.pgW, d.billing)
+	if err != nil {
+		return fmt.Errorf("entitlement service: %w", err)
+	}
 	endpointChecker, endpointAnswers, err := newEndpointCheck(ctx, d.jwtKey)
 	if err != nil {
 		return err
@@ -218,7 +225,7 @@ func start(ctx context.Context, d *deps) error {
 	endpointsSvc := coreendpoints.NewService(d.pgW, d.redis.Unwrap(), projectsSvc, endpointChecker)
 	endpointsJob := cron.NewState(d.pgRo, d.pgW, cron.JobEndpoints)
 	endpointsPath, endpointsHandler := endpointsv1connect.NewEndpointsServiceHandler(
-		endpointsrpc.NewServer(endpointsSvc, func(ctx context.Context) (time.Time, error) {
+		endpointsrpc.NewServer(endpointsSvc, entitlementSvc, func(ctx context.Context) (time.Time, error) {
 			return endpointsJob.LastRun(ctx, cron.TaskCheckEndpoints)
 		}), handlerOpts)
 	insightSharesSvc := coreinsightshares.NewService(d.pgW)
@@ -237,13 +244,6 @@ func start(ctx context.Context, d *deps) error {
 	usagePath, usageHandler := usagev1connect.NewUsageServiceHandler(
 		usage.NewServer(coreusage.NewService(d.pgRo, d.pgW)), handlerOpts)
 
-	// Postgres only: an entitlement is a row, a subscription and the clock, and the
-	// allowance it carries enforces nothing, so no ingestion or ClickHouse path is
-	// involved.
-	entitlementSvc, err := entitlement.NewService(d.pgRo, d.pgW, d.billing)
-	if err != nil {
-		return fmt.Errorf("entitlement service: %w", err)
-	}
 	// The money side, which does talk to the provider, built over the entitlement
 	// service.
 	subscriptionSvc := subscription.NewService(d.pgRo, d.pgW, d.payments, entitlementSvc)
