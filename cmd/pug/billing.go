@@ -68,15 +68,17 @@ func newBillingSetCmd() *cobra.Command {
 			"plan is held only through a subscription, so it is never set here. Omitting an\n" +
 			"override flag leaves the stored value alone (the common re-set is a renewal\n" +
 			"on terms that have not changed), and passing its empty value (--events 0,\n" +
-			"--retention-days 0, --name \"\", --anchor-day 0, --until \"\") clears it back\n" +
-			"to the default. A deal refuses --events 0: pass --events 1 to bill from the\n" +
-			"first event.\n\n" +
+			"--retention-days 0, --domain-names=false, --name \"\", --anchor-day 0,\n" +
+			"--until \"\") clears it back to the default. A deal refuses --events 0: pass\n" +
+			"--events 1 to bill from the first event.\n\n" +
 			"--retention-days applies on its own: billing on or off, with or without a deal,\n" +
 			"and past --until. Only --retention-days 0 or `clear` removes it.\n\n" +
 			"--recordings and --recordings-days are terms like --events: on custom they apply\n" +
 			"while the deal's subscription is live, on free through --until. Setting free\n" +
 			"with no --until drops the ones not given again. An org without them gets what\n" +
 			"every org does. With billing off only --recordings-days means anything.\n\n" +
+			"--domain-names is a term for free alone: it lets an org without a subscription\n" +
+			"add names on its own domains. A live one, a deal's too, brings them by itself.\n\n" +
 			"--until is INCLUSIVE of the date given: --until 2026-12-31 runs the terms\n" +
 			"through all of 31 December, and `show` prints the stored instant, which is\n" +
 			"therefore the 1st.",
@@ -100,6 +102,7 @@ func newBillingSetCmd() *cobra.Command {
 	cmd.Flags().Int64("retention-days", 0, "days of event history this org keeps, billing on or off; 0 clears the override")
 	cmd.Flags().Int64("recordings", 0, "session replay recordings this org may make per usage period; 0 clears it, back to what every org gets")
 	cmd.Flags().Int64("recordings-days", 0, fmt.Sprintf("days this org's recordings are kept, %d or more; 0 clears it, back to %d", entitlement.DefaultRecordingsDays, entitlement.DefaultRecordingsDays))
+	cmd.Flags().Bool("domain-names", false, "let this org add names on its own domains without a subscription; =false clears it")
 	cmd.Flags().String("name", "", "display name shown to the org; empty clears the override")
 	cmd.Flags().Int("anchor-day", 0, "day of month the usage period turns over (1-31); 0 clears the override")
 	cmd.Flags().String("until", "", "last day the deal runs, YYYY-MM-DD and inclusive; empty clears it")
@@ -135,6 +138,7 @@ func billingChange(cmd *cobra.Command) (entitlement.Change, error) {
 		RetentionDays:     flagIfSet(cmd, "retention-days", flags.GetInt64),
 		RecordingsLimit:   flagIfSet(cmd, "recordings", flags.GetInt64),
 		RecordingsDays:    flagIfSet(cmd, "recordings-days", flags.GetInt64),
+		DomainNames:       flagIfSet(cmd, "domain-names", flags.GetBool),
 		DisplayName:       flagIfSet(cmd, "name", flags.GetString),
 		AnchorDay:         flagIfSet(cmd, "anchor-day", flags.GetInt),
 		Note:              flagIfSet(cmd, "note", flags.GetString),

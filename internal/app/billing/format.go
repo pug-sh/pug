@@ -39,6 +39,7 @@ func writeReport(out io.Writer, org dbread.Org, ent entitlement.Entitlement, rec
 	row(w, "  retention", retention(ent.RetentionDays))
 	row(w, "  recordings", recordings(ent, rec))
 	row(w, "  recordings kept", recordingsKept(ent))
+	row(w, "  domain names", yesOr(ent.DomainNames, "no"))
 	row(w, "  usage period", fmt.Sprintf("%s → %s", instant(ent.PeriodStart), instant(ent.PeriodEnd)))
 	row(w, "  contract ends", contractEnd(ent.ContractEndsAt))
 	row(w, "  subscription", subscription(ent))
@@ -52,6 +53,7 @@ func writeReport(out io.Writer, org dbread.Org, ent entitlement.Entitlement, rec
 		row(w, "  retention days", override(rec.RetentionDaysOverride))
 		row(w, "  recordings limit", override(rec.RecordingsLimitOverride))
 		row(w, "  recordings days", override(rec.RecordingsDaysOverride))
+		row(w, "  domain names", yesOr(rec.DomainNames, none))
 		row(w, "  display name", text(rec.DisplayNameOverride))
 		row(w, "  anchor day", override(int64(rec.AnchorDay)))
 		row(w, "  contract ends", contractEnd(rec.ContractEndsAt))
@@ -119,6 +121,9 @@ func historyLine(h entitlement.HistoryEntry) string {
 	}
 	if rec.RecordingsDaysOverride > 0 {
 		parts = append(parts, "recordings-kept="+comma(rec.RecordingsDaysOverride)+"d")
+	}
+	if rec.DomainNames {
+		parts = append(parts, "domain-names")
 	}
 	if rec.DisplayNameOverride != "" {
 		parts = append(parts, fmt.Sprintf("name=%q", rec.DisplayNameOverride))
@@ -194,6 +199,13 @@ func text(v string) string {
 		return none
 	}
 	return v
+}
+
+func yesOr(yes bool, otherwise string) string {
+	if yes {
+		return "yes"
+	}
+	return otherwise
 }
 
 // override renders a stored override column, where 0 is the absence of one.

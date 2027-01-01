@@ -158,6 +158,7 @@ type BillingEntitlement struct {
 	BasePlanSlug            pgtype.Text
 	RecordingsMonthlyLimit  pgtype.Int8
 	RecordingsRetentionDays pgtype.Int8
+	DomainNames             bool
 }
 
 type BillingEntitlementHistory struct {
@@ -177,6 +178,7 @@ type BillingEntitlementHistory struct {
 	BasePlanSlug            pgtype.Text
 	RecordingsMonthlyLimit  pgtype.Int8
 	RecordingsRetentionDays pgtype.Int8
+	DomainNames             bool
 }
 
 type BillingMeterPeriod struct {

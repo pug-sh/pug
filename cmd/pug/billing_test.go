@@ -42,6 +42,9 @@ func TestBillingChangeOmittedFlagsKeepStoredValues(t *testing.T) {
 	if change.RecordingsLimit != nil || change.RecordingsDays != nil {
 		t.Fatalf("recordings = %v kept %v days, want nil for both (keep stored)", change.RecordingsLimit, change.RecordingsDays)
 	}
+	if change.DomainNames != nil {
+		t.Fatalf("domain names = %t, want nil (keep stored)", *change.DomainNames)
+	}
 	if change.DisplayName != nil {
 		t.Fatalf("name = %q, want nil (keep stored)", *change.DisplayName)
 	}
@@ -58,7 +61,7 @@ func TestBillingChangeOmittedFlagsKeepStoredValues(t *testing.T) {
 
 func TestBillingChangeEmptyValuesClear(t *testing.T) {
 	cmd := billingSetCmd(t, "--plan", "free", "--events", "0", "--retention-days", "0",
-		"--recordings", "0", "--recordings-days", "0", "--name", "", "--anchor-day", "0", "--until", "", "--note", "", "--provider-product", "")
+		"--recordings", "0", "--recordings-days", "0", "--domain-names=false", "--name", "", "--anchor-day", "0", "--until", "", "--note", "", "--provider-product", "")
 	change, err := billingChange(cmd)
 	if err != nil {
 		t.Fatalf("billingChange: %v", err)
@@ -75,6 +78,9 @@ func TestBillingChangeEmptyValuesClear(t *testing.T) {
 	if change.RecordingsDays == nil || *change.RecordingsDays != 0 {
 		t.Fatalf("recordings days = %v, want a pointer to 0 (clear)", change.RecordingsDays)
 	}
+	if change.DomainNames == nil || *change.DomainNames {
+		t.Fatalf("domain names = %v, want a pointer to false (clear)", change.DomainNames)
+	}
 	if change.DisplayName == nil || *change.DisplayName != "" {
 		t.Fatalf("name = %v, want a pointer to \"\" (clear)", change.DisplayName)
 	}
@@ -89,6 +95,14 @@ func TestBillingChangeEmptyValuesClear(t *testing.T) {
 	}
 	if change.ProviderProductID == nil || *change.ProviderProductID != "" {
 		t.Fatalf("provider product = %v, want a pointer to \"\" (clear)", change.ProviderProductID)
+	}
+}
+
+// --name and --domain-names are apart, so that neither can be taken for the other.
+func TestBillingChangeAllowsDomainNames(t *testing.T) {
+	change, err := billingChange(billingSetCmd(t, "--plan", "free", "--domain-names"))
+	if err != nil || change.DomainNames == nil || !*change.DomainNames || change.DisplayName != nil {
+		t.Errorf("--domain-names: names %v, display name %v, %v; want a yes alone", change.DomainNames, change.DisplayName, err)
 	}
 }
 

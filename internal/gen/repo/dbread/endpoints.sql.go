@@ -209,6 +209,23 @@ func (q *Queries) ListNamesToDrop(ctx context.Context) ([]string, error) {
 	return items, nil
 }
 
+const orgHasNames = `-- name: OrgHasNames :one
+select exists (
+  select 1
+  from endpoints e
+  join projects p on p.id = e.project_id
+  where e.kind = 'name' and p.org_id = $1 and p.deletion_time is null
+)
+`
+
+// Whether a live project of the org has a name.
+func (q *Queries) OrgHasNames(ctx context.Context, orgID string) (bool, error) {
+	row := q.db.QueryRow(ctx, orgHasNames, orgID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const roomForEndpoint = `-- name: RoomForEndpoint :one
 select count(*) as entered, count(*) filter (where address = $1::text) > 0 as taken
 from endpoints

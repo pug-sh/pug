@@ -269,6 +269,7 @@ type ListResponse struct {
 	xxx_hidden_UnlistedProxy bool                   `protobuf:"varint,2,opt,name=unlisted_proxy,json=unlistedProxy"`
 	xxx_hidden_RegularChecks bool                   `protobuf:"varint,3,opt,name=regular_checks,json=regularChecks"`
 	xxx_hidden_NamesEnabled  bool                   `protobuf:"varint,4,opt,name=names_enabled,json=namesEnabled"`
+	xxx_hidden_NamesNeedPlan bool                   `protobuf:"varint,5,opt,name=names_need_plan,json=namesNeedPlan"`
 	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
 	XXX_presence             [1]uint32
 	unknownFields            protoimpl.UnknownFields
@@ -330,23 +331,35 @@ func (x *ListResponse) GetNamesEnabled() bool {
 	return false
 }
 
+func (x *ListResponse) GetNamesNeedPlan() bool {
+	if x != nil {
+		return x.xxx_hidden_NamesNeedPlan
+	}
+	return false
+}
+
 func (x *ListResponse) SetEndpoints(v []*Endpoint) {
 	x.xxx_hidden_Endpoints = &v
 }
 
 func (x *ListResponse) SetUnlistedProxy(v bool) {
 	x.xxx_hidden_UnlistedProxy = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
 }
 
 func (x *ListResponse) SetRegularChecks(v bool) {
 	x.xxx_hidden_RegularChecks = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
 }
 
 func (x *ListResponse) SetNamesEnabled(v bool) {
 	x.xxx_hidden_NamesEnabled = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *ListResponse) SetNamesNeedPlan(v bool) {
+	x.xxx_hidden_NamesNeedPlan = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
 }
 
 func (x *ListResponse) HasUnlistedProxy() bool {
@@ -370,6 +383,13 @@ func (x *ListResponse) HasNamesEnabled() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
+func (x *ListResponse) HasNamesNeedPlan() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
 func (x *ListResponse) ClearUnlistedProxy() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
 	x.xxx_hidden_UnlistedProxy = false
@@ -385,6 +405,11 @@ func (x *ListResponse) ClearNamesEnabled() {
 	x.xxx_hidden_NamesEnabled = false
 }
 
+func (x *ListResponse) ClearNamesNeedPlan() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_NamesNeedPlan = false
+}
+
 type ListResponse_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -397,6 +422,9 @@ type ListResponse_builder struct {
 	RegularChecks *bool
 	// Whether names can be entered here. It is false on a server where nobody has set up what they need.
 	NamesEnabled *bool
+	// Whether the organization needs a paid plan before it can add a name. The names it has go on working, and proxies need no
+	// plan. It is false where nobody pays for Pug, and while names_enabled is.
+	NamesNeedPlan *bool
 }
 
 func (b0 ListResponse_builder) Build() *ListResponse {
@@ -405,16 +433,20 @@ func (b0 ListResponse_builder) Build() *ListResponse {
 	_, _ = b, x
 	x.xxx_hidden_Endpoints = &b.Endpoints
 	if b.UnlistedProxy != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
 		x.xxx_hidden_UnlistedProxy = *b.UnlistedProxy
 	}
 	if b.RegularChecks != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
 		x.xxx_hidden_RegularChecks = *b.RegularChecks
 	}
 	if b.NamesEnabled != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
 		x.xxx_hidden_NamesEnabled = *b.NamesEnabled
+	}
+	if b.NamesNeedPlan != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_NamesNeedPlan = *b.NamesNeedPlan
 	}
 	return m0
 }
@@ -1263,12 +1295,13 @@ var File_dashboard_endpoints_v1_endpoints_proto protoreflect.FileDescriptor
 const file_dashboard_endpoints_v1_endpoints_proto_rawDesc = "" +
 	"\n" +
 	"&dashboard/endpoints/v1/endpoints.proto\x12\x16dashboard.endpoints.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x0f\n" +
-	"\vListRequestX\x02\"\xc3\x01\n" +
+	"\vListRequestX\x02\"\xeb\x01\n" +
 	"\fListResponse\x12>\n" +
 	"\tendpoints\x18\x01 \x03(\v2 .dashboard.endpoints.v1.EndpointR\tendpoints\x12%\n" +
 	"\x0eunlisted_proxy\x18\x02 \x01(\bR\runlistedProxy\x12%\n" +
 	"\x0eregular_checks\x18\x03 \x01(\bR\rregularChecks\x12#\n" +
-	"\rnames_enabled\x18\x04 \x01(\bR\fnamesEnabledX\x02\"|\n" +
+	"\rnames_enabled\x18\x04 \x01(\bR\fnamesEnabled\x12&\n" +
+	"\x0fnames_need_plan\x18\x05 \x01(\bR\rnamesNeedPlanX\x02\"|\n" +
 	"\rCreateRequest\x12%\n" +
 	"\aaddress\x18\x01 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\x18\xf4\x03R\aaddress\x12B\n" +
 	"\x04kind\x18\x02 \x01(\x0e2$.dashboard.endpoints.v1.EndpointKindB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04kindX\x02\"P\n" +

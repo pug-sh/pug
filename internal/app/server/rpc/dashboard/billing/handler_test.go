@@ -42,7 +42,7 @@ func newServerWith(t *testing.T, pg *testutil.TestPostgres, cfg corebilling.Conf
 	if err != nil {
 		t.Fatalf("new entitlement service: %v", err)
 	}
-	return NewServer(subscription.NewService(pg.PgRO, pg.PgW, payments, entitlements), meter.NewReader(dbread.New(pg.PgW)), nil)
+	return NewServer(subscription.NewService(pg.PgRO, pg.PgW, payments, entitlements), meter.NewReader(dbread.New(pg.PgW)), &fakeNames{}, nil)
 }
 
 func newServer(t *testing.T, pg *testutil.TestPostgres, billingEnabled bool) *Server {

@@ -224,6 +224,18 @@ A name is a row in `endpoints` with that `target`, and is in `projects.names`, a
 itself can't be one, since no such record can stand there, and neither can a name that starts with `www.`,
 where the site is.
 
+**With billing on, adding a name takes a live subscription**, or an operator's yes to an org without one
+(`pug billing set --domain-names`). With billing off it takes nothing, and a proxy never does.
+`ListResponse.names_need_plan` says that the org has neither, and `Create` then refuses with
+`ENDPOINT_NAME_NEEDS_PLAN`, whatever the name. It is the dashboard's handler that asks for the plan.
+`internal/core/endpoints` can't, since the SDKs' calls import it, and nothing that takes events may ask
+billing ([`billing.md`](billing.md) section 2).
+
+**The names that are there stay, also after the subscription ends.** The customer's site may load pug by one,
+so each works, is checked and can be removed as before. The dashboard tells the org's people about them, for
+which `GetBillingStatusResponse.names_without_plan` says that the org has names and couldn't add one now. It
+may never have paid, since a name can be older than this rule.
+
 ### What the check does
 
 `Check` first looks where the record leads. It asks the domain's own name servers, since others remember
