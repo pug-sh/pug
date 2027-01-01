@@ -92,7 +92,7 @@ A passive event can come while the person isn't there: a push arrives, a subscri
 
 | Read | Passive events |
 |---|---|
-| A person's `activity` ([profiles.md](profiles.md#profiles-read-api)) | `last_seen` goes by active events alone, and `last_passive_event_time` by passive ones. All other numbers count both |
+| A person's `activity` ([profiles.md](profiles.md#profiles-read-api)) | `last_seen` goes by active events alone, and `last_passive_event_time` by passive ones. An event stamped exactly 1970-01-01 00:00 UTC, as from a clock that was never set, reads as none there. All other numbers count both |
 | `GetProfileStats` | `last_seen` and its days with events go by active events alone, `total_events` counts both |
 | `GetActivityHeatmap` | left out |
 | `GetActivityFeed`, `GetEventExplorer` | marked, as `ActivityEvent.passive`. The explorer leaves them out with `exclude_passive` |

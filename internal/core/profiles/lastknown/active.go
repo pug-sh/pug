@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
@@ -14,22 +15,37 @@ import (
 // Tests shorten it.
 var emptyTimeout = 30 * time.Minute
 
-// hadPassive selects the keys of whoever had a passive event, as soon as
-// last_passive_state is filled in.
-const hadPassive = everybody + " WHERE finalizeAggregation(last_passive_state) > toDateTime64(0, 3)"
+// hadPassive is the WHERE of whoever had a passive event, as soon as last_passive_state
+// is filled in.
+const hadPassive = " WHERE finalizeAggregation(last_passive_state) > toDateTime64(0, 3)"
 
-// BackfillActive tells what people did before migration 026 from the passive events
-// that came meanwhile. 026 had last_active_state and active_sessions_state start out
+// activeColumns are the columns that BackfillActive works out again for whoever had a
+// passive event. ofAll says the same of all of their events. enough is what events has to
+// hold of these to tell, since retention deletes the oldest: the first one for somebody's
+// sessions, so that none is lost, and that or any active one for when they were last
+// active.
+var activeColumns = []struct{ name, ofAll, enough string }{
+	{"last_active_state", "last_seen_state", "oldest <= first_seen OR active > 0"},
+	{"active_sessions_state", "sessions_state", "oldest <= first_seen"},
+}
+
+// BackfillActive tells what people did before migration 025 from the passive events
+// that came meanwhile. 025 had last_active_state and active_sessions_state start out
 // with what the table said of all of somebody's events, which is right for whoever never
 // had a passive one. So only the others are worked out again, from their events.
 //
 // A first pass fills in last_passive_state, which says who they are. A latest time never
 // goes back and a set of sessions never loses one, so the other two columns are emptied
-// for them, before a second pass fills those in.
+// for them, before a second pass fills those in. Wherever events can't tell, what the
+// table said stands.
 //
 // As with Backfill, events may come in and people may be erased all the while, and it
 // can run again whenever it was cut off. Until then, whoever it had emptied a column for
 // seems never to have been there.
+//
+// It is for the time right after 025 and not for a later change of what is passive. By
+// then the view has told passive events apart for people whom events can't tell any more,
+// and keepUntold would count those as active again.
 func BackfillActive(ctx context.Context, db *sql.DB) error {
 	erased := erasures{}
 	failed := tellActive(ctx, db, erased)
@@ -52,12 +68,14 @@ func tellActive(ctx context.Context, db *sql.DB, erased erasures) error {
 	}
 	// This pass has to wait for inserts again. The row of one that runs now may have been
 	// there to empty, while its events aren't there to read yet.
-	return pass{"active events of whoever had a passive one", names, exprs, "NOT passive", hadPassive}.run(ctx, db, erased)
+	if err := (pass{"active events of whoever had a passive one", names, exprs, "NOT passive", hadPassive}).run(ctx, db, erased); err != nil {
+		return err
+	}
+	return keepUntold(ctx, db)
 }
 
-// emptyActive empties last_active_state and active_sessions_state in the rows of whoever
-// had a passive event, and waits until that is done. It leaves alone what the events
-// can't tell any more, since retention deletes old ones.
+// emptyActive empties the active columns in the rows of whoever had a passive event, if
+// events can tell them, and waits until that is done.
 func emptyActive(ctx context.Context, db *sql.DB) error {
 	waiting, cancel := context.WithTimeout(ctx, emptyTimeout)
 	defer cancel()
@@ -77,21 +95,45 @@ func emptyActive(ctx context.Context, db *sql.DB) error {
 }
 
 // emptyQuery is the statement that emptyActive sends.
-//
-// Somebody's sessions are worked out again only if events still holds their first event,
-// so that none of them is lost. When they were last active is also worked out if it holds
-// any active event of theirs. If not, their last seen stands, as it did before 026.
+func emptyQuery() string {
+	updates := make([]string, len(activeColumns))
+	for i, c := range activeColumns {
+		updates[i] = "UPDATE " + emptied(c.name) + " WHERE " + tellable(c.enough)
+	}
+	return "ALTER TABLE " + statesTable + "\n" + strings.Join(updates, ",\n") + "\nSETTINGS mutations_sync = 1"
+}
+
+// keepUntold fills in the active columns of whoever had a passive event wherever events
+// can't tell them, with what the table says of all of their events, as 025 did. emptyActive
+// leaves those alone, but retention may have deleted events since, or after an earlier run
+// that was cut off. So this comes last, and a run ends with the same whatever happened
+// before.
+func keepUntold(ctx context.Context, db *sql.DB) error {
+	for _, c := range activeColumns {
+		if err := fill(ctx, db, fillStart+"(project_id, distinct_id, bot, "+c.name+`)
+SELECT project_id, distinct_id, bot, `+c.ofAll+`
+FROM `+statesTable+`
+WHERE (project_id, distinct_id, bot) IN `+keysOf(hadPassive)+`
+  AND NOT (`+tellable(c.enough)+`)
+SETTINGS apply_mutations_on_fly = 0, `+fillSettings()); err != nil {
+			return fmt.Errorf("keep %s where events can't tell: %w", c.name, err)
+		}
+	}
+	return nil
+}
+
+// tellable holds for the rows of whoever had a passive event, if events holds enough of
+// theirs.
 //
 // As in fillQuery, the deletes that wait on events are applied as it reads them, and the
 // activity table is read as it is.
-func emptyQuery() string {
-	keys := func(enough string) string {
-		return `(project_id, distinct_id, bot) IN (
+func tellable(enough string) string {
+	return `(project_id, distinct_id, bot) IN (
   SELECT project_id, distinct_id, bot
   FROM (
     SELECT project_id, distinct_id, toUInt8(bot) AS bot, min(occur_time) AS oldest, countIf(NOT passive) AS active
     FROM events
-    WHERE (project_id, distinct_id, toUInt8(bot)) IN (` + hadPassive + ` SETTINGS apply_mutations_on_fly = 0)
+    WHERE (project_id, distinct_id, toUInt8(bot)) IN ` + keysOf(hadPassive) + `
     GROUP BY project_id, distinct_id, bot
     SETTINGS apply_mutations_on_fly = 1, use_query_condition_cache = 0
   ) AS held
@@ -101,9 +143,4 @@ func emptyQuery() string {
     GROUP BY project_id, distinct_id, bot
   ) AS person USING (project_id, distinct_id, bot)
   WHERE ` + enough + `)`
-	}
-	return "ALTER TABLE " + statesTable + `
-UPDATE ` + emptied("last_active_state") + " WHERE " + keys("oldest <= first_seen OR active > 0") + `,
-UPDATE ` + emptied("active_sessions_state") + " WHERE " + keys("oldest <= first_seen") + `
-SETTINGS mutations_sync = 1`
 }

@@ -1,8 +1,8 @@
 // Package lastknown fills in columns that a migration added to
 // distinct_id_activity_states, in the rows the table's view wrote before it. Backfill
 // is for 022's, a person's last known place and client, and migration 023 runs it.
-// BackfillActive is for 026's, which tell active events from passive ones, and
-// migration 027 runs it.
+// BackfillActive is for 025's, which tell active events from passive ones, and
+// migration 026 runs it.
 //
 // It runs on a *sql.DB, the handle goose gives a Go migration, and doesn't import
 // profiles, whose own tests import the test harness, which runs migration 023.
@@ -28,22 +28,21 @@ const (
 	statesTable = "distinct_id_activity_states"
 	statesView  = "distinct_id_activity_states_mv"
 
-	// everybody selects the key of every row, and so whoever there is to fill in.
-	everybody = "SELECT project_id, distinct_id, bot FROM " + statesTable
+	// everybody is the WHERE of whoever there is to fill in.
+	everybody = ""
 
-	// fillStart is how the insert of a month starts.
+	// fillStart is how each insert of a backfill starts.
 	fillStart = "INSERT INTO " + statesTable + " "
 
-	// maxMemory caps the insert of one month. Past half of it, the insert goes on
-	// on disk.
+	// maxMemory caps each insert. Past half of it, the insert goes on on disk.
 	maxMemory = 4 << 30
-	// blockRows is how many people one block of that insert holds. ClickHouse makes
+	// blockRows is how many people one block of an insert holds. ClickHouse makes
 	// an empty state for each column that the insert leaves out, for every row of a
 	// block, which in blocks of its own size takes more memory than the grouping.
 	blockRows = 1 << 16
-	// monthTimeout is how long one month may take. Without a deadline of its own the
+	// fillTimeout is how long each insert may take. Without a deadline of its own the
 	// driver gives a statement five minutes, and then sends it again.
-	monthTimeout = 30 * time.Minute
+	fillTimeout = 30 * time.Minute
 	// insertPoll is how often a backfill looks whether the inserts have ended.
 	insertPoll = 250 * time.Millisecond
 	// takeBackTimeout is how long takeBack may take, with the wait before it.
@@ -116,7 +115,7 @@ type pass struct {
 	names, exprs []string
 	// events holds for the events that it reads.
 	events string
-	// people selects the keys of the rows that it fills in.
+	// people is the WHERE of a row of whoever it fills in.
 	people string
 }
 
@@ -215,10 +214,20 @@ func eventMonths(ctx context.Context, db *sql.DB) ([]time.Time, error) {
 
 // fillMonth adds what one UTC month of events says, the one that starts at from.
 func (p pass) fillMonth(ctx context.Context, db *sql.DB, from time.Time) error {
-	ctx, cancel := context.WithTimeout(ctx, monthTimeout)
+	return fill(ctx, db, p.fillQuery(from))
+}
+
+// fill sends one insert of a backfill.
+func fill(ctx context.Context, db *sql.DB, query string) error {
+	ctx, cancel := context.WithTimeout(ctx, fillTimeout)
 	defer cancel()
-	_, err := db.ExecContext(ctx, p.fillQuery(from))
+	_, err := db.ExecContext(ctx, query)
 	return err
+}
+
+// fillSettings are the limits that each insert of a backfill gets.
+func fillSettings() string {
+	return fmt.Sprintf("max_memory_usage = %d, max_bytes_before_external_group_by = %d, min_insert_block_size_rows = %d", maxMemory, maxMemory/2, blockRows)
 }
 
 // fillQuery is the insert that fillMonth sends.
@@ -235,11 +244,14 @@ SELECT project_id, distinct_id, toUInt8(bot) AS bot, ` + strings.Join(p.exprs, "
 FROM events
 WHERE occur_time >= ` + utcDateTime64(from) + " AND occur_time < " + utcDateTime64(from.AddDate(0, 1, 0)) + `
   AND ` + p.events + `
-  AND (project_id, distinct_id, toUInt8(bot)) IN (
-    ` + p.people + ` SETTINGS apply_mutations_on_fly = 0)
+  AND (project_id, distinct_id, toUInt8(bot)) IN ` + keysOf(p.people) + `
 GROUP BY project_id, distinct_id, bot
-SETTINGS apply_mutations_on_fly = 1, use_query_condition_cache = 0,
-  ` + fmt.Sprintf("max_memory_usage = %d, max_bytes_before_external_group_by = %d, min_insert_block_size_rows = %d", maxMemory, maxMemory/2, blockRows)
+SETTINGS apply_mutations_on_fly = 1, use_query_condition_cache = 0, ` + fillSettings()
+}
+
+// keysOf is the set of the keys of the rows that where selects, for an IN.
+func keysOf(where string) string {
+	return "(SELECT project_id, distinct_id, bot FROM " + statesTable + where + " SETTINGS apply_mutations_on_fly = 0)"
 }
 
 // erasures are the conditions of deletes that erasure queued on the activity table.

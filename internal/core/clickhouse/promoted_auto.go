@@ -45,7 +45,7 @@ type PromotedAutoColumn struct {
 // promotedAutoColumns is the authoritative list of auto-properties extracted
 // from auto_properties at ingest. Keep in sync with
 // schema/clickhouse/migrations/001_create_events_table.sql,
-// 008_add_web_analytics_columns.sql, 012_bot_tagging.sql and 026_passive_events.sql.
+// 008_add_web_analytics_columns.sql, 012_bot_tagging.sql and 025_passive_events.sql.
 var promotedAutoColumns = []PromotedAutoColumn{
 	{Property: autoprop.PropBotScore, Column: "bot_score", Kind: PromotedNullableUInt8},
 	{Property: autoprop.PropVerifiedBot, Column: "verified_bot", Kind: PromotedNullableBool},
