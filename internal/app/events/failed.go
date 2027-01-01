@@ -2,6 +2,7 @@ package events
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"text/tabwriter"
@@ -26,30 +27,28 @@ func (c *CLI) Failed(ctx context.Context, out io.Writer) error {
 		_, err := fmt.Fprintln(out, "The DLQ is empty.")
 		return err
 	}
-	width := max(len("Batch"), len(numberText(c.accepted.CachedInfo().State.LastSeq)))
-	const row = "%-*s  %-19s  %-20s  %6v  %5s  %s\n"
-	fmt.Fprintf(out, row, width, "Batch", "Failed (UTC)", "Project", "Events", "Tries", "Reason")
+	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	row(tw, "Batch", "Failed (UTC)", "Project", "Events", "Tries", "Reason")
 	batches, events := 0, 0
 	for msg, err := range read(ctx, c.dlq, jetstream.OrderedConsumerConfig{}, info.State.LastSeq) {
 		if err != nil {
-			return err
+			return errors.Join(err, tw.Flush())
 		}
 		b := fromDLQ(msg)
 		batches++
 		events += len(b.events)
-		fmt.Fprintf(out, row, width, numberText(b.number), msg.Time.UTC().Format(time.DateTime), b.projectID, len(b.events),
+		row(tw, numberText(b.number), msg.Time.UTC().Format(time.DateTime), b.projectID, num(len(b.events)),
 			orUnknown(msg.Header.Get("delivery_count")), short(oneLine(msg.Header.Get("error_reason"))))
 	}
-	fmt.Fprintf(out, "\n%s, %s.", batchCount(batches), eventCount(events))
+	fmt.Fprintf(tw, "\n%s, %s.", batchCount(batches), eventCount(events))
 	if kept := info.Config.MaxAge; kept > 0 {
-		fmt.Fprintf(out, " The first one expires on %s.", info.State.FirstTime.Add(kept).UTC().Format(time.DateOnly))
+		fmt.Fprintf(tw, " The first one expires on %s.", info.State.FirstTime.Add(kept).UTC().Format(time.DateOnly))
 	}
-	end := "\n"
+	fmt.Fprintln(tw)
 	if c.full() {
-		end += noRoom
+		fmt.Fprint(tw, noRoom)
 	}
-	_, err := fmt.Fprint(out, end)
-	return err
+	return tw.Flush()
 }
 
 // FailedBatch describes one batch, in the DLQ or not.
@@ -74,29 +73,29 @@ func (c *CLI) FailedBatch(ctx context.Context, out io.Writer, number uint64) err
 	}
 
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	fmt.Fprintf(tw, "Batch\t%d\n", number)
-	fmt.Fprintf(tw, "Project\t%s\n", orUnknown(b.projectID))
+	row(tw, "Batch", numberText(number))
+	row(tw, "Project", orUnknown(b.projectID))
 	when := "unknown, since NATS keeps a batch for 30 days"
 	if !accepted.IsZero() {
 		when = accepted.UTC().Format(time.DateTime) + " UTC"
 	}
-	fmt.Fprintf(tw, "Accepted\t%s\n", when)
+	row(tw, "Accepted", when)
 	if inDLQ {
-		fmt.Fprintf(tw, "Failed\t%s UTC\n", f.at.UTC().Format(time.DateTime))
-		fmt.Fprintf(tw, "Tries\t%s\n", orUnknown(f.tries))
-		fmt.Fprintf(tw, "Reason\t%s\n", f.reason)
+		row(tw, "Failed", f.at.UTC().Format(time.DateTime)+" UTC")
+		row(tw, "Tries", orUnknown(f.tries))
+		row(tw, "Reason", f.reason)
 	} else {
-		fmt.Fprint(tw, "Failed\tit isn't in the DLQ\n")
+		row(tw, "Failed", "it isn't in the DLQ")
 	}
 	if b.broken != "" {
-		fmt.Fprintf(tw, "Content\t%s\n", b.broken)
+		row(tw, "Content", b.broken)
 	}
 	if len(b.events) > 0 {
-		fmt.Fprint(tw, "\nEvent\tName\tTime (UTC)\n")
+		row(tw)
+		row(tw, "Event", "Name", "Time (UTC)")
 	}
 	for _, e := range b.events {
-		fmt.Fprintf(tw, "%s\t%s\t%s\n", printable(e.GetEventId()), printable(e.GetKind()),
-			e.GetOccurTime().AsTime().UTC().Format("2006-01-02 15:04:05.000"))
+		row(tw, printable(e.GetEventId()), printable(e.GetKind()), e.GetOccurTime().AsTime().UTC().Format("2006-01-02 15:04:05.000"))
 	}
 	return tw.Flush()
 }

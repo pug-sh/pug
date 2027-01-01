@@ -263,7 +263,7 @@ func (s *stack) mustRestore(t *testing.T, opts RestoreOptions) string {
 	return out
 }
 
-// anonymous takes out what differs from run to run.
+// anonymous takes out what differs from run to run, and the padding at the end of a line.
 func anonymous(out string) string {
 	for _, r := range []struct{ was, is string }{
 		{`\d{4}-\d\d-\d\d \d\d:\d\d:\d\d`, "2026-12-30 10:03:09"},
@@ -272,6 +272,7 @@ func anonymous(out string) string {
 		{`in table \S+ \(\S+\)`, "in table events"},
 		{` at \S+?:\d+`, " at some-host:1234"},
 		{`:1234/\w+`, ":1234/pug"},
+		{`(?m) +$`, ""},
 	} {
 		out = regexp.MustCompile(r.was).ReplaceAllString(out, r.is)
 	}
@@ -315,7 +316,7 @@ func TestRestore_BringsBackWhatTheWorkerGaveUpOn(t *testing.T) {
 	want(t, "failed", s.failed(t), `Using NATS at some-host:1234.
 
 Batch  Failed (UTC)         Project               Events  Tries  Reason
-1      2026-12-30 10:03:09  d5k2n8a60mo1c7q9t4vg      10      2  code: 16, message: No such column bot_reason in table events
+1      2026-12-30 10:03:09  d5k2n8a60mo1c7q9t4vg  10      2      code: 16, message: No such column bot_reason in table events
 
 1 batch, 10 events. The first one expires on 2027-01-29.
 `)
@@ -326,7 +327,7 @@ Dry run: nothing is sent or removed.
 The worker is done with everything accepted before 10:03:09 UTC.
 
 Batch  Project               Events  To store  Stored already  Left out  Can't store  Why
-1      d5k2n8a60mo1c7q9t4vg      10        10               0         0            0
+1      d5k2n8a60mo1c7q9t4vg  10      10        0               0         0
 
 1 batch, 10 events: 10 to store, 0 stored already, 0 left out, 0 can't be stored.
 `)
@@ -337,7 +338,7 @@ Batch  Project               Events  To store  Stored already  Left out  Can't s
 The worker is done with everything accepted before 10:03:09 UTC.
 
 Batch  Project               Events  To store  Stored already  Left out  Can't store  Why
-1      d5k2n8a60mo1c7q9t4vg      10        10               0         0            0
+1      d5k2n8a60mo1c7q9t4vg  10      10        0               0         0
 
 1 batch, 10 events: 10 to store, 0 stored already, 0 left out, 0 can't be stored.
 
@@ -422,8 +423,8 @@ func TestRestore_SendsOnlyWhatIsMissing(t *testing.T) {
 
 	out := s.mustRestore(t, RestoreOptions{})
 	contains(t, out,
-		"1      d5k2n8a60mo1c7q9t4vg      10         0              10         0            0\n",
-		"2      d5k2n8a60mo1c7q9t4vg      10         6               4         0            0\n",
+		"1      d5k2n8a60mo1c7q9t4vg  10      0         10              0         0\n",
+		"2      d5k2n8a60mo1c7q9t4vg  10      6         4               0         0\n",
 		"\n6 events sent to the worker, and found in ClickHouse afterwards.\n2 batches removed from the DLQ.\n")
 	if n := s.last(t, natsworker.EventsStream); n != 5 {
 		t.Errorf("the restore sent %d batches, want 1", n-4)
@@ -535,10 +536,10 @@ func TestRestore_LeavesOut(t *testing.T) {
 		t.Errorf("a restore that left a batch in the DLQ succeeded:\n%s", out)
 	}
 	contains(t, out,
-		"1      "+gone+"       1         0               0         1            0  project deleted\n",
-		"2      "+purged+"       1         0               0         1            0  project deleted\n",
-		"3      "+foreign+"       1         0               0         0            1  project not in Postgres\n",
-		"4      "+project+"       7         4               0         3            0  person erased\n",
+		"1      "+gone+"  1       0         0               1         0            project deleted\n",
+		"2      "+purged+"  1       0         0               1         0            project deleted\n",
+		"3      "+foreign+"  1       0         0               0         1            project not in Postgres\n",
+		"4      "+project+"  7       4         0               3         0            person erased\n",
 		fmt.Sprintf("\n4 events sent to the worker, and found in ClickHouse afterwards.\n"+
 			"3 batches removed from the DLQ. 1 stays, since not all of its events can be stored: %d.\n", unknown))
 	s.wantDLQ(t, 1)
@@ -647,7 +648,7 @@ func TestRestore_SendsTheOthersOfABrokenBatch(t *testing.T) {
 	good := newEvents(2)
 	number := s.publish(t, project, good[0], broken, good[1])
 	s.settle(t)
-	contains(t, s.failed(t), "      3      1  events[1].session_id: must be a valid UUID\n")
+	contains(t, s.failed(t), "  3       1      events[1].session_id: must be a valid UUID\n")
 
 	for _, want := range []string{
 		"\n2 events sent to the worker, and found in ClickHouse afterwards.\n0 batches removed from the DLQ. 1 stays, since not all of its events can be stored: 1.\n",
@@ -675,8 +676,8 @@ func TestRestore_SendsAnEventOfTwoBatchesOnce(t *testing.T) {
 	s.accept(t)
 
 	contains(t, s.mustRestore(t, RestoreOptions{}),
-		"2      d5k2n8a60mo1c7q9t4vg       4         1               0         3            0  also in 1\n",
-		"3      d5k2n8a60mo1c7q9t4vg       1         0               0         1            0  also in 1\n",
+		"2      d5k2n8a60mo1c7q9t4vg  4       1         0               3         0            also in 1\n",
+		"3      d5k2n8a60mo1c7q9t4vg  1       0         0               1         0            also in 1\n",
 		"\n4 events sent to the worker, and found in ClickHouse afterwards.\n3 batches removed from the DLQ.\n")
 	s.wantDLQ(t, 0)
 	s.wantStored(t, 4)

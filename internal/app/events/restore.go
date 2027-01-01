@@ -8,6 +8,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	"github.com/nats-io/nats.go/jetstream"
@@ -179,7 +180,8 @@ func (r *restore) survey(ctx context.Context) (plan, error) {
 	var p plan
 	var batches int
 	var total tally
-	rows := table{out: r.out, width: len(numberText(r.last))}
+	tw := tabwriter.NewWriter(r.out, 0, 0, 2, ' ', 0)
+	listed := false
 	seen := map[eventKey]uint64{}
 	err := r.inGroups(ctx, func(group []*batch) error {
 		if err := r.compare(ctx, group); err != nil {
@@ -204,12 +206,20 @@ func (r *restore) survey(ctx context.Context) (plan, error) {
 				p.done = append(p.done, b.dlq)
 			}
 			if r.Since.IsZero() || t[toStore] > 0 || unfit {
-				rows.add(b, t)
+				if !listed {
+					listed = true
+					row(tw, "Batch", "Project", "Events", "To store", "Stored already", "Left out", "Can't store", "Why")
+				}
+				row(tw, numberText(b.number), b.projectID, num(len(b.events)), num(t[toStore]), num(t[stored]),
+					num(t[leftOut]), num(t[cantStore]), short(b.why()))
 			}
 		}
 		return nil
 	})
-	if err != nil {
+	if listed {
+		row(tw)
+	}
+	if err := errors.Join(err, tw.Flush()); err != nil {
 		return plan{}, err
 	}
 	if batches == 0 {
@@ -220,7 +230,6 @@ func (r *restore) survey(ctx context.Context) (plan, error) {
 		}
 		return plan{}, nil
 	}
-	rows.end()
 	r.print("%s, %s: %s to store, %s stored already, %s left out, %s can't be stored.\n", batchCount(batches),
 		eventCount(total[toStore]+total[stored]+total[leftOut]+total[cantStore]),
 		num(total[toStore]), num(total[stored]), num(total[leftOut]), num(total[cantStore]))

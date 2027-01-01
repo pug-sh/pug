@@ -10,31 +10,8 @@ import (
 	"unicode"
 )
 
-// table prints a row for each batch of a restore, under a header that comes with the first.
-type table struct {
-	out   io.Writer
-	width int // of a batch's number
-	any   bool
-}
-
-func (t *table) add(b *batch, n tally) {
-	if !t.any {
-		t.any = true
-		t.line("Batch", "Project", "Events", "To store", "Stored already", "Left out", "Can't store", "Why")
-	}
-	t.line(numberText(b.number), b.projectID, len(b.events), n[toStore], n[stored], n[leftOut], n[cantStore], short(b.why()))
-}
-
-func (t *table) line(batch, project string, events, toStore, stored, leftOut, cantStore any, why string) {
-	line := fmt.Sprintf("%-*s  %-20s  %6v  %8v  %14v  %8v  %11v  %s", max(t.width, len("Batch")), batch, project,
-		events, toStore, stored, leftOut, cantStore, why)
-	fmt.Fprintln(t.out, strings.TrimRight(line, " "))
-}
-
-func (t *table) end() {
-	if t.any {
-		fmt.Fprintln(t.out)
-	}
+func row(w io.Writer, cells ...string) {
+	fmt.Fprintln(w, strings.Join(cells, "\t"))
 }
 
 func (b *batch) why() string {
