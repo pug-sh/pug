@@ -248,6 +248,10 @@ func TestIntegration_ARefreshDropsACopiedEvent(t *testing.T) {
 func TestIntegration_ARunAfterAnErasureReadsNoCachedResult(t *testing.T) {
 	svc, conn := newStoredOnClickHouse(t)
 	ctx, mark := t.Context(), uuid.NewString()
+	// Every package's tests share the server, whose cache takes in nothing new while it holds 1,024 results.
+	if err := conn.Exec(ctx, "SYSTEM DROP QUERY CACHE"); err != nil {
+		t.Fatal(err)
+	}
 	svc.executor = marked(svc.executor, mark)
 	ask := func() float64 {
 		t.Helper()
