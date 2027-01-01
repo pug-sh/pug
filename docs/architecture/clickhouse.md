@@ -123,7 +123,12 @@ When the new dims derive from new columns (008), the derivation mutation lives i
 1. It fills in `last_passive_state` for everybody, a month of events at a time as 023 does. That says who had a passive event.
 2. It empties the other two columns in their rows, with a mutation that it waits for.
 3. It fills those two in from their active events.
-4. Where `events` can't tell, it fills them in from `last_seen_state` and `sessions_state`, so today's values stand. `events` tells when somebody was last active if it holds an active event of theirs or still has their first one, and their sessions only if it still has the first one. So nobody seems to have been away for longer because retention deleted their old months, no matter when that was: step 2 empties only what `events` can tell, but retention can run after it.
+4. Where `events` can't tell, it fills them in from `last_seen_state` and `sessions_state`, so today's values stand. Nobody seems to have been away for longer because retention deleted their old months, no matter when that was: step 2 empties only what `events` can tell, but retention can run after it.
+
+What `events` can tell of somebody (`tellable`) goes by their events that came within a day of when they happened. Retention never deletes the last four weeks, so from the first such event on nothing is missing. One that came later proves nothing, since it can be from before months that are gone.
+
+- **When they were last active** is known if an active event of theirs is from then on, or if nothing of theirs is missing at all.
+- **Their sessions** are known only if nothing is missing at all. That is so if the first event they ever had is one that came in time. If it came late, as in an import, their events also have to be from as many sessions as `sessions_state` counts. To ask that of everybody would leave some out by chance: while an insert runs, its row can be in the table before its events can be read.
 
 It can be cut off at any point and run again, since whatever it writes twice stays the same. Until then, whoever was emptied shows no last seen.
 
