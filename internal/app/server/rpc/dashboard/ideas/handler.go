@@ -10,25 +10,30 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/pug-sh/pug/internal/app/cron"
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	coreideas "github.com/pug-sh/pug/internal/core/ideas"
 	ideasv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1"
 )
 
-// testTimeout is how long Test has. The app waits a minute, and what was found by then is still stored.
-const testTimeout = 55 * time.Second
+const (
+	// testTimeout is how long Test has. The app waits a minute, and what was found by then is still stored.
+	testTimeout = 55 * time.Second
+	// searchingFor is how long after its last search the job still counts as one that searches. It does so every hour.
+	searchingFor = 48 * time.Hour
+)
 
 type Server struct {
 	service  *coreideas.Service
 	journeys *coreideas.Journeys
-	nightly  func(context.Context) (time.Time, error)
+	lastRun  func(context.Context, cron.Task) (time.Time, error)
 }
 
-// NewServer serves ideas. nightly says when the job that tests everybody's began its last run that worked, which is zero when
+// NewServer serves ideas. lastRun says when the nightly job began its last run in which a task of its worked, which is zero when
 // none has.
-func NewServer(service *coreideas.Service, journeys *coreideas.Journeys, nightly func(context.Context) (time.Time, error)) *Server {
-	return &Server{service: service, journeys: journeys, nightly: nightly}
+func NewServer(service *coreideas.Service, journeys *coreideas.Journeys, lastRun func(context.Context, cron.Task) (time.Time, error)) *Server {
+	return &Server{service: service, journeys: journeys, lastRun: lastRun}
 }
 
 func (s *Server) List(ctx context.Context, _ *connect.Request[ideasv1.ListRequest]) (*connect.Response[ideasv1.ListResponse], error) {
@@ -40,7 +45,7 @@ func (s *Server) List(ctx context.Context, _ *connect.Request[ideasv1.ListReques
 	if err != nil {
 		return nil, ideaError(err)
 	}
-	tested, err := s.nightly(ctx)
+	tested, err := s.lastRun(ctx, cron.TaskTestIdeas)
 	if err != nil {
 		return nil, ideaError(err)
 	}
@@ -49,6 +54,35 @@ func (s *Server) List(ctx context.Context, _ *connect.Request[ideasv1.ListReques
 		resp.SetNightlyTestTime(timestamppb.New(tested))
 	}
 	return connect.NewResponse(resp), nil
+}
+
+func (s *Server) ListSearches(ctx context.Context, _ *connect.Request[ideasv1.ListSearchesRequest]) (*connect.Response[ideasv1.ListSearchesResponse], error) {
+	principal, err := rpc.MustGetPrincipalWithProject(ctx)
+	if err != nil {
+		return nil, err
+	}
+	searches, err := s.service.Searches(ctx, principal.Project.ID)
+	if err != nil {
+		return nil, ideaError(err)
+	}
+	searched, err := s.lastRun(ctx, cron.TaskSearchIdeas)
+	if err != nil {
+		return nil, ideaError(err)
+	}
+	searching := time.Since(searched) < searchingFor
+	return connect.NewResponse(ideasv1.ListSearchesResponse_builder{Searches: searches, Searching: &searching}.Build()), nil
+}
+
+func (s *Server) Get(ctx context.Context, req *connect.Request[ideasv1.GetRequest]) (*connect.Response[ideasv1.GetResponse], error) {
+	principal, err := rpc.MustGetPrincipalWithProject(ctx)
+	if err != nil {
+		return nil, err
+	}
+	idea, err := s.service.Get(ctx, principal.Project.ID, req.Msg.GetId())
+	if err != nil {
+		return nil, ideaError(err)
+	}
+	return connect.NewResponse(ideasv1.GetResponse_builder{Idea: idea}.Build()), nil
 }
 
 func (s *Server) Create(ctx context.Context, req *connect.Request[ideasv1.CreateRequest]) (*connect.Response[ideasv1.CreateResponse], error) {

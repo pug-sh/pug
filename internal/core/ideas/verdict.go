@@ -45,7 +45,7 @@ const (
 type asked struct {
 	idea      int  // its bit
 	tries     int  // how many ideas there were for the outcome when it was written down, itself included
-	again     bool // it has been tested before
+	again     bool // it has been tested before, or pug tries it by itself, as it does every week
 	comesBack bool // the outcome is coming back, so people can be compared over the whole day too
 	ofItsKind bool // the others are those who did something else of its kind, which look finds out
 	written   time.Time

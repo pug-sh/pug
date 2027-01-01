@@ -5,7 +5,7 @@ Status: built. `dashboard.ideas.v1.IdeasService`, `shared.ideas.v1.IdeasService`
 
 An idea is a guess about why people come back or reach a goal, such as "people who invite a friend
 on their first day come back in the second week more often". A project's team writes ideas down, and
-pug tests them on what its visitors did.
+pug tests them on what its visitors did. Once a week it also tries by itself what many of them did.
 
 Counting is the easy part. People who do anything at all are keener than those who don't, so nearly
 everything looks good at first sight. Pug compares those who did something with people like them who
@@ -227,6 +227,8 @@ for one more night.
   one that starts meanwhile has the same ideas to test. Each leaves out what the other has tested or
   marked by then. The time below never goes back.
 
+After the tests it searches ("What pug tries by itself").
+
 At its end it logs how many ideas were tested, how many failed and how many were left. It stamps when it
 began (`cron_state`) if it tested an idea, or if there was none to test, not even one that was tried in
 vain earlier that day. Any other run can't tell whether the job works. `List` returns the time as
@@ -291,6 +293,70 @@ their ids put into the next query, which then reads only what is theirs. ClickHo
 than 256 KiB, so somebody with more than 100 ids is left out, and where all of them have many, fewer than
 200 are looked at. At most 2,000 events of a day are read.
 
+## What pug tries by itself
+
+Few teams write an idea down. So once a week pug tries what people did anyway, in one search for coming
+back and one for each of the project's goals (`search.go`). What it tries is tested like any idea, and
+`ListSearches` returns all of it: what holds up, what doesn't, and what pug can't say yet.
+
+**What it tries** (`candidates.go`) is the events of a kind, the pages and the buttons that 100 arrivals
+or more did within a year and at most 8 in 10, if somebody still did in the last 30 days that count. An
+app's screens aren't among them, as with the suggestions for goals. It leaves out:
+
+- **What nobody can be asked to do** (`askable`, `unasked`). That is what isn't told of somebody's day
+  either, such as signing in and a cookie banner's buttons. Beside that it is what others do, what went
+  wrong or was called off or undone, and buttons that mean something only where they stand, such as
+  "Save". Names say most of that, and only English ones, so some of it gets through.
+- **What the project has as an idea of its own** for this outcome, since that is tested every night.
+- **Another name for the goal**, such as the button that somebody presses to sign up, or for something
+  that is tried already. Two things are one when 9 in 10 of those who did either did both. The event
+  stays, and otherwise the page rather than the button.
+- **Whatever doesn't fit in 60**, since each thing more makes all of them need more people. Events have
+  their places first, then pages and then buttons. What was tried before keeps its place among them, and
+  then what most people did comes first.
+
+**Luck** has more chances here than with an idea that somebody wrote down, since there are many things
+and a search every week. Everything that was ever tried for the outcome counts, by the team or by pug,
+and all that is new in a search counts as tried at once. And the range is 1.4 times as wide from the
+first search on, as it otherwise is in an idea's later tests. In simulated years of weekly searches,
+something that means nothing then held up at some time in fewer than 3 of 100 projects. A narrower range
+didn't keep to that.
+
+**When nothing has an answer yet**, a search says how many people it takes until the first of these things
+has one, and when that many will have come (`estimate.go`). A thing that half of all people do has its
+answer first, and then only how many reach the outcome counts. Most ranges come out wider than these
+numbers alone make them, by a factor that was measured: 9 in 10 of the first answers come by the day that
+was named. The price is that it names none in about half of the projects that do get an answer within
+a year.
+
+**What it is good for otherwise.** What doesn't hold up for one outcome can still be needed for another, so
+every idea and every find says two more things (`finds.go`):
+
+- **Which goals it is a step to**: half or more of those who reached one had done it before. A search
+  stores that of everything it found, whether it tried it or not. Who can't buy without opening a product
+  shouldn't read that opening one isn't worth anything.
+- **For what else it holds up.**
+
+**What is stored.** A find is a row of `ideas` with a `delete_time`, as one that somebody deleted, so that
+nothing takes it for one of the project's. Writing it down makes it the project's own, with its id, its
+date, its test and the number it was tried as. Deleting that leaves only its hashes, as with any idea, and
+the next search may try it again and goes on from its last test. `found` says that it was never the
+project's own, and such a row doesn't count as tried for the ideas that the team writes down.
+`idea_searches` has the last search for each outcome, and a find counts as listed while it was in that one.
+A search stores everything in one transaction, or nothing when it couldn't read something. What no search
+tried for a year is deleted, and so is everything about a goal that is gone.
+
+**When.** The nightly job searches after its tests (`SearchPass`), for each outcome in the first run
+after the seventh midnight since its last search. An outcome without a search, such as a new goal, has
+its first one in the next run. Those without one come first, then the longest ago. The rules for what
+fails, for the last 10 minutes and for two runs at once are the same as for the tests. A project is left
+alone on the day it was made. `PUG_IDEA_SEARCH_ENABLED` off, the job only tests, and `ListSearches` says
+that nobody searches (`searching`) once the last search is two days ago.
+
+A search looks at the last 90 days and then at a year, as a test does, after two queries over the whole
+year: who came, and what they did. With four threads that takes 10 to 20 seconds in a big project, and about
+one in most.
+
 ## Limits
 
 - **50 ideas.** `Create` locks the project's row, so two people can't both add the last one, and an
@@ -323,3 +389,7 @@ idea is deleted. It can only see the events that retention has left.
 An idea's filter can name a person, as a goal's can, and data-subject erasure doesn't look there
 (`erasure.md`, "What erasure leaves"). Since what an idea says can't change, somebody on the team has to
 delete it.
+
+What pug tried by itself has the path of a page or the text of a button that 100 visitors or more had,
+and none with an email address in it. Its outcome is a goal's, whose filter can name a person. Once
+somebody has deleted or changed that goal, the next run of the job takes out everything that was tried for it.

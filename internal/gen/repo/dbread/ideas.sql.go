@@ -7,13 +7,15 @@ package dbread
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const countIdeas = `-- name: CountIdeas :one
 select
   (select count(*) from ideas k where k.project_id = $1 and k.delete_time is null) as kept,
-  (select count(*) from ideas t where t.project_id = $1 and t.outcome_key = $2) as tried,
-  (select o.outcome from ideas o where o.project_id = $1 and o.outcome_key = $2 and o.delete_time is null limit 1) as outcome
+  (select count(*) from ideas t where t.project_id = $1 and t.outcome_key = $2 and not t.found) as tried,
+  (select o.outcome from ideas o where o.project_id = $1 and o.outcome_key = $2 and o.outcome is not null limit 1) as outcome
 `
 
 type CountIdeasParams struct {
@@ -27,8 +29,9 @@ type CountIdeasRow struct {
 	Outcome []byte
 }
 
-// How many ideas the project has, how many it ever had for an outcome, and that outcome as those it has say it, null when it
-// has none. Whoever asks holds the project's lock, so this reads no deleted idea, however many there are.
+// How many ideas the project has, how many it ever had for an outcome, without those that only pug tried, and that outcome as
+// whatever there is about it says it, null when there is nothing. Whoever asks holds the project's lock, so this hands over no
+// deleted idea, however many there are.
 func (q *Queries) CountIdeas(ctx context.Context, arg CountIdeasParams) (CountIdeasRow, error) {
 	row := q.db.QueryRow(ctx, countIdeas, arg.ProjectID, arg.OutcomeKey)
 	var i CountIdeasRow
@@ -37,7 +40,7 @@ func (q *Queries) CountIdeas(ctx context.Context, arg CountIdeasParams) (CountId
 }
 
 const findIdea = `-- name: FindIdea :one
-select id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time from ideas
+select id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time, found, search_time from ideas
 where project_id = $1 and outcome_key = $2 and event_key = $3
 `
 
@@ -66,12 +69,14 @@ func (q *Queries) FindIdea(ctx context.Context, arg FindIdeaParams) (Idea, error
 		&i.CreateTime,
 		&i.DeleteTime,
 		&i.AttemptTime,
+		&i.Found,
+		&i.SearchTime,
 	)
 	return i, err
 }
 
 const getIdea = `-- name: GetIdea :one
-select id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time from ideas
+select id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time, found, search_time from ideas
 where project_id = $1 and id = $2 and delete_time is null
 `
 
@@ -98,12 +103,126 @@ func (q *Queries) GetIdea(ctx context.Context, arg GetIdeaParams) (Idea, error) 
 		&i.CreateTime,
 		&i.DeleteTime,
 		&i.AttemptTime,
+		&i.Found,
+		&i.SearchTime,
 	)
 	return i, err
 }
 
+const getIdeaOrFind = `-- name: GetIdeaOrFind :one
+select id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time, found, search_time from ideas
+where project_id = $1 and id = $2 and event is not null
+`
+
+type GetIdeaOrFindParams struct {
+	ProjectID string
+	ID        string
+}
+
+// One of the project's ideas, or something that pug tried by itself. A deleted one has no event.
+func (q *Queries) GetIdeaOrFind(ctx context.Context, arg GetIdeaOrFindParams) (Idea, error) {
+	row := q.db.QueryRow(ctx, getIdeaOrFind, arg.ProjectID, arg.ID)
+	var i Idea
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.DisplayName,
+		&i.Event,
+		&i.Outcome,
+		&i.EventKey,
+		&i.OutcomeKey,
+		&i.TriedCount,
+		&i.Test,
+		&i.TestTime,
+		&i.CreatedBy,
+		&i.CreateTime,
+		&i.DeleteTime,
+		&i.AttemptTime,
+		&i.Found,
+		&i.SearchTime,
+	)
+	return i, err
+}
+
+const listFinds = `-- name: ListFinds :many
+select i.id, i.project_id, i.display_name, i.event, i.outcome, i.event_key, i.outcome_key, i.tried_count, i.test, i.test_time, i.created_by, i.create_time, i.delete_time, i.attempt_time, i.found, i.search_time from ideas i
+join idea_searches s on s.project_id = i.project_id and s.outcome_key = i.outcome_key and s.search_time = i.search_time
+where i.project_id = $1 and i.delete_time is not null and i.event is not null
+`
+
+// What pug tried in its last search for each outcome, and nobody has as an idea.
+func (q *Queries) ListFinds(ctx context.Context, projectID string) ([]Idea, error) {
+	rows, err := q.db.Query(ctx, listFinds, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Idea
+	for rows.Next() {
+		var i Idea
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.DisplayName,
+			&i.Event,
+			&i.Outcome,
+			&i.EventKey,
+			&i.OutcomeKey,
+			&i.TriedCount,
+			&i.Test,
+			&i.TestTime,
+			&i.CreatedBy,
+			&i.CreateTime,
+			&i.DeleteTime,
+			&i.AttemptTime,
+			&i.Found,
+			&i.SearchTime,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listIdeaSearches = `-- name: ListIdeaSearches :many
+select project_id, outcome_key, result, step_keys, search_time, attempt_time from idea_searches
+where project_id = $1 and search_time is not null
+`
+
+// The project's last search for each outcome.
+func (q *Queries) ListIdeaSearches(ctx context.Context, projectID string) ([]IdeaSearch, error) {
+	rows, err := q.db.Query(ctx, listIdeaSearches, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IdeaSearch
+	for rows.Next() {
+		var i IdeaSearch
+		if err := rows.Scan(
+			&i.ProjectID,
+			&i.OutcomeKey,
+			&i.Result,
+			&i.StepKeys,
+			&i.SearchTime,
+			&i.AttemptTime,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listIdeas = `-- name: ListIdeas :many
-select id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time from ideas
+select id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time, found, search_time from ideas
 where project_id = $1 and delete_time is null
 order by create_time desc, id desc
 `
@@ -133,6 +252,56 @@ func (q *Queries) ListIdeas(ctx context.Context, projectID string) ([]Idea, erro
 			&i.CreateTime,
 			&i.DeleteTime,
 			&i.AttemptTime,
+			&i.Found,
+			&i.SearchTime,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listIdeasOfOutcome = `-- name: ListIdeasOfOutcome :many
+select id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time, found, search_time from ideas
+where project_id = $1 and outcome_key = $2
+`
+
+type ListIdeasOfOutcomeParams struct {
+	ProjectID  string
+	OutcomeKey []byte
+}
+
+// Everything that was ever tried for an outcome, by the project or by pug, and also what somebody deleted.
+func (q *Queries) ListIdeasOfOutcome(ctx context.Context, arg ListIdeasOfOutcomeParams) ([]Idea, error) {
+	rows, err := q.db.Query(ctx, listIdeasOfOutcome, arg.ProjectID, arg.OutcomeKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Idea
+	for rows.Next() {
+		var i Idea
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.DisplayName,
+			&i.Event,
+			&i.Outcome,
+			&i.EventKey,
+			&i.OutcomeKey,
+			&i.TriedCount,
+			&i.Test,
+			&i.TestTime,
+			&i.CreatedBy,
+			&i.CreateTime,
+			&i.DeleteTime,
+			&i.AttemptTime,
+			&i.Found,
+			&i.SearchTime,
 		); err != nil {
 			return nil, err
 		}
@@ -145,7 +314,7 @@ func (q *Queries) ListIdeas(ctx context.Context, projectID string) ([]Idea, erro
 }
 
 const listIdeasToTest = `-- name: ListIdeasToTest :many
-select i.id, i.project_id, i.display_name, i.event, i.outcome, i.event_key, i.outcome_key, i.tried_count, i.test, i.test_time, i.created_by, i.create_time, i.delete_time, i.attempt_time, p.reporting_timezone from ideas i
+select i.id, i.project_id, i.display_name, i.event, i.outcome, i.event_key, i.outcome_key, i.tried_count, i.test, i.test_time, i.created_by, i.create_time, i.delete_time, i.attempt_time, i.found, i.search_time, p.reporting_timezone from ideas i
 join projects p on p.id = i.project_id
 where i.delete_time is null and p.deletion_time is null
 order by i.attempt_time nulls first, i.test_time nulls first, i.id
@@ -183,8 +352,82 @@ func (q *Queries) ListIdeasToTest(ctx context.Context) ([]ListIdeasToTestRow, er
 			&i.Idea.CreateTime,
 			&i.Idea.DeleteTime,
 			&i.Idea.AttemptTime,
+			&i.Idea.Found,
+			&i.Idea.SearchTime,
 			&i.ReportingTimezone,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSearchTimes = `-- name: ListSearchTimes :many
+select s.project_id, s.outcome_key, s.search_time, s.attempt_time from idea_searches s
+join projects p on p.id = s.project_id
+where p.deletion_time is null
+`
+
+type ListSearchTimesRow struct {
+	ProjectID   string
+	OutcomeKey  []byte
+	SearchTime  pgtype.Timestamptz
+	AttemptTime pgtype.Timestamptz
+}
+
+// When pug last searched for each outcome of the live projects, and when it last began to, which is unset once it has.
+func (q *Queries) ListSearchTimes(ctx context.Context) ([]ListSearchTimesRow, error) {
+	rows, err := q.db.Query(ctx, listSearchTimes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSearchTimesRow
+	for rows.Next() {
+		var i ListSearchTimesRow
+		if err := rows.Scan(
+			&i.ProjectID,
+			&i.OutcomeKey,
+			&i.SearchTime,
+			&i.AttemptTime,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWhatHoldsUp = `-- name: ListWhatHoldsUp :many
+select i.outcome_key, i.event from ideas i
+left join idea_searches s on s.project_id = i.project_id and s.outcome_key = i.outcome_key
+where i.project_id = $1 and i.event is not null and i.test->>'verdict' = 'VERDICT_HOLDS_UP'
+  and (i.delete_time is null or i.search_time = s.search_time)
+`
+
+type ListWhatHoldsUpRow struct {
+	OutcomeKey []byte
+	Event      []byte
+}
+
+// What holds up, and for which outcome: of the project's ideas, and of what pug tried in its last searches.
+func (q *Queries) ListWhatHoldsUp(ctx context.Context, projectID string) ([]ListWhatHoldsUpRow, error) {
+	rows, err := q.db.Query(ctx, listWhatHoldsUp, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListWhatHoldsUpRow
+	for rows.Next() {
+		var i ListWhatHoldsUpRow
+		if err := rows.Scan(&i.OutcomeKey, &i.Event); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

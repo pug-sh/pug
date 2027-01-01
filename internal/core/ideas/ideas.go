@@ -1,5 +1,5 @@
-// Package ideas keeps a project's ideas about why people come back or reach a goal, and tests them on what people did.
-// It is the only writer of the ideas table.
+// Package ideas keeps a project's ideas about why people come back or reach a goal, tests them on what people did, and tries by
+// itself what many of them do. It is the only writer of ideas and idea_searches.
 package ideas
 
 import (
@@ -21,6 +21,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/core/goals"
+	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	ideasv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1"
@@ -86,21 +87,21 @@ func (s *Service) List(ctx context.Context, projectID string) ([]*ideasv1.Idea, 
 	if err != nil {
 		return nil, err
 	}
-	wanted, err := s.goals.List(ctx, projectID)
+	known, err := s.known(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]*ideasv1.Idea, len(saved))
 	for i, idea := range saved {
-		link(idea.Idea, wanted)
+		known.link(idea.Idea)
 		out[i] = idea.Idea
 	}
 	return out, nil
 }
 
-// Create writes an idea down for customerID. When the project has the same one, it returns that, and a deleted one comes
-// back as it was, but for its name. It returns ErrLimit when the project has MaxPerProject ideas, and an InvalidEventError
-// for an event that can't be stored or is the outcome's too.
+// Create writes an idea down for customerID. When the project has the same one, it returns that. A deleted one comes back as it
+// was, but for its name, and so does one that pug tried by itself. It returns ErrLimit when the project has MaxPerProject ideas,
+// and an InvalidEventError for an event that can't be stored or is the outcome's too.
 func (s *Service) Create(ctx context.Context, projectID, customerID string, event *commonv1.EventFilter, outcome *ideasv1.Outcome) (*ideasv1.Idea, error) {
 	if outcome.HasSameDayEvent() && same(event, outcome.GetSameDayEvent().GetEvent()) {
 		return nil, &InvalidEventError{Message: "This event is the outcome itself. Pick something that people do before it."}
@@ -114,7 +115,7 @@ func (s *Service) Create(ctx context.Context, projectID, customerID string, even
 		return nil, err
 	}
 	eventKey, outcomeKey := key(projectID, words(event)), key(projectID, outcomeWords(outcome))
-	wanted, err := s.goals.List(ctx, projectID) // first, so that nothing can fail once the idea is stored
+	known, err := s.known(ctx, projectID) // first, so that nothing can fail once the idea is stored
 	if err != nil {
 		return nil, err
 	}
@@ -128,8 +129,8 @@ func (s *Service) Create(ctx context.Context, projectID, customerID string, even
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		known := err == nil
-		if known && !before.DeleteTime.Valid {
+		isNew := err != nil
+		if !isNew && !before.DeleteTime.Valid {
 			idea, err = decode(before)
 			return err
 		}
@@ -144,12 +145,15 @@ func (s *Service) Create(ctx context.Context, projectID, customerID string, even
 			outcomeData = n.Outcome // ideas about the same outcome have equal ones
 		}
 		var row dbwrite.Idea
-		if known {
-			row, err = writes.RestoreIdea(ctx, dbwrite.RestoreIdeaParams{ProjectID: projectID, ID: before.ID, Event: eventData, Outcome: outcomeData})
-		} else {
+		by := postgres.NewText(customerID)
+		if isNew {
 			row, err = writes.CreateIdea(ctx, dbwrite.CreateIdeaParams{
 				ID: xid.New().String(), ProjectID: projectID, Event: eventData, Outcome: outcomeData, EventKey: eventKey, OutcomeKey: outcomeKey,
-				TriedCount: int32(n.Tried) + 1, CreatedBy: pgtype.Text{String: customerID, Valid: true},
+				TriedCount: int32(n.Tried) + 1, CreatedBy: by,
+			})
+		} else {
+			row, err = writes.RestoreIdea(ctx, dbwrite.RestoreIdeaParams{
+				ProjectID: projectID, ID: before.ID, Event: eventData, Outcome: outcomeData, CreatedBy: by,
 			})
 		}
 		if err != nil {
@@ -168,14 +172,14 @@ func (s *Service) Create(ctx context.Context, projectID, customerID string, even
 	case err != nil:
 		return nil, broken(ctx, fmt.Errorf("write down an idea in project %s: %w", projectID, err))
 	}
-	link(idea.Idea, wanted)
+	known.link(idea.Idea)
 	return idea.Idea, nil
 }
 
 // Update names an idea, less the spaces around the name, and "" takes the name away. It returns ErrNotFound when the
 // project has no such idea.
 func (s *Service) Update(ctx context.Context, projectID, id, displayName string) (*ideasv1.Idea, error) {
-	wanted, err := s.goals.List(ctx, projectID) // first, so that nothing can fail once the name is stored
+	known, err := s.known(ctx, projectID) // first, so that nothing can fail once the name is stored
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +194,7 @@ func (s *Service) Update(ctx context.Context, projectID, id, displayName string)
 	if err != nil {
 		return nil, broken(ctx, err)
 	}
-	link(idea.Idea, wanted)
+	known.link(idea.Idea)
 	return idea.Idea, nil
 }
 
@@ -244,18 +248,6 @@ func (s *Service) one(ctx context.Context, projectID, id string) (stored, error)
 		return stored{}, ErrNotFound
 	}
 	return idea, nil
-}
-
-// link says of an idea which of the project's goals have its event and its outcome's.
-func link(idea *ideasv1.Idea, wanted []goals.Goal) {
-	for _, g := range wanted {
-		if same(g.Event, idea.GetEvent()) {
-			idea.SetGoalId(g.ID)
-		}
-		if outcome := idea.GetOutcome(); outcome.HasSameDayEvent() && same(g.Event, outcome.GetSameDayEvent().GetEvent()) {
-			idea.SetOutcomeGoalId(g.ID)
-		}
-	}
 }
 
 // encode is an idea's event or outcome as stored. part names it in an error.

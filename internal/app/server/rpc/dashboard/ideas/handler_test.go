@@ -22,6 +22,7 @@ import (
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/pug-sh/pug/internal/app/cron"
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	coreauth "github.com/pug-sh/pug/internal/core/auth"
 	"github.com/pug-sh/pug/internal/core/authz"
@@ -51,6 +52,7 @@ type office struct {
 	mu      sync.Mutex
 	args    []any // of all queries
 	nightly func() (time.Time, error)
+	weekly  func() (time.Time, error)
 }
 
 // EachRow answers each ClickHouse query with no rows.
@@ -70,6 +72,7 @@ func open(t *testing.T) *office {
 		pg: testutil.SetupPostgres(t).PgW, project: xid.New().String(), tokens: map[string]string{},
 		query:   func(context.Context) error { return nil },
 		nightly: func() (time.Time, error) { return time.Time{}, nil },
+		weekly:  func() (time.Time, error) { return time.Time{}, nil },
 	}
 	org, key := xid.New().String(), []byte("test key")
 	o.exec(t, "insert into orgs (id, display_name) values ($1, 'org')", org)
@@ -104,7 +107,12 @@ func open(t *testing.T) *office {
 	}
 	service := coreideas.NewService(o.pg, o, goals.NewService(o.pg, nil))
 	path, handler := ideasv1connect.NewIdeasServiceHandler(
-		NewServer(service, coreideas.NewJourneys(service, profiles.NewService(nil, nil)), func(context.Context) (time.Time, error) { return o.nightly() }),
+		NewServer(service, coreideas.NewJourneys(service, profiles.NewService(nil, nil)), func(_ context.Context, task cron.Task) (time.Time, error) {
+			if task == cron.TaskSearchIdeas {
+				return o.weekly()
+			}
+			return o.nightly()
+		}),
 		rpc.HandlerOptions(otel, authorizer, coreorgs.NewService(o.pg, o.pg, nil)))
 	mux := http.NewServeMux()
 	mux.Handle(path, authn.NewMiddleware(rpc.WithJWTAuth(key, dbread.New(o.pg))).Wrap(handler))
@@ -370,4 +378,59 @@ func TestPagesOfJourneys(t *testing.T) {
 	if token != "" {
 		t.Errorf("the last page leads to %q, want no further page", token)
 	}
+}
+
+// pug looks by itself in a job of its own, and the page promises a search only where that job runs.
+func TestListSearches(t *testing.T) {
+	o := open(t)
+	for _, c := range []struct {
+		what      string
+		last      time.Duration // ago, or never when it is 0
+		searching bool
+	}{
+		{"never", 0, false}, {"an hour ago", time.Hour, true}, {"yesterday", 47 * time.Hour, true}, {"days ago", 49 * time.Hour, false},
+	} {
+		o.weekly = func() (time.Time, error) {
+			if c.last == 0 {
+				return time.Time{}, nil
+			}
+			return time.Now().Add(-c.last), nil
+		}
+		for _, person := range []string{"viewer", "member", "demo"} {
+			got, err := ask(t, o, person, o.client.ListSearches, &ideasv1.ListSearchesRequest{})
+			if err != nil || got.GetSearching() != c.searching || len(got.GetSearches()) != 0 {
+				t.Errorf("when the job last searched %s, the %s gets %v, %v, want searching = %t and no search", c.what, person, got, err, c.searching)
+			}
+		}
+	}
+
+	service := coreideas.NewService(o.pg, o, goals.NewService(o.pg, nil))
+	o.exec(t, "update projects set create_time = now() - interval '3 days' where id = $1", o.project)
+	if _, err := service.SearchPass(t.Context(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ask(t, o, "viewer", o.client.ListSearches, &ideasv1.ListSearchesRequest{})
+	if err != nil || len(got.GetSearches()) != 1 || !got.GetSearches()[0].GetOutcome().HasSecondWeekReturn() {
+		t.Errorf("after a search ListSearches = %v, %v, want the one for coming back", got, err)
+	}
+
+	o.weekly = func() (time.Time, error) { return time.Time{}, errors.New("no Postgres here") }
+	_, err = ask(t, o, "viewer", o.client.ListSearches, &ideasv1.ListSearchesRequest{})
+	wantRefusal(t, "ListSearches without the job's state", err, connect.CodeInternal, "INTERNAL", "internal error")
+}
+
+func TestGet(t *testing.T) {
+	o := open(t)
+	created, err := ask(t, o, "member", o.client.Create, before(does("invite_sent")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, person := range []string{"viewer", "member", "demo"} {
+		got, err := ask(t, o, person, o.client.Get, ideasv1.GetRequest_builder{Id: proto.String(created.GetIdea().GetId())}.Build())
+		if err != nil || !proto.Equal(got.GetIdea(), created.GetIdea()) {
+			t.Errorf("the %s gets %v, %v, want %v", person, got, err, created.GetIdea())
+		}
+	}
+	_, err = ask(t, o, "viewer", o.client.Get, ideasv1.GetRequest_builder{Id: proto.String("00000000000000000000")}.Build())
+	wantRefusal(t, "Get of no idea", err, connect.CodeNotFound, "IDEA_NOT_FOUND", "This project has no such idea.")
 }
