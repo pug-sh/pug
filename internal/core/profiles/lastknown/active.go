@@ -21,12 +21,12 @@ const hadPassive = " WHERE finalizeAggregation(last_passive_state) > toDateTime6
 
 // activeColumns are the columns that BackfillActive works out again for whoever had a
 // passive event. ofAll says the same of all of their events. enough is what events has to
-// hold of these to tell, since retention deletes the oldest: the first one for somebody's
-// sessions, so that none is lost, and that or any active one for when they were last
-// active.
+// hold of these to tell, in the names of tellable: all of them for somebody's sessions, so
+// that none is lost, and for when they were last active that, or an active one after which
+// none is missing.
 var activeColumns = []struct{ name, ofAll, enough string }{
-	{"last_active_state", "last_seen_state", "oldest <= first_seen OR active > 0"},
-	{"active_sessions_state", "sessions_state", "oldest <= first_seen"},
+	{"last_active_state", "last_seen_state", complete + " OR last_active >= whole_from"},
+	{"active_sessions_state", "sessions_state", complete},
 }
 
 // BackfillActive tells what people did before migration 025 from the passive events
@@ -127,8 +127,20 @@ SETTINGS apply_mutations_on_fly = 0, `+fillSettings()); err != nil {
 	return nil
 }
 
+// complete holds, in the names of tellable, if events has all that somebody ever had. Only
+// if their first event came late, as in an import, it also takes events from as many
+// sessions as the table counts. Of anybody else that would ask too much: the row of an
+// insert that runs can be in the table while its events can't be read yet.
+const complete = "(whole_from <= first_seen OR (oldest <= first_seen AND sessions_held >= sessions))"
+
 // tellable holds for the rows of whoever had a passive event, if events holds enough of
 // theirs.
+//
+// Retention deletes what is from before some day, which is four weeks past at least. So an
+// event that came within a day of when it happened, and is still there, proves that no
+// later one was deleted: from whole_from on, events has everything. An event that came late
+// proves nothing. It can be from before months that are gone, and then it looks like the
+// first one that somebody ever had.
 //
 // As in fillQuery, the deletes that wait on events are applied as it reads them, and the
 // activity table is read as it is.
@@ -136,15 +148,18 @@ func tellable(enough string) string {
 	return `(project_id, distinct_id, bot) IN (
   SELECT project_id, distinct_id, bot
   FROM (
-    SELECT project_id, distinct_id, toUInt8(bot) AS bot, min(occur_time) AS oldest, countIf(NOT passive) AS active
+    SELECT project_id, distinct_id, toUInt8(bot) AS bot, min(occur_time) AS oldest,
+      minOrNullIf(occur_time, insert_time < occur_time + INTERVAL 1 DAY) AS whole_from,
+      maxIf(occur_time, NOT passive) AS last_active, uniq(session_id) AS sessions_held
     FROM events
     WHERE (project_id, distinct_id, toUInt8(bot)) IN ` + keysOf(hadPassive) + `
     GROUP BY project_id, distinct_id, bot
     SETTINGS apply_mutations_on_fly = 1, use_query_condition_cache = 0
   ) AS held
   INNER JOIN (
-    SELECT project_id, distinct_id, bot, minMerge(first_seen_state) AS first_seen
+    SELECT project_id, distinct_id, bot, minMerge(first_seen_state) AS first_seen, uniqMerge(sessions_state) AS sessions
     FROM ` + statesTable + `
+    WHERE (project_id, distinct_id, bot) IN ` + keysOf(hadPassive) + `
     GROUP BY project_id, distinct_id, bot
   ) AS person USING (project_id, distinct_id, bot)
   WHERE ` + enough + `)`

@@ -356,7 +356,33 @@ func TestWhoOpenedAPage(t *testing.T) {
 			did:  []testutil.Event{sees("ada", at(10, 9, 0), "/pricing"), sees("ada", at(12, 9, 0), "/"), sees("ada", at(12, 9, 10), "/pricing")},
 			want: []string{"12 09:00, after 10m0s"},
 		},
+		{
+			name: "only by landing on it, after another page had opened by itself",
+			did:  []testutil.Event{with(sees("ada", at(10, 8, 0), "/docs"), autoprop.PropPassive, "true"), sees("ada", at(10, 9, 0), "/pricing")},
+		},
+		{
+			name: "only by landing on it, after it had opened by itself",
+			did:  []testutil.Event{with(sees("ada", at(10, 8, 0), "/pricing"), autoprop.PropPassive, "true"), sees("ada", at(10, 9, 0), "/pricing")},
+		},
+		{
+			name: "after it had opened by itself",
+			did: []testutil.Event{
+				sees("ada", at(10, 9, 0), "/"), with(sees("ada", at(10, 9, 5), "/pricing"), autoprop.PropPassive, "true"), sees("ada", at(10, 9, 10), "/pricing"),
+			},
+			want: []string{"10 09:00, after 10m0s"},
+		},
 	})
+}
+
+// A payment comes by itself. As an outcome it counts all the same.
+func TestWhoPaid(t *testing.T) {
+	showScenes(t, reaches(does("payment_succeeded")), at(30, 12, 0), []scene{{
+		name: "on the day they came",
+		did: []testutil.Event{
+			sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 5), "product_viewed"), acts("ada", at(10, 9, 10), "payment_succeeded"),
+		},
+		want: []string{"10 09:00, after 10m0s, product_viewed"},
+	}})
 }
 
 // Days are the project's: in India one begins at 18:30 UTC.
@@ -547,21 +573,24 @@ func TestJourneysBesideOthers(t *testing.T) {
 	}
 }
 
-// However many bots there are, people who came back in another week or people who only got a push since, they don't take
-// everybody else's place.
+// However many bots there are, people who came back in another week, or people who came once and got a push since or a bill
+// long before, they don't take everybody else's place.
 func TestJourneysInACrowd(t *testing.T) {
 	ch := newClickHouse(t)
-	events := []testutil.Event{sees("ada", at(20, 9, 0), "/"), sees("ada", at(22, 9, 0), "/")}
+	events := []testutil.Event{
+		sees("ada", at(20, 9, 0), "/"), sees("ada", at(22, 9, 0), "/"), sees("bo", at(10, 9, 0), "/"), sees("bo", at(18, 9, 0), "/"),
+	}
 	for i := range mostLookedAt {
-		regular, pushed, bot := fmt.Sprint("regular", i), fmt.Sprint("pushed", i), fmt.Sprint("bot", i)
+		regular, pushed, billed, bot := fmt.Sprint("regular", i), fmt.Sprint("pushed", i), fmt.Sprint("billed", i), fmt.Sprint("bot", i)
 		events = append(events,
 			sees(regular, at(1, 9, 0), "/"), sees(regular, at(29, 9, 0), "/"),
 			sees(pushed, at(21, 9, 0), "/"), acts(pushed, at(23, 9, 0), "notification_received"),
+			acts(billed, at(11, 9, 0), "invoice_paid"), sees(billed, at(29, 9, 0), "/"),
 			with(sees(bot, at(2, 9, 0), "/"), autoprop.PropBot, "true"), with(sees(bot, at(29, 9, 0), "/"), autoprop.PropBot, "true"))
 	}
 	got := shows(ch).everybody(t, project(t, ch, events), comesBack(), at(30, 12, 0))
-	if len(got) != mostShown || who(got[0]) != "ada" {
-		t.Errorf("there are %d people, want %d with ada first: %v", len(got), mostShown, got)
+	if len(got) != mostShown || who(got[0]) != "bo" || who(got[1]) != "ada" {
+		t.Errorf("there are %d people, want %d with bo and ada first: %v", len(got), mostShown, got)
 	}
 }
 
