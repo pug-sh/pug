@@ -156,6 +156,10 @@ func probeNATS(_ context.Context, natsURL string) (string, error) {
 		hosts = append(hosts, u.Host)
 	}
 	address := strings.Join(hosts, ",")
+	if len(hosts) > 1 && strings.Contains(natsURL, "@") {
+		// A comma in a password splits it too, and its start then reads as a host and port.
+		address = "NATS_URL"
+	}
 
 	opts := []nats.Option{
 		nats.Name("pug-dev-probe"),
