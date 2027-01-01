@@ -2,6 +2,7 @@ package email
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/pug-sh/pug/internal/core/email/templates"
@@ -124,7 +125,11 @@ func weekSummaryText(a WeekSummary) string {
 	return sb.String()
 }
 
-// endpointNewsText is the plaintext twin of the email about a proxy.
+// endpointNewsText is the plaintext twin of the email about a proxy or a name.
 func endpointNewsText(n EndpointNews) string {
-	return strings.Join([]string{n.Headline(), strings.Join(n.Paragraphs, "\n\n"), n.Button + ":", n.SettingsURL, n.Footer}, "\n\n") + "\n"
+	paragraphs := n.Paragraphs
+	if n.Record != "" {
+		paragraphs = slices.Insert(slices.Clone(paragraphs), 1, n.Record)
+	}
+	return strings.Join([]string{n.Headline(), strings.Join(paragraphs, "\n\n"), n.Button + ":", n.SettingsURL, n.Footer}, "\n\n") + "\n"
 }

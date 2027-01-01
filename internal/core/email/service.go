@@ -207,8 +207,9 @@ func (s *Service) SendWeekSummary(ctx context.Context, emailAddr string, a WeekS
 	return s.send(ctx, msg)
 }
 
-// SendEndpointNews emails one person how a proxy on their project's own site is doing, with times in loc. Nobody unsubscribes
-// from it, as from account email: it is about something that they set up, and tells them only when that changes.
+// SendEndpointNews emails one person how a proxy on their project's own site, or a name on its domain, is doing, with times in
+// loc. Nobody unsubscribes from it, as from account email: it is about something that they set up, and tells them only when
+// that changes.
 func (s *Service) SendEndpointNews(ctx context.Context, p *emailworkerv1.EndpointNewsPayload, loc *time.Location, idempotencyKey string) error {
 	n := NewEndpointNews(p, loc, s.baseURL+"/p/"+url.PathEscape(p.GetProjectId())+"/settings/project")
 	htmlBody, text, err := s.renderer.EndpointNews(ctx, n)

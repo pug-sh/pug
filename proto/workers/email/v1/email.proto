@@ -56,8 +56,8 @@ export message MagicLinkPayload {
   string language = 3;
 }
 
-// Tells one person how a proxy on their own site is doing
-// (docs/architecture/own-domain.md).
+// Tells one person how a proxy on their own site, or a name on their domain, is
+// doing (docs/architecture/own-domain.md).
 export message EndpointNewsPayload {
   option (buf.validate.message).cel = {
     id: "endpoint_news_payload.stop_time"
@@ -78,7 +78,8 @@ export message EndpointNewsPayload {
   string project_name = 3;
   // The project's, as Europe/Berlin. Empty means UTC.
   string time_zone = 4;
-  // Host and path, as www.example.com/data.
+  // A proxy's host and path, as www.example.com/data, or a name, as
+  // data.example.com.
   string address = 5 [
     (buf.validate.field).required = true,
     (buf.validate.field).string.min_len = 1
@@ -96,6 +97,10 @@ export message EndpointNewsPayload {
   // With STOPPED: since when it fails. With WORKS_AGAIN: when people heard that
   // it had stopped.
   google.protobuf.Timestamp stop_time = 10;
+  // Where a name's DNS record has to lead. Empty for a proxy.
+  string target = 11;
+  // With STOPPED: where a name's record leads instead, if that is known.
+  string found_target = 12;
 }
 
 export enum EndpointNews {
