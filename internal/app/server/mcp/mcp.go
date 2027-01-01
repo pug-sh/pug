@@ -62,17 +62,18 @@ const (
 // Every exposed tool must be named here and no hidden one may be:
 // TestInstructionsMatchToolPolicy pins this against toolPolicy, since prose has no
 // compile-time link to the tool table.
-const instructions = `pug is a product-analytics platform. Every tool reads, except upsert_dashboard, update_email_subscription, and the ones that create, update and delete chart notes and goals.
+const instructions = `pug is a product-analytics platform. Every tool reads, except upsert_dashboard, update_email_subscription, and the ones that create, update and delete chart notes, goals and saved events.
 
-Every tool but list_projects works in one project, named by its project_id argument. Call list_projects first, and when more than one project could fit the question, ask which.
+Every tool but list_projects works in one project, named by its project_id argument. Call list_projects first, and when more than one could fit, ask which.
 
 Start by discovering what data exists:
 - get_insights_filter_schema (or get_activity_filter_schema) lists the event kinds and the property keys/types to filter and break down by.
 - get_insights_property_values (or get_activity_property_values) lists a property's observed values.
+- list_saved_events has the team's names for events that mean the same, such as "Signed up", to query as one.
 
 Project-wide questions ("how many", "what is trending", "where do users drop off"):
 - query_insights is the main analysis tool, with a type of insight for each kind of question. Read get_insights_guide before your first query of a type.
-- summarize_week says how one week went. Call it first when someone asks about a week.
+- When someone asks about a week, call summarize_week first.
 - When someone asks why a number moved, find the cause. Call explain_change on the chart's query and the span that moved, and read the notes around that time with list_annotations. Then follow what moved with the other tools: the pages and campaigns behind a source, the events around the moment it started, the same span in related numbers. Answer with the most likely cause, what points to it, what doesn't fit, and how sure you are. If observed.usual is true, say first that the count is within its usual range.
 - When someone asks what a release or a campaign changed, call explain_change with the annotation_id of its note. For a session figure, an average or a sum, ask query_insights about the windows it answers with.
 - When someone asks what brings people back or leads to a goal, call list_ideas first: it says which of the team's guesses hold up.
@@ -80,27 +81,26 @@ Project-wide questions ("how many", "what is trending", "where do users drop off
 - check_tracking_health says what is wrong with a project's events, like one that stopped.
 
 Individual users:
-- get_profile looks up one user by any id: a pug profile id, the id your application assigned, or an anonymous id. get_profile_by_external_id matches only the id your application assigned.
-- get_activity_feed, get_activity_heatmap, get_profile_sessions and get_profile_stats each describe a SINGLE user and require that user's distinct_id, which a profile lookup gives you. They cannot answer project-wide questions: use query_insights for those.
+- get_profile looks up one user by any of their ids, and get_profile_by_external_id only by the one your application assigned.
+- get_activity_feed, get_activity_heatmap, get_profile_sessions and get_profile_stats each describe a SINGLE user, by the distinct_id that a profile lookup gives you. For project-wide questions, use query_insights.
+- get_deletion_request reports the status of a data-erasure request.
 
 Dashboards:
-- list_dashboards lists the project's dashboards. get_dashboard returns one with its tiles and its update_time.
+- list_dashboards lists the project's dashboards, and get_dashboard returns one with its tiles.
 - upsert_dashboard creates a dashboard, or edits one given its id and the update_time from get_dashboard or your last upsert_dashboard. Get each insight tile right with query_insights first. Tiles you leave out stay as they are. Remove a tile only when the person asks.
 
 Chart notes:
 - list_annotations returns the notes that people and pug put on the project's charts in a window.
-- create_annotation adds one in the person's name. When to add notes, and what goes in them, is up to the person. If they haven't said, offer a note instead of adding one.
+- create_annotation adds one in the person's name. When to add one, and what it says, is up to the person: if they haven't said, offer it first.
 - update_annotation changes a note, such as ending one that was ongoing. delete_annotation removes one for everyone. Touch a note you didn't add only when the person asks.
 
-Goals:
-- list_goals returns what the project's team wants visitors to do, which pug's notes about a surge count.
-- When there are none, offer to set some: suggest_goals says what visitors do that could be one, and preview_goal counts anything else. create_goal, update_goal and delete_goal change them for the whole project, so call them only when the person asks or agrees.
+Goals and saved events (for the whole project, so change them only when the person asks or agrees):
+- list_goals returns what the team wants visitors to do, which pug's notes about a surge count.
+- When there are none, offer to set some: suggest_goals says what visitors do that could be one, and preview_goal counts anything else. create_goal, update_goal and delete_goal change them.
+- preview_saved_event, create_saved_event, update_saved_event and delete_saved_event do the same for saved events.
 
 Emails:
-- list_email_subscriptions says which emails about a project the person gets from pug. When they want to hear without asking that visitors stopped, that a source sends far more, or how their week went, offer the one that fits, and turn it on with update_email_subscription only when they agree.
-
-Compliance:
-- get_deletion_request reports the status of a data-erasure request.`
+- list_email_subscriptions says which emails about a project the person gets from pug. When they want to hear without asking that visitors stopped, that a source sends far more, or how their week went, offer the one that fits, and turn it on with update_email_subscription only when they agree.`
 
 // newHandler builds the /mcp streamable-HTTP handler. loopback is the server mux
 // that each tool call is replayed through in-process. It is unexported so Mount

@@ -218,7 +218,7 @@ func (b0 PreviewRequest_builder) Build() *PreviewRequest {
 	return m0
 }
 
-// The last 30 days, without bots.
+// The last 30 days, without bots unless one of the events is what only bots do, such as a crawler_request.
 type PreviewResponse struct {
 	state                           protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Total                *SavedEventCounts      `protobuf:"bytes,1,opt,name=total"`

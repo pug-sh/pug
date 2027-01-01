@@ -3,14 +3,17 @@ package savedevents
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 
+	"github.com/pug-sh/pug/internal/autoprop"
 	"github.com/pug-sh/pug/internal/cookieless"
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/core/profiles"
+	"github.com/pug-sh/pug/internal/crawler"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 )
 
@@ -21,7 +24,8 @@ const previewDays = 30
 // cookie too, users by the id that the event came with and without those visitors.
 type Counts struct{ Events, Users int64 }
 
-// Preview is what a saved event would count over the last previewDays days, bots left out.
+// Preview is what a saved event would count over the last previewDays days. Bots are left out, unless one of its events is what
+// only they do.
 type Preview struct {
 	Total Counts   // of all its events as one
 	Each  []Counts // of each by itself: an event that fits two of them counts in both
@@ -59,6 +63,24 @@ func (s *Service) Preview(ctx context.Context, projectID string, events []*commo
 	return preview, nil
 }
 
+// onlyBotsDo reports whether nobody but bots does event: a crawler's request, or one with a filter that only bots pass. The
+// dashboard includes bots in a chart of such an event by itself.
+func onlyBotsDo(event *commonv1.EventFilter) bool {
+	return event.GetKind() == crawler.EventKind || slices.ContainsFunc(event.GetFilters(), onlyBotsPass)
+}
+
+// onlyBotsPass reports whether f refuses what people have for a property about bots: "false" for whether they are one, and
+// nothing for the others.
+func onlyBotsPass(f *commonv1.PropertyFilter) bool {
+	switch property := f.GetProperty(); {
+	case property == autoprop.PropBot:
+		return !chq.Passes(f, "false")
+	case property == autoprop.PropBotReason, strings.HasPrefix(property, autoprop.PropCrawlerPrefix):
+		return !chq.MatchesNoValue(f)
+	}
+	return false
+}
+
 // previewQuery has a row for each of events that came in, by its place from 1, and one for all of them, at 0.
 func previewQuery(projectID string, events []*commonv1.EventFilter, now time.Time) (string, []any, error) {
 	if _, err := encode(events); err != nil {
@@ -85,7 +107,7 @@ func previewQuery(projectID string, events []*commonv1.EventFilter, now time.Tim
 		Where(
 			chq.Eq("e.project_id", projectID),
 			chq.In("e.kind", kinds),
-			chq.BotFilter(false, "e"),
+			chq.BotFilter(slices.ContainsFunc(events, onlyBotsDo), "e"),
 			chq.Gte("e.occur_time", now.AddDate(0, 0, -previewDays).UTC()),
 			chq.Lt("e.occur_time", now.UTC()),
 		)
