@@ -191,7 +191,6 @@ func TestLook(t *testing.T) {
 		{name: "nobody says", refuse: true, problem: ProblemNoRecord},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
 			own := &nameServer{records: tc.own, refuses: tc.refuse}
 			if tc.silent {
 				own.silent = "*"
