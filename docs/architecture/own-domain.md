@@ -247,7 +247,8 @@ With the right record and no right answer yet, the state is `SECURING`. That tak
 
 Pug asks Cloudflare about a name at most once in 30 seconds. A check in between still looks at the record and
 calls pug by the name, so it sees at once when the name works. If it doesn't, the problem is what Cloudflare
-said last. A check while Cloudflare fails says the same, and only pug's log has the failure.
+last said was missing, or what the check itself finds if nothing was. A check while Cloudflare fails says the
+same, and only pug's log has the failure.
 
 A name that worked becomes `BROKEN` after as many failed checks as a proxy. When its record is gone or
 changed, events don't put that off: they come from visitors who still remember the old one, and soon
@@ -307,7 +308,9 @@ same people about them at the same times. It differs from proxies in this:
 - **When Cloudflare's API fails,** nothing is noted about the name, and the run ends with an error. If nothing
   else failed, the run still counts for `ListResponse.regular_checks`, since proxies were checked as promised.
 - **No answer by a name may set a cookie,** because the customer's site would then have one of pug's. If one
-  does, the check logs an error. It doesn't while the customer's own proxy is on, which may set its own.
+  does, even the answer to a call that fails, the check logs an error. It doesn't while the customer's own
+  proxy is on, which may set its own, or until Cloudflare has the name, since a page of Cloudflare's answers
+  until then.
 
 ## When an address fails
 

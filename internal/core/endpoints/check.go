@@ -116,21 +116,24 @@ func (c Checker) ask(ctx context.Context, client *http.Client, url string) (outc
 		return outcome{problem: ProblemUnreachable}, ctx.Err()
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if problem := judge(resp); problem != "" {
-		return outcome{problem: problem}, nil
+	out := outcome{problem: judge(resp), setsCookie: resp.Header.Get("Set-Cookie") != ""}
+	if out.problem != "" {
+		return out, nil
 	}
 	body, err = io.ReadAll(io.LimitReader(resp.Body, maxAnswerBytes))
 	if err != nil {
-		return outcome{problem: ProblemUnreachable}, ctx.Err()
+		out.problem = ProblemUnreachable
+		return out, ctx.Err()
 	}
 	var answer endpointv1.CheckResponse
 	if proto.Unmarshal(body, &answer) != nil || len(answer.GetProof()) == 0 {
-		return outcome{problem: ProblemOtherAnswer}, nil
+		out.problem = ProblemOtherAnswer
+		return out, nil
 	}
 	if !hmac.Equal(answer.GetProof(), c.prover.Prove(challenge)) {
-		return outcome{problem: ProblemOtherPug}, nil
+		out.problem = ProblemOtherPug
+		return out, nil
 	}
-	out := outcome{setsCookie: resp.Header.Get("Set-Cookie") != ""}
 	if !answer.GetVisitorPassedOn() {
 		out.problem = ProblemNoVisitor
 	}

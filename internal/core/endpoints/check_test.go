@@ -186,6 +186,33 @@ func TestCall(t *testing.T) {
 	}
 }
 
+// A wrong answer can set a cookie too.
+func TestCallSeesCookies(t *testing.T) {
+	const protobuf, cookie = "application/proto", "id=1"
+	for name, answer := range map[string]http.HandlerFunc{
+		"an error":                           with(503, "", "Set-Cookie", cookie),
+		"a firewall":                         with(403, "", "Set-Cookie", cookie),
+		"another page":                       with(200, "<h1>Shop</h1>", "Content-Type", "text/html", "Set-Cookie", cookie),
+		"an answer cut off":                  with(200, "half", "Content-Type", protobuf, "Content-Length", "100", "Set-Cookie", cookie),
+		"an answer without a proof":          with(200, "", "Content-Type", protobuf, "Set-Cookie", cookie),
+		"another pug":                        sets(cookie, pug(t, "another", true, "")),
+		"pug, without a word on the visitor": sets(cookie, pug(t, "secret", false, "")),
+	} {
+		s := newSite(t, answer)
+		if got, err := s.checker(t).call(t.Context(), s.address); !got.setsCookie || got.problem == "" || err != nil {
+			t.Errorf("%s: call = %+v, %v; want a problem, and that it sets a cookie", name, got, err)
+		}
+	}
+}
+
+// sets has answer set a cookie as well.
+func sets(cookie string, answer http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Set-Cookie", cookie)
+		answer(w, r)
+	}
+}
+
 // A redirect means that the proxy isn't at this address, even if it leads to one.
 func TestCallFollowsNoRedirect(t *testing.T) {
 	right := newSite(t, pug(t, "secret", true, "cloudflare/1"))

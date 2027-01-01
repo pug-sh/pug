@@ -447,7 +447,7 @@ func TestCheckNameOfAnotherOrg(t *testing.T) {
 }
 
 // With the right record and a certificate, nobody but pug is at fault when a name doesn't lead there. Behind a Cloudflare proxy
-// of the customer's own, that one may be.
+// of the customer's own, that one may be. Either is so at once, also while pug can't ask Cloudflare again yet.
 func TestCheckNameWhoseFaultItIs(t *testing.T) {
 	i := newInternet(t)
 	e := i.createName(t, i.project, theName)
@@ -468,44 +468,57 @@ func TestCheckNameWhoseFaultItIs(t *testing.T) {
 		}, ProblemOtherPug},
 	} {
 		i.site.answers(tc.answer)
-		i.dns.has(theName + " CNAME " + e.Target)
-		if got := i.check(t, e); got.Problem != ProblemInternal {
-			t.Errorf("%s: %q, want %q", tc.name, got.Problem, ProblemInternal)
-		}
-		i.dns.has(theName + " A 104.16.1.1")
-		if got := i.check(t, e); got.Problem != tc.hidden {
-			t.Errorf("%s, behind a proxy of their own: %q, want %q", tc.name, got.Problem, tc.hidden)
+		for _, step := range []struct {
+			hidden  bool   // behind a proxy of their own
+			methods string // what pug asks Cloudflare for, and "" when it did so just before
+		}{{false, "GET"}, {true, ""}, {true, "GET"}, {false, ""}} {
+			record, want := theName+" CNAME "+e.Target, ProblemInternal
+			if step.hidden {
+				record, want = theName+" A 104.16.1.1", tc.hidden
+			}
+			i.dns.has(record)
+			i.later(t)
+			if step.methods == "" {
+				i.exec(t, "update edge_names set next_ask_time = now() + interval '20 seconds'")
+			}
+			i.cloudflare.took()
+			got, err := i.Check(t.Context(), i.project, i.customer, e.ID)
+			if methods, _ := i.cloudflare.took(); got.Problem != want || err != nil || methods != step.methods {
+				t.Errorf("%s, %+v: %q, %v after %q; want %q", tc.name, step, got.Problem, err, methods, want)
+			}
 		}
 	}
 }
 
-// Pug promises its customers that it sets no cookies on their domain, and what is in front of pug might.
+// Pug promises its customers that it sets no cookies on their domain, and what is in front of pug might, also with an error.
 func TestCheckNameReportsCookies(t *testing.T) {
 	i := newInternet(t)
 	e := i.createName(t, i.project, theName)
 	right, hidden := theName+" CNAME "+e.Target, theName+" A 104.16.1.1"
 	i.dns.has(right)
 	i.check(t, e)
-	i.cloudflare.has(theName, "active", "active")
 	plain := *i.site.handler.Load()
-	cookie := func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Set-Cookie", "id=1")
-		plain(w, r)
-	}
+	cookie, failing := sets("id=1", plain), sets("id=1", with(503, ""))
 	for _, tc := range []struct {
-		name, record string
-		answer       http.HandlerFunc
-		reported     bool
+		name, record, certificate string
+		answer                    http.HandlerFunc
+		problem                   Problem
+		reported                  bool
 	}{
-		{"no cookie", right, plain, false},
-		{"a cookie", right, cookie, true},
-		{"a cookie, which may be the customer's own", hidden, cookie, false},
+		{"no cookie", right, "active", plain, "", false},
+		{"a cookie", right, "active", cookie, "", true},
+		{"a cookie, which may be the customer's own", hidden, "active", cookie, "", false},
+		{"a cookie with an error", right, "active", failing, ProblemInternal, true},
+		{"a cookie with an error, which may be the customer's own", hidden, "active", failing, ProblemUnreachable, false},
+		// Until Cloudflare has the name, a page of its own answers.
+		{"a cookie with an error that may be Cloudflare's", right, "pending_validation", failing, ProblemCertificate, false},
 	} {
 		logs := captureLogs(t)
+		i.cloudflare.has(theName, "active", tc.certificate)
 		i.site.answers(tc.answer)
 		i.dns.has(tc.record)
-		if got := i.check(t, e); got.Problem != "" {
-			t.Errorf("%s: %q, want no problem", tc.name, got.Problem)
+		if got := i.check(t, e); got.Problem != tc.problem {
+			t.Errorf("%s: %q, want %q", tc.name, got.Problem, tc.problem)
 		}
 		said, line := logs.String(), "endpoint "+e.ID+" sets a cookie, and pug promises that none does" // alerts look for these words
 		if strings.Contains(said, "level=ERROR") != tc.reported || strings.Contains(said, line) != tc.reported {
@@ -523,19 +536,22 @@ func TestCheckNameWithoutCloudflare(t *testing.T) {
 	for _, step := range []struct {
 		name, record string
 		fails        string // how Cloudflare answers, or "" for as it should
-		status       string // of the name's certificate there
+		status       string // of the name there, and of its certificate
 		problem      Problem
 	}{
 		{"the record has only just been right", right, "500 1000", "", ProblemCertificate},
-		{"Cloudflare says more", right, "", "pending_validation", ProblemCAA},
+		{"Cloudflare still has trouble", right, "500 1000", "", ProblemCertificate},
+		{"Cloudflare says more", right, "", "active pending_validation", ProblemCAA},
 		{"Cloudflare has had enough", right, "429 10000", "", ProblemCAA},
 		{"Cloudflare has trouble", right, "502 page", "", ProblemCAA},
-		{"it works, and nobody has to ask", right, "500 1000", "active", ""},
-		{"proxied, so the customer's own Cloudflare may be in the way", proxied, "500 1000", "expired", ProblemUnreachable},
+		{"Cloudflare refuses the name", right, "", "blocked pending_validation", ProblemNameRefused},
+		{"Cloudflare has trouble again", right, "502 page", "", ProblemNameRefused},
+		{"it works, and nobody has to ask", right, "500 1000", "active active", ""},
+		{"proxied, so the customer's own Cloudflare may be in the way", proxied, "500 1000", "active expired", ProblemUnreachable},
 	} {
 		i.dns.has(step.record)
-		if step.status != "" {
-			i.cloudflare.has(theName, "active", step.status, caaProblem)
+		if status, certificate, ok := strings.Cut(step.status, " "); ok {
+			i.cloudflare.has(theName, status, certificate, caaProblem)
 		}
 		i.cloudflare.refuses(map[string]string{"GET": step.fails})
 		logs := captureLogs(t)

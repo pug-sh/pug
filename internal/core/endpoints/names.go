@@ -124,7 +124,7 @@ func (c Checker) checkName(ctx context.Context, pg *pgxpool.Pool, e Endpoint) (o
 	}
 	if taken == 0 { // what still answers there may be gone in a moment
 		if recordRight {
-			problem = e.lastKnown(ProblemCertificate)
+			problem = e.lastKnown(ProblemInternal)
 		}
 		return outcome{problem: problem}, nil
 	}
@@ -132,43 +132,54 @@ func (c Checker) checkName(ctx context.Context, pg *pgxpool.Pool, e Endpoint) (o
 	if err != nil {
 		return outcome{}, err
 	}
-	// Nobody has to pass the visitor on, since the calls come from Cloudflare.
-	if out.problem == "" || out.problem == ProblemNoVisitor {
-		if out.setsCookie && recordRight { // otherwise it may be the customer's own proxy that does
-			recordFailure(ctx, "check", fmt.Errorf("an answer by the name of endpoint %s sets a cookie, and pug promises that none does", e.ID))
-		}
-		return outcome{}, nil
-	}
-	known := outcome{problem: e.lastKnown(out.problem)}
-	if recordRight {
-		known.problem = e.lastKnown(ProblemCertificate)
-	}
-	started, err := write.StartEdgeNameSetup(ctx, e.Address)
-	if err != nil {
-		return outcome{}, fmt.Errorf("start to set up a name: %w", err)
-	}
-	if started == 0 {
-		return known, nil
-	}
-	missing, err := c.names.zone.setUp(ctx, e.Address, recordRight)
 	switch {
-	case err != nil:
-		return known, fmt.Errorf("set up a name: %w", err)
-	case missing != "":
-		return outcome{problem: missing}, nil
+	case out.problem == "", out.problem == ProblemNoVisitor: // nobody has to pass the visitor on, since the calls come from Cloudflare
+		problem = ""
 	case recordRight:
-		return outcome{problem: ProblemInternal}, nil
+		problem, err = c.setUpName(ctx, write, e, ProblemInternal, true)
+	default: // the customer's own proxy may be at fault
+		problem, err = c.setUpName(ctx, write, e, out.problem, false)
 	}
-	return outcome{problem: out.problem}, nil
+	if err != nil {
+		return outcome{problem: problem}, err
+	}
+	// The customer's own proxy may set a cookie, and so may Cloudflare's page for a name that it doesn't have yet.
+	if out.setsCookie && recordRight && (problem == "" || problem == ProblemInternal) {
+		recordFailure(ctx, "check", fmt.Errorf("an answer by the name of endpoint %s sets a cookie, and pug promises that none does", e.ID))
+	}
+	return outcome{problem: problem}, nil
 }
 
-// lastKnown returns what is wrong with a name that doesn't answer, as far as pug knows without asking Cloudflare: the same as
-// before, or found, if only its record was wrong until now, or nothing.
-func (e Endpoint) lastKnown(found Problem) Problem {
-	if e.Problem == "" || e.Problem.inDNS() {
-		return found
+// setUpName has Cloudflare set up e's name, which doesn't answer, unless pug asked Cloudflare about it just before. It returns
+// what Cloudflare says is missing, or found if nothing is. With errCloudflare there is a problem all the same.
+func (c Checker) setUpName(ctx context.Context, write *dbwrite.Queries, e Endpoint, found Problem, recordRight bool) (Problem, error) {
+	started, err := write.StartEdgeNameSetup(ctx, e.Address)
+	if err != nil {
+		return "", fmt.Errorf("start to set up a name: %w", err)
 	}
-	return e.Problem
+	if started == 0 {
+		return e.lastKnown(found), nil
+	}
+	missing, err := c.names.zone.setUp(ctx, e.Address, recordRight)
+	if err != nil {
+		return e.lastKnown(found), fmt.Errorf("set up a name: %w", err)
+	}
+	if missing != "" {
+		return missing, nil
+	}
+	return found, nil
+}
+
+// lastKnown returns what is wrong with a name that doesn't answer, as far as pug knows without asking Cloudflare: what that said
+// was missing the last time, or else found.
+func (e Endpoint) lastKnown(found Problem) Problem {
+	switch {
+	case e.Problem == ProblemCertificate, e.Problem == ProblemCAA, e.Problem == ProblemNameRefused:
+		return e.Problem
+	case found == ProblemInternal && (e.Problem == "" || e.Problem.inDNS()): // Cloudflare may not have the name yet
+		return ProblemCertificate
+	}
+	return found
 }
 
 // dropName has Cloudflare delete a name that somebody deleted, or that pug gave up, and reports whether it did. It leaves one
