@@ -54,6 +54,11 @@ type Endpoint struct {
 	ProblemCount                      int
 	AnswerTime, CheckTime, CreateTime time.Time // AnswerTime is that of the last right answer
 	EventTime                         time.Time // to the minute
+	// Told is what people last heard about it, and StopToldTime when they last heard that it had stopped. While Telling, some
+	// of them may not have heard it yet.
+	Told         string
+	Telling      bool
+	StopToldTime time.Time
 }
 
 // projects drops a project's cached rows, as *projects.Service does.
@@ -218,6 +223,7 @@ func decode(row dbread.Endpoint) Endpoint {
 		ID: row.ID, Address: row.Address, Proxy: row.Proxy,
 		Problem: Problem(row.Problem), ProblemTime: row.ProblemTime.Time, ProblemCount: int(row.ProblemCount),
 		AnswerTime: row.AnswerTime.Time, CheckTime: row.CheckTime.Time, CreateTime: row.CreateTime.Time, EventTime: row.EventTime.Time,
+		Told: row.Told, Telling: row.Telling, StopToldTime: row.StopToldTime.Time,
 	}
 }
 

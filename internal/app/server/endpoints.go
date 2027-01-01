@@ -17,15 +17,10 @@ import (
 	"github.com/pug-sh/pug/internal/visitor"
 )
 
-type endpointsConfig struct {
-	// For a self-hosted server whose customers' proxies are on an internal network.
-	AllowPrivate bool `env:"PUG_PROXY_ALLOW_PRIVATE"`
-}
-
 // newEndpointCheck returns both ends of a check: what calls the proxies on customers' sites, and what answers behind them.
 // All servers with one secret know each other's answers.
 func newEndpointCheck(ctx context.Context, secret []byte) (coreendpoints.Checker, *endpointrpc.Server, error) {
-	var cfg endpointsConfig
+	var cfg coreendpoints.Config
 	if err := envconfig.Process(ctx, &cfg); err != nil {
 		return coreendpoints.Checker{}, nil, err
 	}

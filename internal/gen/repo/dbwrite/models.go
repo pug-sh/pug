@@ -362,6 +362,9 @@ type Endpoint struct {
 	EventTime    pgtype.Timestamptz
 	CreatedBy    pgtype.Text
 	CreateTime   pgtype.Timestamptz
+	Told         string
+	Telling      bool
+	StopToldTime pgtype.Timestamptz
 }
 
 type ErasureBatch struct {

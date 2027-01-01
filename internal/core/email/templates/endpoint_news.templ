@@ -1,0 +1,15 @@
+package templates
+
+templ Endpoint(b Brand, n EndpointNews) {
+	@Layout(b, english, n.Headline(), n.Paragraphs[0], n.Footer, "") {
+		@Heading() {
+			@ChartLink(n.Address, n.SettingsURL, " "+n.Happened)
+		}
+		for _, p := range n.Paragraphs {
+			@Paragraph() {
+				{ p }
+			}
+		}
+		@Button(n.Button, n.SettingsURL)
+	}
+}

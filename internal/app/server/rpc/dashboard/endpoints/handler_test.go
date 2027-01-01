@@ -42,6 +42,7 @@ type office struct {
 	pg             *pgxpool.Pool
 	project, other string            // the shop, and another project of its org
 	tokens         map[string]string // by person
+	lastPass       func() (time.Time, error)
 }
 
 func open(t *testing.T) *office {
@@ -49,7 +50,10 @@ func open(t *testing.T) *office {
 	if testing.Short() {
 		t.Skip("requires Postgres and Redis")
 	}
-	o := &office{pg: testutil.SetupPostgres(t).PgW, project: xid.New().String(), other: xid.New().String(), tokens: map[string]string{}}
+	o := &office{
+		pg: testutil.SetupPostgres(t).PgW, project: xid.New().String(), other: xid.New().String(), tokens: map[string]string{},
+		lastPass: func() (time.Time, error) { return time.Time{}, nil },
+	}
 	org, key := xid.New().String(), []byte("test key")
 	o.exec(t, "insert into orgs (id, display_name) values ($1, 'Acme')", org)
 	o.exec(t, "insert into projects (id, org_id, display_name) values ($1, $3, 'Shop'), ($2, $3, 'Blog')", o.project, o.other, org)
@@ -91,7 +95,7 @@ func open(t *testing.T) *office {
 	}
 	o.service = coreendpoints.NewService(o.pg, redis, coreprojects.NewService(o.pg, o.pg, repo), coreendpoints.NewChecker(prover, false))
 	path, handler := endpointsv1connect.NewEndpointsServiceHandler(
-		NewServer(o.service), rpc.HandlerOptions(otel, authorizer, coreorgs.NewService(o.pg, o.pg, nil)))
+		NewServer(o.service, func(context.Context) (time.Time, error) { return o.lastPass() }), rpc.HandlerOptions(otel, authorizer, coreorgs.NewService(o.pg, o.pg, nil)))
 	mux := http.NewServeMux()
 	mux.Handle(path, authn.NewMiddleware(rpc.WithJWTAuth(key, dbread.New(o.pg))).Wrap(handler))
 	server := httptest.NewServer(rpc.WithCorrelationID(mux))
@@ -140,7 +144,7 @@ func (o *office) check(t *testing.T, person, project, id string) (*endpointsv1.E
 func (o *office) wantList(t *testing.T, person string, unlisted bool, want ...*endpointsv1.Endpoint) {
 	t.Helper()
 	got, err := ask(t, o, person, o.project, o.client.List, &endpointsv1.ListRequest{})
-	wanted := endpointsv1.ListResponse_builder{Endpoints: want, UnlistedProxy: proto.Bool(unlisted)}.Build()
+	wanted := endpointsv1.ListResponse_builder{Endpoints: want, UnlistedProxy: proto.Bool(unlisted), RegularChecks: proto.Bool(false)}.Build()
 	if err != nil || !proto.Equal(got, wanted) {
 		t.Errorf("the %s lists %v, %v; want %v", person, got, err, wanted)
 	}
@@ -165,6 +169,28 @@ func wantRefusal(t *testing.T, what string, err error, code connect.Code, reason
 	if refused.Code() != code || got != reason || refused.Message() != message {
 		t.Errorf("%s: %v %s %q, want %v %s %q", what, refused.Code(), got, refused.Message(), code, reason, message)
 	}
+}
+
+// Settings promises an email only where somebody runs the job that sends it.
+func TestListSaysWhetherPugCallsByItself(t *testing.T) {
+	o := open(t)
+	for name, tc := range map[string]struct {
+		last time.Time
+		want bool
+	}{
+		"never":                 {time.Time{}, false},
+		"a moment ago":          {time.Now(), true},
+		"most of an hour ago":   {time.Now().Add(-55 * time.Minute), true},
+		"more than an hour ago": {time.Now().Add(-65 * time.Minute), false},
+	} {
+		o.lastPass = func() (time.Time, error) { return tc.last, nil }
+		if got, err := ask(t, o, "viewer", o.project, o.client.List, &endpointsv1.ListRequest{}); err != nil || got.GetRegularChecks() != tc.want {
+			t.Errorf("the job ran %s: List = %v, %v, want regular_checks = %t", name, got, err, tc.want)
+		}
+	}
+	o.lastPass = func() (time.Time, error) { return time.Time{}, errors.New("no Postgres here") }
+	_, err := ask(t, o, "viewer", o.project, o.client.List, &endpointsv1.ListRequest{})
+	wantRefusal(t, "List without the job's state", err, connect.CodeInternal, "INTERNAL", "internal error")
 }
 
 func TestAProxyFromStartToEnd(t *testing.T) {

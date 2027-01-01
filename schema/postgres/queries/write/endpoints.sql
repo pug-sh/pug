@@ -38,6 +38,20 @@ set problem = @problem::text,
 where project_id = @project_id and id = @id and check_time = @check_time
 returning *;
 
+-- name: SetEndpointTold :exec
+-- Notes what people last heard about the endpoint, whether some of them may not have heard it yet, and when they last heard
+-- that it had stopped.
+update endpoints
+set told = @told, telling = @telling, stop_told_time = @stop_told_time
+where id = @id;
+
+-- name: SetEndpointSeen :execrows
+-- Notes that customer_id saw in Settings that the endpoint works. Only whoever entered it waits for an email about that, and
+-- only the first time.
+update endpoints
+set told = 'works', telling = false
+where id = @id and created_by = @customer_id::text and (told = '' or told = 'works' and telling and stop_told_time is null);
+
 -- name: SetEndpointEvent :exec
 -- Writes at most once a minute, however many servers see its events.
 update endpoints

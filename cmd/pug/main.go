@@ -14,6 +14,7 @@ import (
 	affiliatescron "github.com/pug-sh/pug/internal/app/cron/affiliates"
 	alertscron "github.com/pug-sh/pug/internal/app/cron/alerts"
 	burstscron "github.com/pug-sh/pug/internal/app/cron/bursts"
+	endpointscron "github.com/pug-sh/pug/internal/app/cron/endpoints"
 	erasurecron "github.com/pug-sh/pug/internal/app/cron/erasure"
 	expiredtokenscron "github.com/pug-sh/pug/internal/app/cron/expiredtokens"
 	ideascron "github.com/pug-sh/pug/internal/app/cron/ideas"
@@ -47,11 +48,14 @@ import (
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/dotenv"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
+	emailworkerv1 "github.com/pug-sh/pug/internal/gen/proto/workers/email/v1"
 	"github.com/pug-sh/pug/internal/slogx"
 	"github.com/sethvargo/go-envconfig"
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 var (
@@ -346,6 +350,13 @@ var cronSelfAnalyticsCmd = &cobra.Command{
 	Run:   run(selfanalyticscron.Run),
 }
 
+var cronEndpointsCmd = &cobra.Command{
+	Use:   "endpoints",
+	Short: "Call the proxies on customers' own sites, and have people emailed when one begins to work, stops or works again",
+	Args:  cobra.NoArgs,
+	Run:   run(endpointscron.Run),
+}
+
 var cronRecordingsCmd = &cobra.Command{
 	Use:   "recordings",
 	Short: "Run a pass saving uploaded session replay chunks; without file storage it does nothing",
@@ -365,7 +376,7 @@ var emailToolCmd = &cobra.Command{
 }
 
 var emailPreviewCmd = &cobra.Command{
-	Use:   "preview <magic_link|invite|traffic_gap|traffic_source|week_summary|week_summary_fewer>",
+	Use:   "preview <magic_link|invite|traffic_gap|traffic_source|week_summary|week_summary_fewer|proxy_ready|proxy_stopped|proxy_works_again>",
 	Short: "Render an email to HTML (or --text) for preview",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -454,8 +465,18 @@ func renderEmailPreview(ctx context.Context, r *coreemail.Renderer, kind, sample
 			return "", "", fmt.Errorf("read the sample week: %w", err)
 		}
 		return r.WeekSummary(ctx, coreemail.NewWeekSummary("Acme Web", &week, time.UTC, sampleLink, sampleLink))
+	case "proxy_ready", "proxy_stopped", "proxy_works_again":
+		news := map[string]emailworkerv1.EndpointNews{
+			"proxy_ready":       emailworkerv1.EndpointNews_ENDPOINT_NEWS_READY,
+			"proxy_stopped":     emailworkerv1.EndpointNews_ENDPOINT_NEWS_STOPPED,
+			"proxy_works_again": emailworkerv1.EndpointNews_ENDPOINT_NEWS_WORKS_AGAIN,
+		}[kind]
+		return r.EndpointNews(ctx, coreemail.NewEndpointNews(emailworkerv1.EndpointNewsPayload_builder{
+			ProjectName: proto.String("Acme Web"), Address: proto.String("www.example.com/data"), News: news.Enum(), Problem: proto.String("unreachable"),
+			StopTime: timestamppb.New(time.Date(2026, time.March, 14, 14, 2, 0, 0, time.UTC)),
+		}.Build(), time.UTC, sampleLink))
 	default:
-		return "", "", fmt.Errorf("unknown email %q (want magic_link|invite|traffic_gap|traffic_source|week_summary|week_summary_fewer)", kind)
+		return "", "", fmt.Errorf("unknown email %q (want magic_link|invite|traffic_gap|traffic_source|week_summary|week_summary_fewer|proxy_ready|proxy_stopped|proxy_works_again)", kind)
 	}
 }
 
@@ -640,6 +661,7 @@ func init() {
 	cronCmd.AddCommand(cronRecordingsCmd)
 	cronCmd.AddCommand(cronSelfAnalyticsCmd)
 	cronCmd.AddCommand(cronRepairRollupsCmd)
+	cronCmd.AddCommand(cronEndpointsCmd)
 	rootCmd.AddCommand(cronCmd)
 	rootCmd.AddCommand(schedulerCmd)
 

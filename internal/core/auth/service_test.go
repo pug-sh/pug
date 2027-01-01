@@ -230,6 +230,11 @@ func TestEmailPublishFailureCountersByKind(t *testing.T) {
 		assertAuthEmailFailureCounter(t, reader, "magic_link")
 	})
 
+	t.Run("endpoint_news", func(t *testing.T) {
+		svc.PublishEmailJobForTest(ctx, emailworkerv1.EmailJob_builder{EndpointNews: &emailworkerv1.EndpointNewsPayload{}}.Build())
+		assertAuthEmailFailureCounter(t, reader, "endpoint_news")
+	})
+
 	t.Run("unknown", func(t *testing.T) {
 		// Direct PublishEmailJobForTest call with an EmailJob whose Payload
 		// oneof is unset hits the default branch of payloadKindFromJob, whose

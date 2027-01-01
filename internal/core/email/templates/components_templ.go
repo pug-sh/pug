@@ -252,8 +252,8 @@ func Button(label, url string) templ.Component {
 	})
 }
 
-// ChartLink links a name to the project's chart, and looks like the words around
-// it. A mail app makes a link of its own out of a bare domain, and a stranger can
+// ChartLink links a name to the project's chart, or to another page of the app,
+// and looks like the words around it. A mail app makes a link of its own out of a bare domain, and a stranger can
 // choose the name. after is what comes right behind it: templ puts a space between
 // a component and the text that follows.
 func ChartLink(name, chartURL, after string) templ.Component {

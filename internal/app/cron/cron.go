@@ -34,6 +34,7 @@ const (
 	LockRecordings
 	LockSelfAnalytics
 	LockRepairRollups
+	LockEndpoints
 
 	// Keep last: the count the test checks AllJobs against.
 	lockKeyCount = iota
@@ -75,14 +76,18 @@ var (
 	JobRecordings       = Job{Key: LockRecordings, Name: "recordings"}
 	JobSelfAnalytics    = Job{Key: LockSelfAnalytics, Name: "self_analytics"}
 	JobRepairRollups    = Job{Key: LockRepairRollups, Name: "repair_rollups"}
+	JobEndpoints        = Job{Key: LockEndpoints, Name: "endpoints"}
 )
 
 // AllJobs is every job. A test holds the scheduler's table to it.
 var AllJobs = []Job{
 	JobUsage, JobBillingReconcile, JobPurge, JobBillingMeter, JobRetention, JobExpiredTokens, JobAffiliates, JobErasure,
 	JobTiles, JobBursts, JobNotes, JobAlerts, JobWeekly, JobReleases, JobIdeas, JobRecordings, JobSelfAnalytics,
-	JobRepairRollups,
+	JobRepairRollups, JobEndpoints,
 }
 
 // TaskTestIdeas is all that JobIdeas does. The server reads when it was last done.
 const TaskTestIdeas Task = "test"
+
+// TaskCheckEndpoints is all that JobEndpoints does. The server reads when it was last done.
+const TaskCheckEndpoints Task = "check"

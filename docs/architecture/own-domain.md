@@ -1,10 +1,9 @@
 # Events through the customer's own site
 
-Status: the header, a project's list of proxies and the check are built. `internal/visitor`,
-`internal/core/endpoints`, `dashboard.endpoints.v1.EndpointsService`,
-`public.endpoint.v1.EndpointService`, `internal/app/server/sdkfiles`, and `ProxiedInterceptor` in
-`internal/app/server/rpc`. Not yet: a job that calls every proxy now and then, and the proxies
-themselves (`pug-sh/proxy`).
+Status: the header, a project's list of proxies, the check, and the job with its emails are built.
+`internal/visitor`, `internal/core/endpoints`, `dashboard.endpoints.v1.EndpointsService`,
+`public.endpoint.v1.EndpointService`, `internal/app/server/sdkfiles`, `pug cron endpoints`, and
+`ProxiedInterceptor` in `internal/app/server/rpc`. Not yet: the proxies themselves (`pug-sh/proxy`).
 
 A shop at www.example.com can run a small proxy at `www.example.com/data` that passes the browser
 SDK's calls on to pug. For a browser and an ad blocker, the site then only talks to itself.
@@ -153,6 +152,47 @@ show that only the calls don't get through, and a quiet weekend stays `QUIET`.
 The time of the last event is written once a minute for each proxy. Each server remembers when it last
 did, and for which `update_time` of the project: a proxy that is deleted and entered again is a new
 row, whose first event has to be written at once.
+
+## The job and its emails
+
+`pug cron endpoints` calls every proxy, as Settings' button does, and then has people emailed. A k8s
+CronJob runs it every five minutes (image `cron-endpoints`, `cmd/cron/endpoints`), under its own
+advisory lock (`cron.JobEndpoints`) and a 4-minute timeout, and `pug scheduler` runs it by itself. A
+proxy that has failed for a day is called every hour, and after 30 days once a day. While none is due,
+the job needs only Postgres. For a call it needs the server's `PUG_JWT_SECRET_KEY`, or every proxy would
+seem to lead to another pug.
+
+| Email | To whom | When |
+| --- | --- | --- |
+| ready | whoever entered the proxy | the first right answer, or the first event. Not when they saw it in Settings first |
+| stopped | the org's admins | it is `BROKEN`, worked before, and was in use: its last event came less than a week before the calls began to fail or, if events went on after that, less than a week ago. At most once a day for each proxy |
+| works again | the org's admins | after "stopped", once the calls get the right answer again, or events come a day or more after they began to fail |
+
+`endpoints.told` holds what people last heard, so an email that couldn't be queued goes out with the next
+pass, and what was over before anybody heard of it never does. It is written before the first email is
+queued, and `telling` is true from then until the last one is. A pass that is cut short in between leaves
+people who heard of it and people who didn't. The next pass then queues it for all of them again, with
+the same keys, so that nobody gets it twice. Or it tells all of them what has become of the proxy since:
+whoever heard "stopped" also hears "works again".
+
+A site that refuses pug's calls may well let its visitors through, so "stopped" then waits until no event
+has come for a day. Someone who hasn't confirmed their address gets none, and neither do the demo's
+accounts.
+
+**When the fault may be pug's own, nobody hears of it.** A proxy passes on whatever pug answers, so a
+broken pug looks like many broken proxies. The pass therefore notes no failure when proxies of three or
+more orgs fail at once and those are at least half of the orgs where one worked. It counts orgs, since
+one customer's site can take the proxies of several projects down with it. It also notes none when pug
+doesn't give the right answer at its own address (`PUG_API_BASE_URL`). In both cases even good news waits
+for the next pass that is sure, and a pass in which a working proxy fails ends with an error, for the
+CronJob's alert.
+
+`misc.email.jobs` takes the emails to `pug worker email`, whose texts are in
+`internal/core/email/endpoint_news.go`. A server without that worker, or without an email provider,
+sends none.
+
+`ListResponse.regular_checks` says whether the job has run in the last hour. Settings promises an email
+only then.
 
 ## Older servers
 

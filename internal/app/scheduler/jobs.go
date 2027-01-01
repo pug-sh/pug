@@ -11,6 +11,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/cron/alerts"
 	"github.com/pug-sh/pug/internal/app/cron/billing"
 	"github.com/pug-sh/pug/internal/app/cron/bursts"
+	"github.com/pug-sh/pug/internal/app/cron/endpoints"
 	"github.com/pug-sh/pug/internal/app/cron/erasure"
 	"github.com/pug-sh/pug/internal/app/cron/expiredtokens"
 	"github.com/pug-sh/pug/internal/app/cron/ideas"
@@ -82,6 +83,7 @@ func jobs(ctx context.Context, cfg settings) ([]job, error) {
 		{cron.JobTiles, 5 * time.Minute, tiles.Run, unless(bool(cfg.TileRefresh), "PUG_TILE_REFRESH_ENABLED is false")},
 		{cron.JobUsage, time.Hour, usage.Run, unless(bool(cfg.UsageMetering), "PUG_USAGE_METERING_ENABLED is false")},
 		{cron.JobIdeas, time.Hour, ideas.Run, unless(bool(cfg.IdeaTests), "PUG_IDEA_TESTS_ENABLED is false")},
+		{cron.JobEndpoints, 5 * time.Minute, endpoints.Run, ""},
 		{cron.JobNotes, 5 * time.Minute, notes.Run, unless(cfg.Notes != corenotes.Config{}, "none of its PUG_*_NOTES_ENABLED is on")},
 		{cron.JobBursts, 5 * time.Minute, bursts.Run, unless(cfg.Bursts.Enabled, "PUG_BURST_NOTES_ENABLED is off")},
 		{cron.JobAlerts, 5 * time.Minute, alerts.Run, unless(cfg.Alerts != corealerts.Kinds{}, "none of its PUG_*_EMAILS_ENABLED is on")},

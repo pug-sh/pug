@@ -232,13 +232,14 @@ func TestCheck(t *testing.T) {
 	shop := newSite(t, pug(t, "secret", true, "cloudflare/1"))
 	s.checker = shop.checker(t)
 	const id = "00000000000000000001"
-	s.exec(t, "insert into endpoints (id, project_id, kind, address) values ($1, $2, 'proxy', $3)", id, s.project, shop.address)
+	s.exec(t, "insert into endpoints (id, project_id, kind, address, created_by) values ($1, $2, 'proxy', $3, $4)", id, s.project, shop.address, s.customer)
+	caller := s.customer
 	check := func(answer http.HandlerFunc, wait string) Endpoint {
 		t.Helper()
 		shop.handler.Store(&answer)
 		s.exec(t, "update endpoints set check_time = check_time - $1::interval", wait)
 		calls := shop.calls.Load()
-		e, err := s.Check(t.Context(), s.project, id)
+		e, err := s.Check(t.Context(), s.project, caller, id)
 		if err != nil {
 			t.Fatalf("check: %v", err)
 		}
@@ -287,7 +288,7 @@ func TestCheck(t *testing.T) {
 
 	calls := shop.calls.Load()
 	s.exec(t, "update endpoints set check_time = null")
-	if _, err := s.Check(t.Context(), s.other, id); !errors.Is(err, ErrNotFound) || shop.calls.Load() != calls {
+	if _, err := s.Check(t.Context(), s.other, caller, id); !errors.Is(err, ErrNotFound) || shop.calls.Load() != calls {
 		t.Errorf("another project's: %v and %d calls, want ErrNotFound and none", err, shop.calls.Load()-calls)
 	}
 	deleting := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -297,7 +298,44 @@ func TestCheck(t *testing.T) {
 		pug(t, "secret", true, "")(w, r)
 	})
 	shop.handler.Store(&deleting)
-	if _, err := s.Check(t.Context(), s.project, id); !errors.Is(err, ErrNotFound) {
+	if _, err := s.Check(t.Context(), s.project, caller, id); !errors.Is(err, ErrNotFound) {
 		t.Errorf("deleted during the call: %v, want ErrNotFound", err)
+	}
+}
+
+// Whoever entered a proxy needs no email once they saw in Settings that it works, whoever's call found that.
+func TestCheckNotesWhoSawIt(t *testing.T) {
+	s := newStore(t)
+	shop := newSite(t, nil)
+	s.checker = shop.checker(t)
+	right, refused := pug(t, "secret", true, ""), with(403, "")
+	const id, other = "00000000000000000001", "00000000000000000009"
+	for _, tc := range []struct {
+		name, before, by string
+		answer           http.HandlerFunc
+		told             string
+		telling          bool
+	}{
+		{"it works", "told = ''", s.customer, right, "works", false},
+		{"somebody else sees that it works", "told = ''", other, right, "", false},
+		{"a call a moment ago found that it works", "answer_time = now(), check_time = now()", s.customer, refused, "works", false},
+		{"events come, though the site refuses the call", "event_time = now()", s.customer, refused, "works", false},
+		{"it has never worked", "told = ''", s.customer, refused, "", false},
+		{"it has stopped", "answer_time = now() - interval '1 day', problem_time = now() - interval '1 hour', problem = 'refused', problem_count = 5", s.customer, refused, "", false},
+		{"their email may not have gone out", "told = 'works', telling = true", s.customer, right, "works", false},
+		{"people know that it had stopped", "told = 'stopped', stop_told_time = now()", s.customer, right, "stopped", false},
+		{"only some know that it works again", "told = 'works', telling = true, stop_told_time = now()", s.customer, right, "works", true},
+	} {
+		s.exec(t, "delete from endpoints")
+		s.exec(t, "insert into endpoints (id, project_id, kind, address, created_by) values ($1, $2, 'proxy', $3, $4)", id, s.project, shop.address, s.customer)
+		s.exec(t, "update endpoints set "+tc.before)
+		shop.handler.Store(&tc.answer)
+		e, err := s.Check(t.Context(), s.project, tc.by, id)
+		if err != nil || e.Told != tc.told || e.Telling != tc.telling {
+			t.Errorf("%s: people heard %q, and only some of them: %t, %v; want %q and %t", tc.name, e.Told, e.Telling, err, tc.told, tc.telling)
+		}
+		if listed := s.list(t, s.project)[0]; listed != e {
+			t.Errorf("%s: Check = %+v, but the list has %+v", tc.name, e, listed)
+		}
 	}
 }
