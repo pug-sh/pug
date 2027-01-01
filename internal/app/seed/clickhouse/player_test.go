@@ -14,6 +14,7 @@ import (
 	"github.com/pug-sh/pug/internal/crawler"
 	chdeps "github.com/pug-sh/pug/internal/deps/clickhouse"
 	"github.com/pug-sh/pug/internal/testutil"
+	"github.com/pug-sh/pug/internal/wellknown"
 )
 
 // asyncInserts connects to the ClickHouse at address with async inserts on, as they are by default since ClickHouse 26. Here they are
@@ -91,14 +92,16 @@ func TestPlayer(t *testing.T) {
 	type row struct {
 		ID, Person, Session, Kind string
 		At                        time.Time
+		Passive                   bool
 	}
 	want := testStream(t, s, s.Start).Until(now)
 	var wantEvents, gotEvents []row
 	for _, e := range want.Events {
-		wantEvents = append(wantEvents, row{e.EventID, e.DistinctID, e.SessionID, e.Kind, e.OccurTime})
+		wantEvents = append(wantEvents, row{e.EventID, e.DistinctID, e.SessionID, e.Kind, e.OccurTime, wellknown.Passive(e.Kind)})
 	}
 	if err := ch.Select(ctx, &gotEvents, `
-		SELECT toString(event_id) AS ID, distinct_id AS Person, toString(session_id) AS Session, kind AS Kind, occur_time AS At
+		SELECT toString(event_id) AS ID, distinct_id AS Person, toString(session_id) AS Session, kind AS Kind, occur_time AS At,
+			passive AS Passive
 		FROM events WHERE project_id = ? ORDER BY occur_time, ID`, s.ProjectID); err != nil {
 		t.Fatal(err)
 	}
