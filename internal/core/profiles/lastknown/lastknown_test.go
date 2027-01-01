@@ -62,8 +62,8 @@ func databaseAt(t *testing.T, setup func(*testing.T) *testutil.TestClickHouse, v
 		t.Fatalf("DownTo(%d): %v", version, err)
 	}
 	u := upgrade{TestClickHouse: ch, t: t, db: db, provider: provider}
-	if version < 25 {
-		// Migration 026 adds it, and today's insert of an event names it.
+	if version < 24 {
+		// Migration 025 adds it, and today's insert of an event names it.
 		u.exec("ALTER TABLE events ADD COLUMN passive Bool")
 	}
 	return u

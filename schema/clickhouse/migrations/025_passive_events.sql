@@ -17,7 +17,7 @@
 -- merged since this one keep what they have then, and the others follow the new list.
 --
 -- last_active_state and active_sessions_state start out with what the table says of all
--- of somebody's events, which is right for whoever never had a passive one. Migration 027
+-- of somebody's events, which is right for whoever never had a passive one. Migration 026
 -- works them out for everybody else. last_seen_state and sessions_state stay, still
 -- filled from every event, for a server of an older version.
 

@@ -52,9 +52,9 @@ Reads serve *persons*, not just profile rows. An app that never calls `identify`
 - `activity` is omitted (`nil`) when the profile has no recorded events in ClickHouse (`total_events == 0`).
 - `first_seen` and `total_events` come from aggregate states over all events for the resolved identity set, and `sessions` from the sessions that have an active event.
 - `last_seen` is the time of the person's last active event, and `last_passive_event_time` that of their last [passive](ingestion.md#passive-events) one, such as a push that arrived. Each is unset for a person who has no such event: somebody who only ever got pushes was never seen.
-  - They come from `last_active_state` and `last_passive_state`, which the view keeps per distinct ID since migration 026, with `active_sessions_state`, the sessions that have an active event (`chq.ActiveStates`).
+  - They come from `last_active_state` and `last_passive_state`, which the view keeps per distinct ID since migration 025, with `active_sessions_state`, the sessions that have an active event (`chq.ActiveStates`).
   - `last_seen_state` goes on holding the time of the last event of any kind, and `sessions_state` every session. Retention goes by the first, and a server of an older version reads both.
-  - How migration 027 told the events of before apart is in [clickhouse.md](clickhouse.md#clickhouse-materialized-views).
+  - How migration 026 told the events of before apart is in [clickhouse.md](clickhouse.md#clickhouse-materialized-views).
 - `pageviews` is derived as `sum(kind = 'page_view')` in the ClickHouse rollup.
 - `browser`, `browser_version`, `os`, `os_version` and `device` are the person's last known client, and `country`, `region` and `city` their last known place. Each of the two comes whole from the latest event that names any of its values, over all the person's distinct IDs. An event sent by a server usually names neither, so it changes neither, and what they show doesn't have to be from the event at `last_seen`.
   - `internal/core/clickhouse/last_known.go` holds the rule. The person list and lookups read it from `last_place_state` and `last_client_state`, which the view keeps per distinct ID; `GetProfileStats` and the session list ask it of `events`. A session's `platform` goes with its client.

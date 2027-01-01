@@ -92,6 +92,9 @@ type Spec struct {
 	jwtOnly    bool
 	personOnly bool
 	note       string
+	// The second permission, if it takes two.
+	alsoResource authz.Resource
+	alsoAction   authz.Action
 }
 
 func firstNote(notes []string) string {
@@ -131,6 +134,14 @@ func OrgGated(resource authz.Resource, action authz.Action, notes ...string) Spe
 // shows one, such as a chart note, takes PersonProjGated.
 func ProjGated(resource authz.Resource, action authz.Action, notes ...string) Spec {
 	return Spec{kind: kindRoleGated, resource: resource, action: action, orgSource: OrgFromProject, note: firstNote(notes)}
+}
+
+// ProjGatedByBoth is ProjGated for an RPC that takes two permissions, such as one
+// about ideas that names people.
+func ProjGatedByBoth(resource authz.Resource, action authz.Action, alsoResource authz.Resource, alsoAction authz.Action, notes ...string) Spec {
+	spec := ProjGated(resource, action, notes...)
+	spec.alsoResource, spec.alsoAction = alsoResource, alsoAction
+	return spec
 }
 
 // JWTProjGated builds a project-scoped role gate that requires a dashboard JWT.
@@ -178,6 +189,12 @@ func (s Spec) Resource() authz.Resource { return s.resource }
 
 // Action is the enforced action for a role-gated Spec (empty otherwise).
 func (s Spec) Action() authz.Action { return s.action }
+
+// Also is the second permission that a role-gated Spec enforces. ok is false for
+// one that takes a single permission.
+func (s Spec) Also() (resource authz.Resource, action authz.Action, ok bool) {
+	return s.alsoResource, s.alsoAction, s.alsoResource != "" || s.alsoAction != ""
+}
 
 // OrgSource is how the interceptor resolves the org for a role-gated Spec (zero
 // otherwise).

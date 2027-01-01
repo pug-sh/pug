@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -16,10 +17,10 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
-// before026 is a database as it was before migration 026, which tells passive events apart.
-func before026(t *testing.T) upgrade {
+// before025 is a database as it was before migration 025, which tells passive events apart.
+func before025(t *testing.T) upgrade {
 	t.Helper()
-	return databaseAt(t, testutil.SetupClickHouse, 25)
+	return databaseAt(t, testutil.SetupClickHouse, 24)
 }
 
 // did is one event, in a session that events share by its name. A kind such as payment_succeeded is passive.
@@ -30,7 +31,7 @@ func did(who, kind, session string, at time.Time) testutil.Event {
 	}
 }
 
-// insertAsBefore inserts events as a worker from before migration 026 does, whose statement doesn't name passive.
+// insertAsBefore inserts events as a worker from before migration 025 does, whose statement doesn't name passive.
 func (u upgrade) insertAsBefore(ctx context.Context, events ...testutil.Event) error {
 	batch, err := u.Conn.PrepareBatch(ctx, "INSERT INTO events (event_id, project_id, distinct_id, kind, session_id, occur_time, bot)")
 	if err != nil {
@@ -109,13 +110,13 @@ func (u upgrade) wantActivities(when string, want map[string]activity, rest map[
 	}
 }
 
-// TestActiveBackfillRepairsWhoeverHadPassiveEvents upgrades a database whose people came before migration 026. Their
-// newest event counts as something they did until migration 027, and a session that only a payment made counts as a
+// TestActiveBackfillRepairsWhoeverHadPassiveEvents upgrades a database whose people came before migration 025. Their
+// newest event counts as something they did until migration 026, and a session that only a payment made counts as a
 // visit. A second run changes nothing, and neither does a merge. The server is in Asia/Kolkata, where the last hours of
 // September in UTC are October already. The backfill goes by UTC months, so it has to find September by the only event
 // that is from it.
 func TestActiveBackfillRepairsWhoeverHadPassiveEvents(t *testing.T) {
-	u := databaseAt(t, testutil.SetupClickHouseIST, 25)
+	u := databaseAt(t, testutil.SetupClickHouseIST, 24)
 	lateInSeptember := time.Date(2026, 9, 30, 20, 0, 0, 0, time.UTC)
 	bot := did("human-and-bot", "page_view", "crawl", inNovember.AddDate(0, 0, 9))
 	bot.Auto = map[string]string{"$bot": "true"}
@@ -136,7 +137,7 @@ func TestActiveBackfillRepairsWhoeverHadPassiveEvents(t *testing.T) {
 	// Somebody whose row a retention run deleted, while an event of theirs stayed.
 	u.exec("ALTER TABLE distinct_id_activity_states DELETE WHERE distinct_id = 'gone' SETTINGS mutations_sync = 1")
 
-	u.migrate(26)
+	u.migrate(25)
 	if got, want := u.activities("states")["paid-later"], (activity{Active: inNovember, Sessions: 2}); got != want {
 		t.Errorf("paid-later is %v before the backfill, want %v, or this proves nothing", got, want)
 	}
@@ -161,8 +162,8 @@ func TestActiveBackfillRepairsWhoeverHadPassiveEvents(t *testing.T) {
 		"says-so":       {Passive: inNovember},
 	}
 	rest := u.people()
-	u.migrate(27)
-	u.wantActivities("after migration 027", want, rest)
+	u.migrate(26)
+	u.wantActivities("after migration 026", want, rest)
 	var human time.Time
 	if err := u.Conn.QueryRow(t.Context(), "SELECT maxMerge(last_active_state) FROM distinct_id_activity_states WHERE distinct_id = 'human-and-bot' AND bot = 0").Scan(&human); err != nil {
 		t.Fatal(err)
@@ -179,8 +180,8 @@ func TestActiveBackfillRepairsWhoeverHadPassiveEvents(t *testing.T) {
 	u.wantActivities("once the rows are merged", want, rest)
 
 	// Back before both, and there again.
-	if _, err := u.provider.DownTo(t.Context(), 25); err != nil {
-		t.Fatalf("DownTo(25): %v", err)
+	if _, err := u.provider.DownTo(t.Context(), 24); err != nil {
+		t.Fatalf("DownTo(24): %v", err)
 	}
 	if diff := cmp.Diff(rest, u.people()); diff != "" {
 		t.Errorf("after the way back (-want +got):\n%s", diff)
@@ -188,8 +189,8 @@ func TestActiveBackfillRepairsWhoeverHadPassiveEvents(t *testing.T) {
 	if err := u.insertAsBefore(t.Context(), did("visitor", "payment_succeeded", "payment", inNovember.Add(time.Hour))); err != nil {
 		t.Fatalf("an insert after the way back: %v", err)
 	}
+	u.migrate(25)
 	u.migrate(26)
-	u.migrate(27)
 	want["visitor"] = activity{Active: inNovember, Passive: inNovember.Add(time.Hour), Sessions: 2}
 	want["says-so"] = activity{Active: inNovember, Sessions: 1} // What it said went with its column.
 	if diff := cmp.Diff(want, u.activities("states")); diff != "" {
@@ -197,47 +198,84 @@ func TestActiveBackfillRepairsWhoeverHadPassiveEvents(t *testing.T) {
 	}
 }
 
-// TestActiveBackfillKeepsWhatRetentionDeleted runs where retention has deleted October's events, or has only queued that.
-// Nobody may seem to have been away for longer, or to have come less often, only because nothing tells any more.
+// TestActiveBackfillKeepsWhatRetentionDeleted has retention delete the events of September and October: before the
+// upgrade, or as it begins and ClickHouse only queues that, or between the backfill's two passes, or after a run that was
+// cut off once it had filled in September. Nobody may seem to have been away for longer, or to have come less often, only
+// because nothing tells any more.
 func TestActiveBackfillKeepsWhatRetentionDeleted(t *testing.T) {
-	for _, queued := range []bool{false, true} {
-		t.Run(fmt.Sprintf("queued=%t", queued), func(t *testing.T) { keepsWhatRetentionDeleted(t, queued) })
+	inSeptember, later := inOctober.AddDate(0, -1, 0), inNovember.AddDate(0, 0, 4)
+	for when, upgradeWith := range map[string]func(u upgrade, retention func(sync int)){
+		"before the upgrade": func(u upgrade, retention func(int)) {
+			retention(1)
+			u.migrate(25)
+			u.migrate(26)
+		},
+		"queued": func(u upgrade, retention func(int)) {
+			u.holdEvents()
+			retention(0)
+			u.migrate(25)
+			u.migrate(26)
+		},
+		"between the passes": func(u upgrade, retention func(int)) {
+			u.migrate(25)
+			deleted := false
+			err := lastknown.BackfillActive(u.t.Context(), u.hooked(func(ctx context.Context, query string) (context.Context, error) {
+				if fillsActive(query, "2026-09") {
+					deleted = true
+					retention(1)
+				}
+				return ctx, nil
+			}))
+			if err != nil || !deleted {
+				u.t.Fatalf("BackfillActive = %v, with the events deleted: %t", err, deleted)
+			}
+		},
+		"after a run that was cut off": func(u upgrade, retention func(int)) {
+			u.migrate(25)
+			cutOff := errors.New("cut off")
+			if err := lastknown.BackfillActive(u.t.Context(), u.hooked(func(ctx context.Context, query string) (context.Context, error) {
+				if fillsActive(query, "2026-10") {
+					return nil, cutOff
+				}
+				return ctx, nil
+			})); !errors.Is(err, cutOff) {
+				u.t.Fatalf("BackfillActive = %v, want %v", err, cutOff)
+			}
+			retention(1)
+			u.migrate(26)
+		},
+	} {
+		t.Run(when, func(t *testing.T) {
+			u := before025(t)
+			if err := u.insertAsBefore(t.Context(),
+				did("visits-left", "page_view", "1", inOctober), did("visits-left", "page_view", "2", inNovember), did("visits-left", "payment_succeeded", "payment", later),
+				did("no-visit-left", "page_view", "1", inOctober), did("no-visit-left", "payment_succeeded", "payment", later),
+				did("two-visits-gone", "page_view", "1", inSeptember), did("two-visits-gone", "page_view", "2", inOctober), did("two-visits-gone", "payment_succeeded", "payment", later),
+				did("all-left", "page_view", "1", inNovember), did("all-left", "payment_succeeded", "payment", later),
+				did("never-came", "payment_succeeded", "payment", later),
+			); err != nil {
+				t.Fatal(err)
+			}
+			rest := u.people()
+			upgradeWith(u, func(sync int) {
+				u.exec(fmt.Sprintf("ALTER TABLE events DELETE WHERE occur_time < ? SETTINGS mutations_sync = %d", sync), inNovember.AddDate(0, 0, -4))
+			})
+			u.wantActivities("in the end", map[string]activity{
+				"visits-left":     {Active: inNovember, Passive: later, Sessions: 3},
+				"no-visit-left":   {Active: later, Passive: later, Sessions: 2},
+				"two-visits-gone": {Active: later, Passive: later, Sessions: 3},
+				"all-left":        {Active: inNovember, Passive: later, Sessions: 1},
+				"never-came":      {Passive: later},
+			}, rest)
+		})
 	}
 }
 
-func keepsWhatRetentionDeleted(t *testing.T, queued bool) {
-	u := before026(t)
-	later := inNovember.AddDate(0, 0, 4)
-	if err := u.insertAsBefore(t.Context(),
-		did("visits-left", "page_view", "1", inOctober), did("visits-left", "page_view", "2", inNovember), did("visits-left", "payment_succeeded", "payment", later),
-		did("no-visit-left", "page_view", "1", inOctober), did("no-visit-left", "payment_succeeded", "payment", later),
-		did("all-left", "page_view", "1", inNovember), did("all-left", "payment_succeeded", "payment", later),
-		did("never-came", "payment_succeeded", "payment", later),
-	); err != nil {
-		t.Fatal(err)
-	}
-	sync := 1
-	if queued {
-		sync = 0
-		u.holdEvents()
-	}
-	u.exec(fmt.Sprintf("ALTER TABLE events DELETE WHERE occur_time < ? SETTINGS mutations_sync = %d", sync), inNovember.AddDate(0, 0, -4))
-	u.migrate(26)
-	rest := u.people()
-	u.migrate(27)
-	u.wantActivities("after migration 027", map[string]activity{
-		"visits-left":   {Active: inNovember, Passive: later, Sessions: 3},
-		"no-visit-left": {Active: later, Passive: later, Sessions: 2},
-		"all-left":      {Active: inNovember, Passive: later, Sessions: 1},
-		"never-came":    {Passive: later},
-	}, rest)
-}
-
-// TestActiveBackfillWaitsForInserts keeps two inserts open. The first picked the view from before migration 026, so its
+// TestActiveBackfillWaitsForInserts keeps two inserts open. The first picked the view from before migration 025, so its
 // row counts the payment as a visit, and the backfill has to begin after it. The second begins while the backfill
 // empties what it is about to fill in, which can take its row before its events are there to read.
 func TestActiveBackfillWaitsForInserts(t *testing.T) {
-	u := before026(t)
+	u := before025(t)
 	defer lastknown.SetInsertWait(30 * time.Second)()
 	open := func(ctx context.Context, who string) (func() error, error) {
 		batch, err := u.Conn.PrepareBatch(ctx, "INSERT INTO events (event_id, project_id, distinct_id, kind, session_id, occur_time)")
@@ -258,7 +296,7 @@ func TestActiveBackfillWaitsForInserts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u.migrate(26)
+	u.migrate(25)
 
 	ended := make(chan error, 2)
 	var firstEnds, secondEnds atomic.Bool
@@ -313,12 +351,12 @@ func TestActiveBackfillWaitsForInserts(t *testing.T) {
 // ClickHouse can't carry out. That one may not stay behind, since the deletes of erasure would wait for it. The next
 // run makes up for both.
 func TestActiveBackfillStartsOver(t *testing.T) {
-	u := before026(t)
+	u := before025(t)
 	if err := u.insertAsBefore(t.Context(), did("visitor", "page_view", "1", inOctober), did("visitor", "page_view", "2", inNovember),
 		did("visitor", "payment_succeeded", "payment", inNovember.Add(time.Hour))); err != nil {
 		t.Fatal(err)
 	}
-	u.migrate(26)
+	u.migrate(25)
 
 	cutOff := errors.New("cut off")
 	err := lastknown.BackfillActive(t.Context(), u.hooked(func(ctx context.Context, query string) (context.Context, error) {
@@ -346,7 +384,7 @@ func TestActiveBackfillStartsOver(t *testing.T) {
 		t.Errorf("%d changes of the failed run still wait", n)
 	}
 
-	u.migrate(27)
+	u.migrate(26)
 	if diff := cmp.Diff(u.activities("events"), u.activities("states")); diff != "" {
 		t.Errorf("after the next run (-events +states):\n%s", diff)
 	}
@@ -354,19 +392,19 @@ func TestActiveBackfillStartsOver(t *testing.T) {
 
 // TestActiveBackfillTakesBackWhatItWroteForTheErased erases two people as the backfill is about to write their passive
 // events, and two as it is about to write the active ones. One of each came back after that and keeps what came since,
-// but nothing from before.
+// but nothing from before. The last one is erased as it is about to keep what the table said of whom events can't tell.
 func TestActiveBackfillTakesBackWhatItWroteForTheErased(t *testing.T) {
 	for _, merged := range []bool{false, true} {
 		t.Run(fmt.Sprintf("merged=%t", merged), func(t *testing.T) {
-			u := before026(t)
+			u := before025(t)
 			var before []testutil.Event
-			for _, who := range []string{"erased", "came-back", "erased-later", "paid-since", "stays"} {
+			for _, who := range []string{"erased", "came-back", "erased-later", "paid-since", "erased-last", "stays"} {
 				before = append(before, did(who, "page_view", "1", inOctober), did(who, "payment_succeeded", "payment", inNovember))
 			}
 			if err := u.insertAsBefore(t.Context(), before...); err != nil {
 				t.Fatal(err)
 			}
-			u.migrate(26)
+			u.migrate(25)
 			back, paid := inNovember.AddDate(0, 0, 9), activity{Active: inOctober, Passive: inNovember, Sessions: 1}
 			step := 0
 			db := u.hooked(func(ctx context.Context, query string) (context.Context, error) {
@@ -388,11 +426,16 @@ func TestActiveBackfillTakesBackWhatItWroteForTheErased(t *testing.T) {
 					return ctx, u.insertAsBefore(t.Context(), did("paid-since", "payment_succeeded", "payment 2", back))
 				case step == 3 && fillsActive(query, "2026-11"):
 					step++
-				case step == 4:
+				case step == 4 && strings.HasPrefix(query, fill):
+					step++
+					u.erase("erased-last")
+					u.exec("ALTER TABLE events DELETE WHERE distinct_id = 'erased-last' SETTINGS mutations_sync = 0")
+				case step == 5 && !strings.HasPrefix(query, fill):
 					step++
 					written := map[string]activity{
 						"erased": paid, "came-back": {Active: back, Passive: inNovember, Sessions: 2},
 						"erased-later": paid, "paid-since": {Active: inOctober, Passive: back, Sessions: 1}, "stays": paid,
+						"erased-last": {Active: inNovember, Passive: inNovember, Sessions: 2},
 					}
 					if diff := cmp.Diff(written, u.activities("states")); diff != "" {
 						t.Fatalf("the backfill wrote something else for the erased, so this proves nothing (-want +got):\n%s", diff)
@@ -407,8 +450,8 @@ func TestActiveBackfillTakesBackWhatItWroteForTheErased(t *testing.T) {
 			if err := lastknown.BackfillActive(t.Context(), db); err != nil {
 				t.Fatalf("BackfillActive: %v", err)
 			}
-			if step != 5 {
-				t.Fatalf("%d of 5 steps came", step)
+			if step != 6 {
+				t.Fatalf("%d of 6 steps came", step)
 			}
 			u.settle()
 			want := map[string]activity{
@@ -435,7 +478,7 @@ func TestActiveBackfillRunsBesideAWaitingRewrite(t *testing.T) {
 	u.holdEvents()
 	u.migrate(20)
 	u.exec("ALTER TABLE events DELETE WHERE distinct_id = 'being-erased' SETTINGS mutations_sync = 0")
-	for _, version := range []int64{21, 22, 23, 24, 26, 27} {
+	for _, version := range []int64{21, 22, 23, 24, 25, 26} {
 		u.migrate(version)
 	}
 	if n := u.number("SELECT count() FROM system.mutations WHERE database = currentDatabase() AND table = 'events' AND NOT is_done"); n != 3 {
@@ -450,7 +493,7 @@ func TestActiveBackfillRunsBesideAWaitingRewrite(t *testing.T) {
 // TestActiveUpgradeWhileEventsArrive runs both migrations, and the backfill once more, while a worker from before them
 // writes. In the end everybody's row says what their events do.
 func TestActiveUpgradeWhileEventsArrive(t *testing.T) {
-	u := before026(t)
+	u := before025(t)
 	const people = 11
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
@@ -471,7 +514,7 @@ func TestActiveUpgradeWhileEventsArrive(t *testing.T) {
 				}
 				// Later rows aren't always later events, and they are from two months.
 				at := inOctober.Add(time.Duration((row*7919)%50021) * time.Minute)
-				events = append(events, did(fmt.Sprintf("person-%d", row%people), kind, fmt.Sprint(row/40), at))
+				events = append(events, did(fmt.Sprintf("person-%d", row%people), kind, strconv.Itoa(row/40), at))
 			}
 			if err := u.insertAsBefore(context.WithoutCancel(ctx), events...); err != nil {
 				done <- result{n, err}
@@ -489,9 +532,9 @@ func TestActiveUpgradeWhileEventsArrive(t *testing.T) {
 	case r := <-done:
 		t.Fatalf("write: %v", r.err)
 	}
-	u.migrate(26)
+	u.migrate(25)
 	time.Sleep(200 * time.Millisecond)
-	u.migrate(27)
+	u.migrate(26)
 	time.Sleep(200 * time.Millisecond)
 	if err := lastknown.BackfillActive(t.Context(), u.db); err != nil {
 		t.Fatalf("a second run: %v", err)

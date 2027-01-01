@@ -303,7 +303,7 @@ func TestIntegration_Migration020(t *testing.T) {
 	}
 
 	down(t)
-	// Migration 026 adds it, and today's insert of an event names it.
+	// Migration 025 adds it, and today's insert of an event names it.
 	if _, err := db.ExecContext(ctx, "ALTER TABLE events ADD COLUMN passive Bool"); err != nil {
 		t.Fatalf("add the passive column: %v", err)
 	}
@@ -319,7 +319,7 @@ func TestIntegration_Migration020(t *testing.T) {
 	check(t)
 }
 
-// TestMigrationsKeepTheRestOfTheActivityView compares the activity view of migrations 022 and 026, and the one that each
+// TestMigrationsKeepTheRestOfTheActivityView compares the activity view of migrations 022 and 025, and the one that each
 // Down restores, with the one from before. MODIFY QUERY states the whole query again, and a line lost on the way leaves
 // its column empty from then on, with no error anywhere.
 func TestMigrationsKeepTheRestOfTheActivityView(t *testing.T) {
@@ -352,7 +352,7 @@ func TestMigrationsKeepTheRestOfTheActivityView(t *testing.T) {
 		added        []string
 	}{
 		{"022_last_known_place_and_client.sql", "013_activity_states_bot.sql", lastKnown},
-		{"026_passive_events.sql", "022_last_known_place_and_client.sql", active},
+		{"025_passive_events.sql", "022_last_known_place_and_client.sql", active},
 	} {
 		before, _ := halves(m.before)
 		want := view(before)
