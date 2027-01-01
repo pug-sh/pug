@@ -225,7 +225,7 @@ func (s *Service) whoCameBack(ctx context.Context, projectID string, now time.Ti
 		OrderBy("lasted DESC", "first_seen DESC", "person").
 		LimitBy(mostLookedAt, "lasted")
 	err = s.each(ctx, "new people", projectID, query, func(rows driver.Rows) error {
-		p := &person{stay: stay{until: now.UnixMilli()}}
+		p := &person{until: now.UnixMilli()}
 		people = append(people, p)
 		return rows.Scan(&p.id, &p.ids, &p.since)
 	})
