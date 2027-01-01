@@ -324,7 +324,7 @@ func start(ctx context.Context, d *deps) error {
 		sharedprofilesrpc.NewServer(profilesSvc, insightsSvc), handlerOpts)
 
 	// SDK
-	fromVisitor := connect.WithInterceptors(pogrpc.FallbackInterceptor(), pogrpc.ProxiedInterceptor(endpointsSvc))
+	fromVisitor := connect.WithInterceptors(pogrpc.SDKInterceptors(endpointsSvc)...)
 	geoProvider, err := newGeoProvider(ctx)
 	if err != nil {
 		return err
