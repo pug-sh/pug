@@ -553,6 +553,157 @@ func TestIntegration_BySessionsPagesOnASite(t *testing.T) {
 	}
 }
 
+// A session can have both pages and screens, as in an app that shows a website. Then its first page is the first of either,
+// whichever of them a chart of sessions measures them by.
+func TestIntegration_BySessionsPagesAndScreens(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	e := insights.NewExecutor(ch.Conn)
+	home, detail := []string{"screenName", "Home"}, []string{"screenName", "Detail"}
+	both := slices.Concat(
+		saw("ann", home, page("/landing"), page("/pricing"), detail),
+		saw("bob", page("/landing"), home, detail, page("/pricing")),
+	)
+	for i, view := range both {
+		if slices.Contains(view.props, "screenName") {
+			both[i].kind = "screen_view"
+		}
+	}
+	insertActions(t, ch.Conn, "acme", both...)
+
+	landing, pricing := filterBy("$pathname", is, "/landing"), filterBy("$pathname", is, "/pricing")
+	onHome, onDetail := filterBy("screenName", is, "Home"), filterBy("screenName", is, "Detail")
+	for _, tc := range []struct {
+		name           string
+		filter         *commonv1.PropertyFilter
+		pages, screens string
+	}{
+		{"began on a page", began(landing), "bob: 2 in 9m0s", "bob: 2 in 3m0s"},
+		{"began on a screen", began(onHome), "ann: 2 in 3m0s", "ann: 2 in 9m0s"},
+		{"ended on a page", ended(pricing), "bob: 2 in 9m0s", "bob: 2 in 3m0s"},
+		{"ended on a screen", ended(onDetail), "ann: 2 in 3m0s", "ann: 2 in 9m0s"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for kind, want := range map[string]string{"page_view": tc.pages, "screen_view": tc.screens} {
+				if got := listSessions(t, e, "acme", func(req *insightsv1.QueryRequest) {
+					chosenBy(every(tc.filter))(req)
+					req.GetSpec().GetSession().GetScope().SetKind(kind)
+				}); got != want {
+					t.Errorf("by each %s\ngot  %q\nwant %q", kind, got, want)
+				}
+			}
+		})
+	}
+}
+
+// Sessions are looked up in the dates that a chart reads and a day on either side. One that began before that goes by its
+// first page in there, and one that went on after it by its last, as its own numbers do (TestIntegrationSessionStats).
+func TestIntegration_BySessionsPagesOfALongSession(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	e := insights.NewExecutor(ch.Conn)
+	long := saw("ann", page("/landing"), page("/docs"), page("/pricing"), page("/signup"))
+	for i, at := range []time.Time{utc(3, 1, 23, 0), utc(3, 2, 1, 0), utc(3, 3, 12, 0), utc(3, 5, 1, 0)} {
+		long[i].at = at
+	}
+	insertActions(t, ch.Conn, "acme", long...)
+
+	for _, tc := range []struct {
+		name   string
+		filter *commonv1.PropertyFilter
+		want   string // its page views on 3 March
+	}{
+		{"its first page of all", began(filterBy("$pathname", is, "/landing")), ""},
+		{"its first page from a day before", began(filterBy("$pathname", is, "/docs")), "ann: 1"},
+		{"its last page until a day after", ended(filterBy("$pathname", is, "/pricing")), "ann: 1"},
+		{"its last page of all", ended(filterBy("$pathname", is, "/signup")), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := countByVisit(t, e, "acme", "page_view", chosenBy(every(tc.filter))); got != tc.want {
+				t.Errorf("got  %q\nwant %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// Where a chart counts the newest copy of each event alone, a session's first and last page are the ones in their newest
+// copies too.
+func TestIntegration_BySessionsPagesReadsTheNewestCopy(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	// The copies have to stay apart for as long as the test asks.
+	if err := ch.Conn.Exec(t.Context(), "SYSTEM STOP MERGES events"); err != nil {
+		t.Fatal(err)
+	}
+	visits := map[string]time.Time{"ann": utc(3, 3, 10, 0), "bob": utc(3, 10, 10, 0)}
+	for name, at := range visits {
+		did := []action{
+			{kind: "signup", user: name, session: name, at: at.Add(2 * time.Minute)},
+			{kind: "purchase", user: name, session: name, at: at.Add(3 * time.Minute), amount: 20.0},
+		}
+		if name == "ann" {
+			did = append(did, action{kind: "purchase", user: name, session: name, at: at.Add(4 * time.Minute), amount: 20.0})
+		}
+		insertActions(t, ch.Conn, name, did...)
+		insertActions(t, ch.Conn, "acme", did...)
+	}
+	// Each began and ended on one page. An older copy names another, and a time further out in the minute that copies share.
+	pages := func(onPage map[string]string, further time.Duration) {
+		for name, path := range onPage {
+			first, last := visits[name].Add(30*time.Second-further), visits[name].Add(9*time.Minute+30*time.Second+further)
+			insertActions(t, ch.Conn, "acme",
+				action{kind: "page_view", user: name, session: name, at: first, props: page(path), id: uuid.NewSHA1(uuid.Nil, []byte("first "+name)).String()},
+				action{kind: "page_view", user: name, session: name, at: last, props: page(path), id: uuid.NewSHA1(uuid.Nil, []byte("last "+name)).String()})
+		}
+	}
+	pages(map[string]string{"ann": "/old", "bob": "/landing"}, time.Second)
+	time.Sleep(5 * time.Millisecond) // so that the second ones are newer
+	pages(map[string]string{"ann": "/landing", "bob": "/old"}, 0)
+	var stored uint64
+	if err := ch.Conn.QueryRow(t.Context(), "SELECT count() FROM events WHERE kind = 'page_view'").Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored != 8 {
+		t.Fatalf("%d page views are stored, so this shows nothing about copies", stored)
+	}
+
+	e := insights.NewExecutor(ch.Conn)
+	worth := lifetimeValueRequest()
+	worth.SetTimeRange(statsRange(utc(3, 2, 0, 0), utc(3, 16, 0, 0)))
+	for name, req := range map[string]*insightsv1.QueryRequest{
+		"how often": howOftenReq("purchase"), "how much": spentReq("purchase"), "new and lost": newAndLostReq("purchase"), "lifetime value": worth,
+	} {
+		t.Run(name, func(t *testing.T) {
+			ask := func(project string, groups ...*insightsv1.FilterGroup) *insightsv1.QueryResponse {
+				req := proto.CloneOf(req)
+				chosenBy(groups...)(req)
+				resp, err := insights.ExecuteQuery(t.Context(), e, project, req, utc(3, 20, 0, 0))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return resp
+			}
+			want := ask("ann")
+			if proto.Equal(want, ask("bob")) {
+				t.Fatalf("ann and bob have one answer: %v", want)
+			}
+			for end, filter := range map[string]*commonv1.PropertyFilter{
+				"began": began(filterBy("$pathname", is, "/landing")), "ended": ended(filterBy("$pathname", is, "/landing")),
+			} {
+				if got := ask("acme", every(filter)); !proto.Equal(got, want) {
+					t.Errorf("%s on the page\ngot  %v\nwant %v", end, got, want)
+				}
+			}
+		})
+	}
+}
+
 // A filter by a property of people takes a session with any page view by somebody it holds for, or without any by somebody
 // it is meant to leave out.
 func TestIntegration_SessionsOfPeople(t *testing.T) {

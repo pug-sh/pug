@@ -15,8 +15,8 @@ import (
 // and mobile SDKs cap a session at 24 hours by default.
 const SessionMargin = 24 * time.Hour
 
-// PageKinds are the events that are a session's pages and screens.
-var PageKinds = []string{"page_view", "screen_view"}
+// pageKinds are the events that are a session's pages and screens.
+var pageKinds = []string{"page_view", "screen_view"}
 
 // HasSession holds for an event of a session. Those without one, as a server sends them, share an empty id.
 var HasSession = Neq("session_id", uuid.Nil.String())
@@ -58,11 +58,12 @@ func SessionPage(f *commonv1.PropertyFilter) (Condition, error) {
 
 // SessionLookUp finds the sessions that a query's events are of. They are the project's, in the spans that the query reads
 // events in and SessionMargin around them, by what they did on the sites that it keeps events of. Alias is the query's name
-// for its events.
+// for its events. A query that reads the newest copy of each event alone, with FINAL, sets Newest, so that the look-up does.
 type SessionLookUp struct {
 	ProjectID, Alias string
 	Spans            []Span
 	Sites            Condition
+	Newest           bool
 }
 
 // Condition keeps the events of the sessions whose pages hold for, which is made of SessionPage conditions. It never keeps
@@ -71,12 +72,16 @@ func (s SessionLookUp) Condition(pages Condition) (Condition, error) {
 	if len(s.Spans) == 0 {
 		return Condition{}, errors.New("a filter by where a session began or ended needs a time range")
 	}
+	events := "events"
+	if s.Newest {
+		events += " FINAL"
+	}
 	sql, args, err := NewQuery().
 		Select("session_id").
-		From("events").
+		From(events).
 		Where(
 			Eq("project_id", s.ProjectID),
-			In("kind", PageKinds),
+			In("kind", pageKinds),
 			HasSession,
 			around(s.Spans, SessionMargin),
 			s.Sites,

@@ -2,7 +2,6 @@ package insights
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/pug-sh/pug/internal/attribution"
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
@@ -100,17 +99,27 @@ func buildTopLevelFilterCondition(
 	projectID, alias string,
 	reads ...chq.Span,
 ) (chq.Condition, error) {
-	sites, err := siteCondition(groups, groupsOp, projectID)
-	if err != nil {
+	return filterCondition(groups, groupsOp, chq.SessionLookUp{ProjectID: projectID, Alias: alias, Spans: reads})
+}
+
+// newestFilterCondition is buildTopLevelFilterCondition for a query that reads "events e FINAL".
+func newestFilterCondition(spec *insightsv1.InsightQuerySpec, projectID string, reads chq.Span) (chq.Condition, error) {
+	look := chq.SessionLookUp{ProjectID: projectID, Alias: "e", Spans: []chq.Span{reads}, Newest: true}
+	return filterCondition(spec.GetFilterGroups(), spec.GetFilterGroupsOperator(), look)
+}
+
+// filterCondition makes one condition of filter groups on the events that look finds the sessions of.
+func filterCondition(groups []*insightsv1.FilterGroup, groupsOp commonv1.LogicalOperator, look chq.SessionLookUp) (chq.Condition, error) {
+	var err error
+	if look.Sites, err = siteCondition(groups, groupsOp, look.ProjectID); err != nil {
 		return chq.Condition{}, err
 	}
-	look := chq.SessionLookUp{ProjectID: projectID, Alias: alias, Spans: reads, Sites: sites}
 	return joinFilterGroups(groups, groupsOp, look, func(f *commonv1.PropertyFilter) (filterParts, error) {
 		if chq.OfSession(f) {
 			page, err := chq.SessionPage(f)
 			return filterParts{pages: page}, err
 		}
-		own, err := chq.PropertyConditionAliased(f, projectID, alias)
+		own, err := chq.PropertyConditionAliased(f, look.ProjectID, look.Alias)
 		return filterParts{own: own}, err
 	})
 }
@@ -147,24 +156,14 @@ func sessionFilters(spec *insightsv1.InsightQuerySpec, projectID string, reads c
 	}
 	look := chq.SessionLookUp{ProjectID: projectID, Spans: []chq.Span{reads}, Sites: sites}
 	chosen, err = joinFilterGroups(groups, op, look, func(f *commonv1.PropertyFilter) (filterParts, error) {
-		if !chq.OfSession(f) {
-			own, err := sessionFilter(f, projectID)
-			return filterParts{own: own}, err
-		}
-		page, err := chq.SessionPage(f)
-		if err != nil || !readsPages(spec.GetSession()) {
+		if chq.OfSession(f) {
+			page, err := chq.SessionPage(f)
 			return filterParts{pages: page}, err
 		}
-		return filterParts{own: chq.And(chq.HasSession, page)}, nil
+		own, err := sessionFilter(f, projectID)
+		return filterParts{own: own}, err
 	})
 	return sites, chosen, err
-}
-
-// readsPages reports whether session measures sessions by all of their pages, or by all of their screens. Its query then
-// has what a SessionLookUp would read once more: an SDK sends one of the two, never both in a session.
-func readsPages(session *insightsv1.SessionQuery) bool {
-	scope := session.GetScope()
-	return slices.Contains(chq.PageKinds, scope.GetKind()) && len(scope.GetFilters()) == 0
 }
 
 // sessionFilter is f as a condition on a session. Where somebody came from is said by the session's first event, as in a
