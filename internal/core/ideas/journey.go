@@ -108,11 +108,11 @@ func tell(day []moment, landing thing, reached int64, others habits) []*ideasv1.
 		if reached != 0 && m.at >= reached {
 			break
 		}
-		if m.thing == landing || m.thing == home || others.nearlyAll(m.thing) || !m.saysWhat() {
-			continue
-		}
 		n := slices.IndexFunc(done, func(d *deeds) bool { return d.thing == m.thing })
 		if n < 0 {
+			if m.thing == landing || m.thing == home || others.nearlyAll(m.thing) || !m.saysWhat() {
+				continue
+			}
 			n = len(done)
 			done = append(done, &deeds{thing: m.thing, first: i})
 		}
