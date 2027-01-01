@@ -134,7 +134,7 @@ func TestGetProfileSessions_NamesAssistants(t *testing.T) {
 	}
 	happened := []sessionEvent{
 		{"named", "mcp_tool_called", 0, nil, client("ChatGPT")},
-		{"named", "mcp_resource_read", 1, nil, client("ChatGPT")},
+		{"named", "mcp_resource_read", 1, nil, nil},
 		{"renamed", "mcp_tool_called", 10, nil, client("copilot-beta")},
 		{"renamed", "mcp_tool_called", 12, nil, client("Copilot")},
 		{"renamed", "mcp_tool_called", 14, nil, client("")},
@@ -151,18 +151,18 @@ func TestGetProfileSessions_NamesAssistants(t *testing.T) {
 		{"almost one of them", "mcprider_started", 80, nil, client("ChatGPT")},
 	}
 	names := insertSessions(t, ch, "proj-mcp", began, happened)
-	// The same sessions in another project, by another name: the lookup has to keep to its own.
-	var elsewhere []testutil.Event
+	// The nameless one's session in another project, and somebody else's events in it: neither gives it a name.
 	for id, name := range names {
 		if name != "nameless" {
 			continue
 		}
-		elsewhere = append(elsewhere, testutil.Event{
-			EventID: uuid.NewString(), ProjectID: "proj-other", DistinctID: "visitor", Kind: "mcp_tool_called", SessionID: id,
-			Custom: client("Gemini"), OccurTime: began.Add(25 * time.Minute),
-		})
+		for project, visitor := range map[string]string{"proj-other": "visitor", "proj-mcp": "somebody else"} {
+			testutil.InsertEvents(t.Context(), t, ch.Conn, testutil.Event{
+				EventID: uuid.NewString(), ProjectID: project, DistinctID: visitor, Kind: "mcp_tool_called", SessionID: id,
+				Custom: client("Gemini"), OccurTime: began.Add(25 * time.Minute),
+			})
+		}
 	}
-	testutil.InsertEvents(t.Context(), t, ch.Conn, elsewhere...)
 
 	asked := &asksForNames{Conn: ch.Conn}
 	whose := func(from int, sort events.ProfileSessionSort) map[string]string {
