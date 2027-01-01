@@ -63,6 +63,38 @@ func TestVerdicts(t *testing.T) {
 	}
 }
 
+// Of a few people all can have done something by chance.
+func TestAFewAreNotAlmostEverybody(t *testing.T) {
+	people := func(did, others int) crowd {
+		return crowd{rates: everybody(1)}.with(did, 20, "", click(0), click(minute, 0)).with(others, 20, "", click(0), click(minute))
+	}
+	for _, tt := range []struct {
+		did, others int
+		want        ideasv1.Verdict
+	}{
+		{3, 0, ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE},
+		{36, 4, ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE},
+		{400, 4, ideasv1.Verdict_VERDICT_ALMOST_EVERYBODY},
+		{40, 0, ideasv1.Verdict_VERDICT_ALMOST_EVERYBODY},
+	} {
+		if got := lookAt(people(tt.did, tt.others), 1, today).everybody; got.verdict != tt.want {
+			t.Errorf("%d did it and %d didn't: %v, want %v", tt.did, tt.others, got.verdict, tt.want)
+		}
+	}
+
+	// The first who comes after an idea was written down did it.
+	c := movedOnes()
+	for {
+		if _, did := c.arrivals[len(c.arrivals)-1].deed(0); did {
+			break
+		}
+		c.arrivals = c.arrivals[:len(c.arrivals)-1]
+	}
+	if got := settle(nil, lookAt(c, 1, c.arrivals[len(c.arrivals)-1].at), today); got.GetVerdict() != ideasv1.Verdict_VERDICT_HOLDS_UP {
+		t.Errorf("once one more came, the idea is %v, want that it still holds up", got.GetVerdict())
+	}
+}
+
 // People who take lessons come back because of that. Which lesson it was means nothing.
 func lessons(n int) made {
 	return made{n: n, marks: []mark{{often: 0.04, lift: 1.6}, {often: 0.2, of: 1}}}
@@ -808,6 +840,10 @@ func TestSettle(t *testing.T) {
 		{"they have decided, and say it again", same, true, holds, same, holds, same, later, earlier, false},
 		{"they have decided, and everybody has no say any more", same, true, holds, more, holds, same, old, oldEarlier, true},
 		{"they have decided, and those from before are out of sight", same, true, same, same, 0, same, later, oldEarlier, false},
+
+		{"almost everybody did it, and doesn't any more", everyone, false, holds, more, holds, holds, everybody, 0, true},
+		{"almost everybody did it, and too few do now", everyone, false, more, more, more, more, everybody, 0, true},
+		{"almost all who came since did it, and don't any more", everyone, true, holds, more, holds, holds, everybody, 0, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

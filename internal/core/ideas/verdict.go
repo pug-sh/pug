@@ -162,7 +162,7 @@ func (c crowd) find(q asked, p pace) finding {
 	verdict := ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE
 	switch {
 	case !s.enough:
-		if atFirstSight.did > nearlyAll*(atFirstSight.did+atFirstSight.rest) {
+		if atFirstSight.almostAllDid(z) {
 			verdict = ideasv1.Verdict_VERDICT_ALMOST_EVERYBODY
 		}
 	case s.behind:
@@ -199,6 +199,12 @@ func (c crowd) find(q asked, p pace) finding {
 		}
 	}
 	return finding{verdict: verdict, comparison: out}
+}
+
+// almostAllDid is that clearly more than nearlyAll did it. Of a few people all can have by chance.
+func (s sides) almostAllDid(z float64) bool {
+	n := s.did + s.rest
+	return s.did-nearlyAll*n > z*math.Sqrt(nearlyAll*(1-nearlyAll)*n)
 }
 
 // signs are what a range says.
@@ -459,6 +465,8 @@ func settle(before *ideasv1.IdeaTest, f found, at time.Time) *ideasv1.IdeaTest {
 	was := before.GetVerdict()
 	out := ideasv1.IdeaTest_builder{TestTime: timestamppb.New(at), UsualStep: &f.usualStep}.Build()
 	heldUp := before.GetHeldUp()
+	// That almost everybody did it says nothing of what it does. Once that isn't so any more, it's all open again.
+	open := was == ideasv1.Verdict_VERDICT_ALMOST_EVERYBODY
 	switch {
 	case answers(was, f.later.verdict):
 		// Nobody can have looked at them before, so from now on only they count.
@@ -466,7 +474,7 @@ func settle(before *ideasv1.IdeaTest, f found, at time.Time) *ideasv1.IdeaTest {
 		out.SetEarlierComparison(cmp.Or(f.earlier.comparison, before.GetEarlierComparison(), ideasv1.Comparison_builder{DidCount: proto.Int64(0)}.Build()))
 		heldUp = heldUp || !answered(was) && f.earlier.verdict == ideasv1.Verdict_VERDICT_HOLDS_UP
 		out.SetVerdict(stopped(heldUp, f.later.verdict))
-	case !before.HasEarlierComparison() && (answers(was, f.everybody.verdict) || !answered(was)):
+	case open || !before.HasEarlierComparison() && (answers(was, f.everybody.verdict) || !answered(was)):
 		out.SetComparison(f.everybody.comparison)
 		out.SetVerdict(stopped(heldUp, f.everybody.verdict))
 	default:
