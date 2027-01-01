@@ -100,6 +100,9 @@ gen-ts: lint-proto
 .PHONY: build
 build:
 	go build -o bin/pug ./cmd/pug
+
+.PHONY: build-all
+build-all: build
 	go build -o bin/pug-migrate-clickhouse ./cmd/migrate/clickhouse
 	go build -o bin/pug-migrate-nats ./cmd/migrate/nats
 	go build -o bin/pug-migrate-postgres ./cmd/migrate/postgres
