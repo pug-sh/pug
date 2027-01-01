@@ -200,7 +200,7 @@ func first(people []*person, areSo func(*person) bool) {
 }
 
 // whoCameBack are people who first came in the last 90 days and came again, each with their first 24 hours. The others are
-// those who came last, whether they came again or not, with theirs.
+// those who came last, whether they came again or not, with theirs, or else visits, if only of these there are enough.
 func (s *Service) whoCameBack(ctx context.Context, projectID string, now time.Time) (people []*person, others []stay, err error) {
 	// A server's events count too, as in a test: whomever it knew, the project knew.
 	query := profiles.WithIdentityUnion(chq.NewQuery(), projectID).
@@ -245,6 +245,15 @@ func (s *Service) whoCameBack(ctx context.Context, projectID string, now time.Ti
 	}
 	people = slices.DeleteFunc(people, func(p *person) bool { return p.returns == 0 })
 	first(people, func(p *person) bool { return p.secondWeek })
+	if len(people) > 0 && len(others) < enoughPeople { // as where hardly anybody accepts cookies
+		visits, err := s.visits(ctx, projectID, now)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(visits) >= enoughPeople {
+			others = visits
+		}
+	}
 	return people, others, nil
 }
 

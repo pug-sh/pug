@@ -251,8 +251,9 @@ times. Left out is:
   as "OK" and "Next" (`signingIn`, `onlyAnswers`). Pug knows these words in English only. A cookie banner's
   buttons are known by their `id` and `class`, in any language (`cookieBanner`).
 - What more than 9 in 10 others do too. When the outcome is coming back, the others are the 200 people who
-  came last, with their first 24 hours. When it is an event, they are 200 visits of the last 28 days. With
-  fewer than ten of them nothing is left out for this.
+  came last, with their first 24 hours. When it is an event, they are 200 visits of the last 28 days, with
+  cookies or without. Where hardly anybody accepts cookies, fewer than ten such people come, and then they
+  are visits for coming back too. With fewer than ten of both nothing is left out for this.
 - What came within a second of something that says more, each time. A button's event says more than the
   button, a page's event more than the page, and a button more than the page it opens.
 
@@ -268,15 +269,15 @@ event came in. A late one can change that, mostly where more than 200 people cam
 goes on in the list as it is by then.
 
 **It names people,** so it takes the right to read profiles as well as the one to read ideas, and nothing
-of it goes into logs. Visitors without cookies are never on the list and only count among the others: that
-mode promises that nobody is singled out. Whoever was deleted isn't shown either, though their events may
-still be there.
+of it goes into logs. Visitors without cookies are never on the list, and count only where the others are
+visits: that mode promises that nobody is singled out. Whoever was deleted isn't shown either, though their
+events may still be there.
 
-Each call reads the events again, since a first day can still be going on. An event needs five queries and
-coming back four, and then each person on the page is looked up. People are found first and their ids put
-into the next query, which then reads only what is theirs. ClickHouse takes no query of more than 256 KiB,
-so somebody with more than 100 ids is left out, and where all of them have many, fewer than 200 are looked
-at. At most 2,000 events of a day are read.
+Each call reads the events again, since a first day can still be going on. An event needs five queries, and
+coming back four, or five with visits. Then each person on the page is looked up. People are found first and
+their ids put into the next query, which then reads only what is theirs. ClickHouse takes no query of more
+than 256 KiB, so somebody with more than 100 ids is left out, and where all of them have many, fewer than
+200 are looked at. At most 2,000 events of a day are read.
 
 ## Limits
 

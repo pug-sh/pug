@@ -570,6 +570,40 @@ func TestVisitorsWithoutCookiesAreNeverShown(t *testing.T) {
 	}
 }
 
+// Where hardly anybody accepts cookies, too few first days are left to say what nearly everybody does. Visits say it then, if
+// there are enough of them.
+func TestComingBackBesideVisits(t *testing.T) {
+	ch := newClickHouse(t)
+	for _, c := range []struct {
+		firstDays, visits int
+		want              string
+	}{
+		{10, 30, "tour_seen, quiz_taken, note_saved, link_shared"}, // all ten greeted
+		{9, 10, "greeted, quiz_taken, note_saved, link_shared"},    // everybody saw the tour on their visit
+		{9, 9, "tour_seen, greeted, quiz_taken, link_shared"},      // half of the nine shared a link
+	} {
+		events := []testutil.Event{sees("ada", at(20, 9, 0), "/"), sees("ada", at(28, 9, 0), "/"), acts("ada", at(28, 9, 1), "tour_seen")}
+		for i, kind := range []string{"tour_seen", "greeted", "quiz_taken", "note_saved", "link_shared"} {
+			events = append(events, acts("ada", at(20, 9, i+1), kind))
+		}
+		for i := range c.firstDays - 1 {
+			other := fmt.Sprint("other", i)
+			events = append(events, sees(other, at(-20, 9, i), "/"), acts(other, at(-20, 10, i), "greeted"))
+			if i%2 == 0 {
+				events = append(events, acts(other, at(-20, 11, i), "link_shared"))
+			}
+		}
+		for i := range c.visits - 1 {
+			visitor := fmt.Sprint("cookieless-", i)
+			events = append(events, sees(visitor, at(21, 9, i), "/"), acts(visitor, at(21, 10, i), "tour_seen"))
+		}
+		got := shows(ch).everybody(t, project(t, ch, events), comesBack(), at(30, 12, 0))
+		if len(got) != 1 || story(got[0]) != "20 09:00, back on 1, "+c.want {
+			t.Errorf("beside %d first days and %d visits the journeys are %v, want %q alone", c.firstDays, c.visits, got, c.want)
+		}
+	}
+}
+
 // An event can come in late, as from a phone that was offline. All pages show the list as it was before.
 func TestLateEventsMoveNobody(t *testing.T) {
 	ch := newClickHouse(t)
@@ -826,7 +860,7 @@ func TestJourneysPassErrorsOn(t *testing.T) {
 	for name, c := range map[string]struct {
 		outcome *ideasv1.Outcome
 		queries int
-	}{"coming back": {comesBack(), 4}, "an event": {reaches(does("signup")), 5}} {
+	}{"coming back": {comesBack(), 5}, "an event": {reaches(does("signup")), 5}} {
 		for n := range c.queries + 1 {
 			queries := &failing{reader: insights.NewExecutor(ch), err: limit}
 			queries.left.Store(int32(n))
