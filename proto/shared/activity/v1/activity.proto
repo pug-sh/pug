@@ -91,7 +91,7 @@ export message GetActivityFeedRequest {
     id: "activity_feed.session_filter_range"
     message: "a filter by where a session began or ended requires a time range"
     expression:
-      "has(this.time_range) || this.property_filters.size() > 20"
+      "this.property_filters.size() > 20 || has(this.time_range)"
       "|| this.property_filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_SESSION_ENTRY"
       "&& f.source != common.v1.PropertySource.PROPERTY_SOURCE_SESSION_EXIT)"
   };
@@ -287,7 +287,7 @@ export message GetEventExplorerRequest {
     id: "event_explorer.session_filter_range"
     message: "a filter by where a session began or ended requires a time range"
     expression:
-      "has(this.time_range) || this.property_filters.size() > 20"
+      "this.property_filters.size() > 20 || has(this.time_range)"
       "|| this.property_filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_SESSION_ENTRY"
       "&& f.source != common.v1.PropertySource.PROPERTY_SOURCE_SESSION_EXIT)"
   };

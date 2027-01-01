@@ -3220,7 +3220,7 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\x1asaved_event_only_in_charts\x12ea saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight\x1a\x1a!this.kind.startsWith('@')R\x06events\x12!\n" +
 	"\finclude_bots\x18\b \x01(\bR\vincludeBots:\xb1\x04\xbaH\xad\x04\x1a\xde\x01\n" +
 	"'activity_feed.events_non_empty_in_multi\x12Eeach event filter must specify a kind or at least one property filter\x1althis.events.size() > 50|| this.events.size() <= 1|| this.events.all(e, e.kind != '' || e.filters.size() > 0)\x1a\xc9\x02\n" +
-	"\"activity_feed.session_filter_range\x12@a filter by where a session began or ended requires a time range\x1a\xe0\x01has(this.time_range) || this.property_filters.size() > 20|| this.property_filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_SESSION_ENTRY&& f.source != common.v1.PropertySource.PROPERTY_SOURCE_SESSION_EXIT)X\x02\"\xc3\x02\n" +
+	"\"activity_feed.session_filter_range\x12@a filter by where a session began or ended requires a time range\x1a\xe0\x01this.property_filters.size() > 20 || has(this.time_range)|| this.property_filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_SESSION_ENTRY&& f.source != common.v1.PropertySource.PROPERTY_SOURCE_SESSION_EXIT)X\x02\"\xc3\x02\n" +
 	"\rActivityEvent\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x1f\n" +
@@ -3267,7 +3267,7 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"#event_explorer.page_token_time_sort\x12Lonly the time sort pages: send page_token only with EVENT_EXPLORER_SORT_TIME\x1a\xb6\x01this.page_token == ''|| this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_UNSPECIFIED|| this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_TIME\x1a\xa9\x02\n" +
 	"\x1devent_explorer.sort_page_size\x12Oa sort other than time returns at most 200 events: set page_size to 200 or less\x1a\xb6\x01this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_UNSPECIFIED|| this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_TIME|| this.page_size <= 200\x1a\x9d\x03\n" +
 	"\"event_explorer.sort_property_range\x12\x82\x01sorting by $url, $pathname, $referrer, $pageTitle, $browserVersion, $city or $osVersion requires a time range of at most 361 hours\x1a\xf1\x01!has(this.sort_property)|| !(this.sort_property.property in ['$url', '$pathname', '$referrer', '$pageTitle', '$browserVersion', '$city', '$osVersion'])|| (has(this.time_range) && this.time_range.to <= this.time_range.from + duration('361h'))\x1a\xca\x02\n" +
-	"#event_explorer.session_filter_range\x12@a filter by where a session began or ended requires a time range\x1a\xe0\x01has(this.time_range) || this.property_filters.size() > 20|| this.property_filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_SESSION_ENTRY&& f.source != common.v1.PropertySource.PROPERTY_SOURCE_SESSION_EXIT)X\x02\"\x7f\n" +
+	"#event_explorer.session_filter_range\x12@a filter by where a session began or ended requires a time range\x1a\xe0\x01this.property_filters.size() > 20 || has(this.time_range)|| this.property_filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_SESSION_ENTRY&& f.source != common.v1.PropertySource.PROPERTY_SOURCE_SESSION_EXIT)X\x02\"\x7f\n" +
 	"\x18GetEventExplorerResponse\x129\n" +
 	"\x06events\x18\x01 \x03(\v2!.shared.activity.v1.ActivityEventR\x06events\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"\xd5\x03\n" +
