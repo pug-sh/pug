@@ -9,8 +9,11 @@ Pug is an events ingestion platform built with Go, using PostgreSQL, ClickHouse,
 ## Build & Run Commands
 
 ```bash
-# Build the Go binary
+# Build the Go binary, bin/pug, which has the whole CLI
 make build
+
+# Also build every standalone binary (bin/pug-server, bin/pug-cron-*, ...)
+make build-all
 
 # Run tests
 make test
@@ -120,7 +123,7 @@ make clickstack
 # exits non-zero on stale usage counts (over 3h, stating nothing), on billing on
 # without a metering provider, and on a catalog product that would bill a tier
 # wrongly. A live deal's product found so only loses its stored price; reconcile
-# is what reports it.
+# is what reports it. `make build-all` builds it.
 ./bin/pug-cron-billing-meter
 
 # One pass erasing deleted projects, then exits (docs/architecture/project-deletion.md).
