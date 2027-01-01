@@ -52,7 +52,7 @@ Reads serve *persons*, not just profile rows. An app that never calls `identify`
 - `activity` is omitted (`nil`) when the profile has no recorded events in ClickHouse (`total_events == 0`).
 - `first_seen`, `total_events`, and `sessions` come from aggregate states over all events for the resolved identity set.
 - `last_seen` is the time of the person's last active event, and `last_passive_event_time` that of their last [passive](ingestion.md#passive-events) one, such as a push that arrived. Each is unset for a person who has no such event: somebody who only ever got pushes was never seen.
-  - They come from `last_active_state` and `last_passive_state`, which the view keeps per distinct ID since migration 025, with `active_sessions_state`, the sessions that have an active event (`chq.ActiveStates`). Nothing reads the last one yet.
+  - They come from `last_active_state` and `last_passive_state`, which the view keeps per distinct ID since migration 025, with `active_sessions_state`, the sessions that have an active event (`chq.ActiveStates`).
   - `last_seen_state` goes on holding the time of the last event of any kind. Retention goes by it, and so does a server of an older version.
   - How migration 026 told the events of before apart is in [clickhouse.md](clickhouse.md#clickhouse-materialized-views).
 - `pageviews` is derived as `sum(kind = 'page_view')` in the ClickHouse rollup.

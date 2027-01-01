@@ -210,7 +210,8 @@ func (s *Service) whoCameBack(ctx context.Context, projectID string, now time.Ti
 				fmt.Sprintf("groupUniqArray(%d)(e.distinct_id) AS ids", mostIDs+1),
 				"toUnixTimestamp64Milli(minMerge(e.first_seen_state)) AS first_seen",
 				"toUnixTimestamp64Milli(maxMerge(e.last_active_state)) AS last_seen").
-			SelectExpr("multiIf(last_seen - first_seen >= ?, 2, last_seen - first_seen >= ?, 1, 0) AS lasted",
+			// Whoever was active in one session alone never came back, however long before it something came to them.
+			SelectExpr("multiIf(uniqMerge(e.active_sessions_state) < 2, 0, last_seen - first_seen >= ?, 2, last_seen - first_seen >= ?, 1, 0) AS lasted",
 				(7*day).Milliseconds(), day.Milliseconds()).
 			From(profiles.IdentityJoined("distinct_id_activity_states")).
 			Where(chq.Eq("e.project_id", projectID), chq.Eq("e.bot", 0)).
@@ -266,8 +267,11 @@ func (s *Service) whoReached(ctx context.Context, projectID string, event *commo
 	}
 	from := midnight(now, firstLook)
 	query := profiles.WithIdentityUnion(chq.NewQuery(), projectID)
+	// A page that opened by itself is neither what somebody landed on nor what they went to. Any other event that comes by
+	// itself, such as a payment, is the outcome that was asked for.
 	question{projectID: projectID, window: window{from, now}, outcome: event, reaches: reaches}.addReached(query,
-		chq.RawCond("NOT startsWith(e.distinct_id, ?)", cookieless.IDPrefix), storedBefore(now))
+		chq.RawCond("NOT startsWith(e.distinct_id, ?)", cookieless.IDPrefix), storedBefore(now),
+		chq.When(slices.Contains(arrivalKinds, event.GetKind()), chq.RawCond("NOT e.passive")))
 	query.
 		With("newest", chq.NewQuery().
 			Select("person", "reached_at").

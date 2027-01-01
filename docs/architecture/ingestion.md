@@ -96,6 +96,7 @@ A passive event can come while the person isn't there: a push arrives, a subscri
 | `GetProfileStats` | `last_seen` and its days with events go by active events alone, `total_events` counts both |
 | `GetActivityHeatmap` | left out |
 | `GetActivityFeed`, `GetEventExplorer` | marked, as `ActivityEvent.passive`. The explorer leaves them out with `exclude_passive` |
+| `ListJourneys` ([ideas.md](ideas.md#a-few-people-who-got-there)) | left out. One that is the outcome itself counts, such as a payment, but not a page or an app that opened by itself |
 | Everything else: sessions, charts, flows, goals, alerts | counted like any other event |
 
 ### Reserved names
