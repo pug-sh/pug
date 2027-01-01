@@ -89,7 +89,7 @@ func FromHeader(h http.Header) (Visitor, error) {
 	if asn, err := strconv.ParseUint(values["asn"], 10, 32); err == nil && asn > 0 {
 		v.ASN = values["asn"]
 	}
-	if proxyVersion.MatchString(values["by"]) {
+	if IsProxy(values["by"]) {
 		v.Proxy = values["by"]
 	}
 	host, path, _ := strings.Cut(values["at"], "/")
@@ -98,6 +98,9 @@ func FromHeader(h http.Header) (Visitor, error) {
 	}
 	return v, nil
 }
+
+// IsProxy reports whether s is a kind of proxy and its version.
+func IsProxy(s string) bool { return proxyVersion.MatchString(s) }
 
 // isText reports whether an event can hold s: one that isn't UTF-8 fails its whole batch.
 func isText(s string) bool {

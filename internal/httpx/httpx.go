@@ -11,6 +11,9 @@ import (
 
 const defaultTimeout = 30 * time.Second
 
+// UserAgent names PugBot to a site that someone outside pug chose, and the page that says what it does there.
+const UserAgent = "PugBot/1.0 (+https://docs.pug.sh/reference/pugbot)"
+
 const (
 	// Callers read bodies whole, from a server someone else runs.
 	maxGuardedBodyBytes = 1 << 20

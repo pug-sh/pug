@@ -100,6 +100,7 @@ import (
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/usage/v1/usagev1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/public/auth/v1/authv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/public/dashboards/v1/publicdashboardsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/public/endpoint/v1/endpointv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/public/protocol/v1/protocolv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1/eventsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/sdk/profiles/v1/sdkprofilesv1connect"
@@ -117,6 +118,7 @@ import (
 	"github.com/pug-sh/pug/internal/gen/proto/shared/savedevents/v1/savedeventsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/trackinghealth/v1/sharedtrackinghealthv1connect"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/httpx"
 	"github.com/pug-sh/pug/internal/slogx"
 	"github.com/pug-sh/pug/internal/useragent"
 	"github.com/pug-sh/pug/internal/version"
@@ -208,7 +210,12 @@ func start(ctx context.Context, d *deps) error {
 		appverificationrpc.NewServer(appverification.NewService(d.pgW)), handlerOpts)
 	dashboardsPath, dashboardsHandler := dashboardsv1connect.NewDashboardsServiceHandler(
 		dashboardsrpc.NewServer(dashboardsSvc, insightsSvc), handlerOpts)
-	endpointsSvc := coreendpoints.NewService(d.pgW, d.redis.Unwrap(), projectsSvc)
+	endpointChecker, endpointAnswers, err := newEndpointCheck(ctx, d.jwtKey)
+	if err != nil {
+		return err
+	}
+	endpointPath, endpointHandler := endpointv1connect.NewEndpointServiceHandler(endpointAnswers, handlerOpts)
+	endpointsSvc := coreendpoints.NewService(d.pgW, d.redis.Unwrap(), projectsSvc, endpointChecker)
 	endpointsPath, endpointsHandler := endpointsv1connect.NewEndpointsServiceHandler(
 		endpointsrpc.NewServer(endpointsSvc), handlerOpts)
 	insightSharesSvc := coreinsightshares.NewService(d.pgW)
@@ -348,6 +355,7 @@ func start(ctx context.Context, d *deps) error {
 	// Public (CORS, no auth)
 	handle(authPath, pogrpc.WithCORS(ctx, d.corsOrigins, authHandler))
 	handle(publicDashboardsPath, pogrpc.WithCORS(ctx, d.corsOrigins, publicDashboardsHandler))
+	handle(endpointPath, pogrpc.WithSDKCORS(endpointHandler))
 
 	// Dashboard only (CORS + JWT auth)
 	handle(orgsPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(orgsHandler)))
@@ -445,9 +453,13 @@ func start(ctx context.Context, d *deps) error {
 	// the interceptor chain) carry an error_id too. ReadTimeout stays unset: it
 	// would cap the body as tightly as the headers, and WithRequestLimits already
 	// bounds the body's size and time.
+	api, err := forProxies(ctx, mux, httpx.NewClient(10*time.Second))
+	if err != nil {
+		return err
+	}
 	server := &http.Server{
 		Addr:              ":" + d.port,
-		Handler:           pogrpc.WithCorrelationID(pogrpc.WithRequestLimits(mux)),
+		Handler:           pogrpc.WithCorrelationID(pogrpc.WithRequestLimits(api)),
 		ReadHeaderTimeout: 30 * time.Second,
 	}
 

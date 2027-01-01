@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/pug-sh/pug/internal/crawler"
+	"github.com/pug-sh/pug/internal/httpx"
 )
 
 // web is every site a test's client can reach. It answers by URL, 404 for one it doesn't know, and keeps what it was asked.
@@ -41,8 +42,8 @@ func newWeb(t *testing.T, sites map[string]reply) (*web, *siteClient) {
 }
 
 func (w *web) RoundTrip(r *http.Request) (*http.Response, error) {
-	if got := r.Header.Get("User-Agent"); got != userAgent {
-		w.t.Errorf("asked for %s as %q, want %q", r.URL, got, userAgent)
+	if got := r.Header.Get("User-Agent"); got != httpx.UserAgent {
+		w.t.Errorf("asked for %s as %q, want %q", r.URL, got, httpx.UserAgent)
 	}
 	w.mu.Lock()
 	w.asked = append(w.asked, r.URL.String())
@@ -258,7 +259,7 @@ func TestGuarded(t *testing.T) {
 
 // A customer's server reports the crawlers it knows (docs/architecture/ingestion.md), so PugBot must not be one of them.
 func TestPugBotIsNoCrawler(t *testing.T) {
-	if a, ok := crawler.Match(userAgent); ok {
-		t.Errorf("%q is counted as the crawler %q", userAgent, a.Name)
+	if a, ok := crawler.Match(httpx.UserAgent); ok {
+		t.Errorf("%q is counted as the crawler %q", httpx.UserAgent, a.Name)
 	}
 }

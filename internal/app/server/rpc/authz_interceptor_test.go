@@ -560,6 +560,7 @@ func TestRoleGatedRPCsAreGated(t *testing.T) {
 		"/dashboard.endpoints.v1.EndpointsService/List":   true,
 		"/dashboard.endpoints.v1.EndpointsService/Create": true,
 		"/dashboard.endpoints.v1.EndpointsService/Delete": true,
+		"/dashboard.endpoints.v1.EndpointsService/Check":  true,
 
 		"/dashboard.insightshares.v1.InsightSharesService/List":   true,
 		"/dashboard.insightshares.v1.InsightSharesService/Create": true,
@@ -639,6 +640,7 @@ func TestRoleGatedAdminOnlyRPCs(t *testing.T) {
 		"/dashboard.appverification.v1.AppVerificationService/Get":    true,
 		"/dashboard.appverification.v1.AppVerificationService/List":   true,
 		"/dashboard.appverification.v1.AppVerificationService/Revoke": true,
+		"/dashboard.endpoints.v1.EndpointsService/Check":              true,
 		"/dashboard.endpoints.v1.EndpointsService/Create":             true,
 		"/dashboard.endpoints.v1.EndpointsService/Delete":             true,
 		"/dashboard.orgs.v1.OrgsService/UpdateDisplayName":            true,
@@ -818,6 +820,7 @@ func TestSelfWriteRPCs(t *testing.T) {
 		"/public.dashboards.v1.SharedDashboardsService/Query":            false,
 		"/public.dashboards.v1.SharedDashboardsService/Unlock":           false,
 		"/public.protocol.v1.ProtocolService/CheckCompatibility":         false,
+		"/public.endpoint.v1.EndpointService/Check":                      false,
 		"/dashboard.orgs.v1.OrgsService/List":                            false,
 		"/dashboard.orgs.v1.OrgsService/Create":                          true,
 		"/dashboard.orgs.v1.OrgsService/Leave":                           true,

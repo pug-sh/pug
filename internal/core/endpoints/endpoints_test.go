@@ -49,7 +49,7 @@ func newStore(t *testing.T) *store {
 
 // server is a Service as another of pug's servers has it, over the same databases.
 func (s *store) server() *Service {
-	return NewService(s.pg, s.redis, coreprojects.NewService(s.pg, s.pg, s.repo))
+	return NewService(s.pg, s.redis, coreprojects.NewService(s.pg, s.pg, s.repo), Checker{})
 }
 
 func (s *store) exec(t *testing.T, sql string, args ...any) {

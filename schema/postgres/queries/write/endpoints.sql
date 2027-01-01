@@ -19,6 +19,25 @@ update projects
 set proxies = array(select e.address from endpoints e where e.project_id = projects.id and e.kind = 'proxy' order by e.address)
 where projects.id = @id;
 
+-- name: StartEndpointCheck :one
+-- Lets one caller call the endpoint. No row if somebody did within the last 5 seconds, or if the project has no such endpoint.
+update endpoints
+set check_time = now()
+where project_id = @project_id and id = @id and (check_time is null or check_time < now() - interval '5 seconds')
+returning *;
+
+-- name: SetEndpointCheck :one
+-- Notes what the call that began at check_time found: a problem, or '' for the right answer. No row if another has begun
+-- since, whose answer is the newer.
+update endpoints
+set problem = @problem::text,
+  problem_time = case when @problem::text <> '' then coalesce(problem_time, now()) end,
+  problem_count = case when @problem::text <> '' then problem_count + 1 else 0 end,
+  answer_time = case when @problem::text <> '' then answer_time else now() end,
+  proxy = coalesce(nullif(@proxy::text, ''), proxy)
+where project_id = @project_id and id = @id and check_time = @check_time
+returning *;
+
 -- name: SetEndpointEvent :exec
 -- Writes at most once a minute, however many servers see its events.
 update endpoints

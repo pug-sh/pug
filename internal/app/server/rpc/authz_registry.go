@@ -40,6 +40,9 @@ var permissionRegistry = map[string]authzspec.Spec{
 	// --- public.protocol.v1.ProtocolService ---
 	"/public.protocol.v1.ProtocolService/CheckCompatibility": authzspec.Public("the same answer for every caller"),
 
+	// --- public.endpoint.v1.EndpointService ---
+	"/public.endpoint.v1.EndpointService/Check": authzspec.Public("says only what arrived with the caller's own call, so that a proxy can be tried before anything is set up"),
+
 	// --- dashboard.orgs.v1.OrgsService ---
 	"/dashboard.orgs.v1.OrgsService/List":                authzspec.SelfRead("returns only the caller's orgs"),
 	"/dashboard.orgs.v1.OrgsService/Create":              authzspec.SelfWrite("any authenticated customer may create an org, unless their email's domain restricts it (enforced in core)"),
@@ -102,6 +105,7 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/dashboard.endpoints.v1.EndpointsService/List":   authzspec.ProjGated(authz.ResourceEndpoint, authz.ActionRead),
 	"/dashboard.endpoints.v1.EndpointsService/Create": authzspec.ProjGated(authz.ResourceEndpoint, authz.ActionCreate, "admin-only: pug then believes what the proxy says about visitors"),
 	"/dashboard.endpoints.v1.EndpointsService/Delete": authzspec.ProjGated(authz.ResourceEndpoint, authz.ActionDelete, "admin-only"),
+	"/dashboard.endpoints.v1.EndpointsService/Check":  authzspec.ProjGated(authz.ResourceEndpoint, authz.ActionUpdate, "admin-only: it calls the customer's site and stores what it finds"),
 
 	// --- dashboard.insightshares.v1.InsightSharesService ---
 	"/dashboard.insightshares.v1.InsightSharesService/List":   authzspec.ProjGated(authz.ResourceInsightShare, authz.ActionRead),

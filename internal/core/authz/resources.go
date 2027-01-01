@@ -51,7 +51,8 @@ const (
 	// a key is created and revoked, never edited.
 	ResourceAPIKey Resource = "api_key"
 	// ResourceEndpoint is where a project's events come in besides pug's own address. An entry decides whether pug believes
-	// what a proxy says about the visitor, so only admins write, as with the keys above. An address is never edited.
+	// what a proxy says about the visitor, so only admins write, as with the keys above. An address is never edited: update is
+	// a call of pug's to the endpoint, which stores what it finds.
 	ResourceEndpoint Resource = "endpoint"
 	// ResourceAppClaim is a project's store app claims. Org admins manage and read them.
 	ResourceAppClaim Resource = "app_claim"

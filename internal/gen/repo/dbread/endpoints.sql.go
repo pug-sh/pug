@@ -9,6 +9,37 @@ import (
 	"context"
 )
 
+const getEndpoint = `-- name: GetEndpoint :one
+select id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time from endpoints
+where project_id = $1 and id = $2
+`
+
+type GetEndpointParams struct {
+	ProjectID string
+	ID        string
+}
+
+func (q *Queries) GetEndpoint(ctx context.Context, arg GetEndpointParams) (Endpoint, error) {
+	row := q.db.QueryRow(ctx, getEndpoint, arg.ProjectID, arg.ID)
+	var i Endpoint
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Kind,
+		&i.Address,
+		&i.Proxy,
+		&i.Problem,
+		&i.ProblemTime,
+		&i.ProblemCount,
+		&i.AnswerTime,
+		&i.CheckTime,
+		&i.EventTime,
+		&i.CreatedBy,
+		&i.CreateTime,
+	)
+	return i, err
+}
+
 const listEndpoints = `-- name: ListEndpoints :many
 select id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time from endpoints
 where project_id = $1

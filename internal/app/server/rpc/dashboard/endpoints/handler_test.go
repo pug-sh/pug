@@ -85,7 +85,11 @@ func open(t *testing.T) *office {
 	}
 	redis := testutil.SetupRedis(t).Client
 	repo := coreprojects.NewRepo(dbread.New(o.pg), redis)
-	o.service = coreendpoints.NewService(o.pg, redis, coreprojects.NewService(o.pg, o.pg, repo))
+	prover, err := coreendpoints.NewProver(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.service = coreendpoints.NewService(o.pg, redis, coreprojects.NewService(o.pg, o.pg, repo), coreendpoints.NewChecker(prover, false))
 	path, handler := endpointsv1connect.NewEndpointsServiceHandler(
 		NewServer(o.service), rpc.HandlerOptions(otel, authorizer, coreorgs.NewService(o.pg, o.pg, nil)))
 	mux := http.NewServeMux()
@@ -125,6 +129,11 @@ func (o *office) create(t *testing.T, person, address string) (*endpointsv1.Endp
 func (o *office) delete(t *testing.T, person, project, id string) error {
 	_, err := ask(t, o, person, project, o.client.Delete, endpointsv1.DeleteRequest_builder{Id: proto.String(id)}.Build())
 	return err
+}
+
+func (o *office) check(t *testing.T, person, project, id string) (*endpointsv1.Endpoint, error) {
+	resp, err := ask(t, o, person, project, o.client.Check, endpointsv1.CheckRequest_builder{Id: proto.String(id)}.Build())
+	return resp.GetEndpoint(), err
 }
 
 // wantList checks what somebody sees of the shop.
@@ -211,7 +220,8 @@ func TestOnlyAdminsChangeEndpoints(t *testing.T) {
 	}
 	for _, person := range []string{"viewer", "member", "demo's user", "demo's viewer"} {
 		_, creating := o.create(t, person, "shop.example.com/data")
-		for what, err := range map[string]error{"Create": creating, "Delete": o.delete(t, person, o.project, created.GetId())} {
+		_, checking := o.check(t, person, o.project, created.GetId())
+		for what, err := range map[string]error{"Create": creating, "Check": checking, "Delete": o.delete(t, person, o.project, created.GetId())} {
 			wantRefusal(t, what+" by the "+person, err, connect.CodePermissionDenied, "ORG_ROLE_FORBIDDEN", "your role does not permit this action")
 		}
 		o.wantList(t, person, false, created)
@@ -227,6 +237,10 @@ func TestEndpointErrors(t *testing.T) {
 	const missing = "This project has no such endpoint."
 	wantRefusal(t, "deleting none", o.delete(t, "admin", o.project, xid.New().String()), connect.CodeNotFound, "ENDPOINT_NOT_FOUND", missing)
 	wantRefusal(t, "deleting another project's", o.delete(t, "admin", o.other, created.GetId()), connect.CodeNotFound, "ENDPOINT_NOT_FOUND", missing)
+	_, err = o.check(t, "admin", o.project, xid.New().String())
+	wantRefusal(t, "checking none", err, connect.CodeNotFound, "ENDPOINT_NOT_FOUND", missing)
+	_, err = o.check(t, "admin", o.other, created.GetId())
+	wantRefusal(t, "checking another project's", err, connect.CodeNotFound, "ENDPOINT_NOT_FOUND", missing)
 	_, err = o.create(t, "admin", "example.com")
 	wantRefusal(t, "a proxy for a whole site", err, connect.CodeInvalidArgument, "ENDPOINT_ADDRESS_INVALID",
 		"Enter the address where the proxy runs, with its path, such as www.example.com/data. It has to answer over https.")
@@ -251,6 +265,25 @@ func (o *office) wantUnchanged(t *testing.T, first *endpointsv1.Endpoint) {
 	if last := listed.GetEndpoints()[19]; !proto.Equal(last, first) {
 		t.Errorf("the last is %v, want %v", last, first)
 	}
+}
+
+// Pug stays out of private networks, so nobody answers there.
+func TestCheck(t *testing.T) {
+	o := open(t)
+	const id = "00000000000000000001"
+	o.exec(t, "insert into endpoints (id, project_id, kind, address) values ($1, $2, 'proxy', '127.0.0.1:1/data')", id, o.project)
+	got, err := o.check(t, "admin", o.project, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := endpointsv1.Endpoint_builder{
+		Id: proto.String(id), Address: proto.String("127.0.0.1:1/data"), State: endpointsv1.EndpointState_ENDPOINT_STATE_WAITING.Enum(),
+		Problem: endpointsv1.EndpointProblem_ENDPOINT_PROBLEM_UNREACHABLE.Enum(), ProblemTime: got.GetProblemTime(), CreateTime: got.GetCreateTime(),
+	}.Build()
+	if time.Since(got.GetProblemTime().AsTime()).Abs() > time.Minute || !proto.Equal(got, want) {
+		t.Errorf("Check = %v, want %v, found just now", got, want)
+	}
+	o.wantList(t, "viewer", false, want)
 }
 
 func TestEncode(t *testing.T) {
@@ -306,6 +339,9 @@ func TestRequestRules(t *testing.T) {
 		"an ID":                   {endpointsv1.DeleteRequest_builder{Id: proto.String(id)}.Build(), true},
 		"no ID":                   {&endpointsv1.DeleteRequest{}, false},
 		"an ID that can't be one": {endpointsv1.DeleteRequest_builder{Id: proto.String(id + "x")}.Build(), false},
+		"an ID to check":          {endpointsv1.CheckRequest_builder{Id: proto.String(id)}.Build(), true},
+		"no ID to check":          {&endpointsv1.CheckRequest{}, false},
+		"no such ID to check":     {endpointsv1.CheckRequest_builder{Id: proto.String("X" + id[1:])}.Build(), false},
 	} {
 		if err := protovalidate.Validate(tc.msg); (err == nil) != tc.ok {
 			t.Errorf("%s: %v, want ok %t", name, err, tc.ok)

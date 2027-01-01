@@ -68,12 +68,13 @@ type Service struct {
 	write    *dbwrite.Queries
 	redis    *redis.Client
 	projects projects
+	checker  Checker
 	noted    throttle
 }
 
 // NewService reads from the primary too, so an endpoint lists as soon as it is there.
-func NewService(pg *pgxpool.Pool, rdb *redis.Client, projects projects) *Service {
-	return &Service{pg: pg, read: dbread.New(pg), write: dbwrite.New(pg), redis: rdb, projects: projects}
+func NewService(pg *pgxpool.Pool, rdb *redis.Client, projects projects, checker Checker) *Service {
+	return &Service{pg: pg, read: dbread.New(pg), write: dbwrite.New(pg), redis: rdb, projects: projects, checker: checker}
 }
 
 // List returns the project's proxies by address, and whether events reach a project without any through one.

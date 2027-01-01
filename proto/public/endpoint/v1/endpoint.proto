@@ -1,0 +1,44 @@
+edition = "2024";
+
+package public.endpoint.v1;
+
+import "buf/validate/validate.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
+
+option go_package = "github.com/pug-sh/pug/internal/gen/proto/public/endpoint/v1;endpointv1";
+
+// EndpointService says what arrives at this server by way of the address that it was called at, such as a proxy on a
+// customer's own site (docs/architecture/own-domain.md). It needs no key, and says nothing about a project.
+service EndpointService {
+  // Check says whether the call came here in one piece. A person can open it in a browser too, below the address of a proxy:
+  // /public.endpoint.v1.EndpointService/Check?encoding=json&message=%7B%7D
+  rpc Check(CheckRequest) returns (CheckResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+export message CheckRequest {
+  // Random bytes, for a pug that wants to know whether it reaches itself. A person leaves them out.
+  bytes challenge = 1 [(buf.validate.field).bytes = {
+    min_len: 16
+    max_len: 64
+  }];
+}
+
+export message CheckResponse {
+  // The challenge signed with a key of this pug's servers alone. Absent without a challenge.
+  bytes proof = 1;
+  // Whether the call says who the visitor is. An address that can't be a visitor's doesn't count, and neither does one that
+  // X-Forwarded-For lists after the visitor's: that is the proxy's own, or a CDN's in front of the site. Without a visitor,
+  // everybody who comes this way gets the proxy's place and network.
+  bool visitor_passed_on = 2;
+  // The kind of proxy and its version, as cloudflare/1, if it says so.
+  string proxy = 3;
+  // Where the proxy runs, as www.example.com/data, if it says so.
+  string at = 4;
+}

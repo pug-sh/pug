@@ -37,6 +37,8 @@ const (
 	EndpointsServiceListProcedure = "/dashboard.endpoints.v1.EndpointsService/List"
 	// EndpointsServiceCreateProcedure is the fully-qualified name of the EndpointsService's Create RPC.
 	EndpointsServiceCreateProcedure = "/dashboard.endpoints.v1.EndpointsService/Create"
+	// EndpointsServiceCheckProcedure is the fully-qualified name of the EndpointsService's Check RPC.
+	EndpointsServiceCheckProcedure = "/dashboard.endpoints.v1.EndpointsService/Check"
 	// EndpointsServiceDeleteProcedure is the fully-qualified name of the EndpointsService's Delete RPC.
 	EndpointsServiceDeleteProcedure = "/dashboard.endpoints.v1.EndpointsService/Delete"
 )
@@ -48,6 +50,9 @@ type EndpointsServiceClient interface {
 	// Create enters the address of a proxy. It gets ENDPOINT_ADDRESS_INVALID for an address that no proxy can have,
 	// ENDPOINT_TAKEN for one that the project has already, and ENDPOINT_LIMIT_REACHED in a project with 20.
 	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error)
+	// Check has Pug call an endpoint, and returns how it is doing since. It takes up to 10 seconds. Within 5 seconds of the last
+	// call Pug makes no other, and this returns what that one found.
+	Check(context.Context, *connect.Request[v1.CheckRequest]) (*connect.Response[v1.CheckResponse], error)
 	// Delete removes an endpoint. After the last one, Pug takes the proxy for the visitor: everybody who still comes through
 	// it gets its place and network, and those without a cookie count as one if they use the same browser.
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)
@@ -76,6 +81,12 @@ func NewEndpointsServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(endpointsServiceMethods.ByName("Create")),
 			connect.WithClientOptions(opts...),
 		),
+		check: connect.NewClient[v1.CheckRequest, v1.CheckResponse](
+			httpClient,
+			baseURL+EndpointsServiceCheckProcedure,
+			connect.WithSchema(endpointsServiceMethods.ByName("Check")),
+			connect.WithClientOptions(opts...),
+		),
 		delete: connect.NewClient[v1.DeleteRequest, v1.DeleteResponse](
 			httpClient,
 			baseURL+EndpointsServiceDeleteProcedure,
@@ -89,6 +100,7 @@ func NewEndpointsServiceClient(httpClient connect.HTTPClient, baseURL string, op
 type endpointsServiceClient struct {
 	list   *connect.Client[v1.ListRequest, v1.ListResponse]
 	create *connect.Client[v1.CreateRequest, v1.CreateResponse]
+	check  *connect.Client[v1.CheckRequest, v1.CheckResponse]
 	delete *connect.Client[v1.DeleteRequest, v1.DeleteResponse]
 }
 
@@ -100,6 +112,11 @@ func (c *endpointsServiceClient) List(ctx context.Context, req *connect.Request[
 // Create calls dashboard.endpoints.v1.EndpointsService.Create.
 func (c *endpointsServiceClient) Create(ctx context.Context, req *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error) {
 	return c.create.CallUnary(ctx, req)
+}
+
+// Check calls dashboard.endpoints.v1.EndpointsService.Check.
+func (c *endpointsServiceClient) Check(ctx context.Context, req *connect.Request[v1.CheckRequest]) (*connect.Response[v1.CheckResponse], error) {
+	return c.check.CallUnary(ctx, req)
 }
 
 // Delete calls dashboard.endpoints.v1.EndpointsService.Delete.
@@ -115,6 +132,9 @@ type EndpointsServiceHandler interface {
 	// Create enters the address of a proxy. It gets ENDPOINT_ADDRESS_INVALID for an address that no proxy can have,
 	// ENDPOINT_TAKEN for one that the project has already, and ENDPOINT_LIMIT_REACHED in a project with 20.
 	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error)
+	// Check has Pug call an endpoint, and returns how it is doing since. It takes up to 10 seconds. Within 5 seconds of the last
+	// call Pug makes no other, and this returns what that one found.
+	Check(context.Context, *connect.Request[v1.CheckRequest]) (*connect.Response[v1.CheckResponse], error)
 	// Delete removes an endpoint. After the last one, Pug takes the proxy for the visitor: everybody who still comes through
 	// it gets its place and network, and those without a cookie count as one if they use the same browser.
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)
@@ -139,6 +159,12 @@ func NewEndpointsServiceHandler(svc EndpointsServiceHandler, opts ...connect.Han
 		connect.WithSchema(endpointsServiceMethods.ByName("Create")),
 		connect.WithHandlerOptions(opts...),
 	)
+	endpointsServiceCheckHandler := connect.NewUnaryHandler(
+		EndpointsServiceCheckProcedure,
+		svc.Check,
+		connect.WithSchema(endpointsServiceMethods.ByName("Check")),
+		connect.WithHandlerOptions(opts...),
+	)
 	endpointsServiceDeleteHandler := connect.NewUnaryHandler(
 		EndpointsServiceDeleteProcedure,
 		svc.Delete,
@@ -151,6 +177,8 @@ func NewEndpointsServiceHandler(svc EndpointsServiceHandler, opts ...connect.Han
 			endpointsServiceListHandler.ServeHTTP(w, r)
 		case EndpointsServiceCreateProcedure:
 			endpointsServiceCreateHandler.ServeHTTP(w, r)
+		case EndpointsServiceCheckProcedure:
+			endpointsServiceCheckHandler.ServeHTTP(w, r)
 		case EndpointsServiceDeleteProcedure:
 			endpointsServiceDeleteHandler.ServeHTTP(w, r)
 		default:
@@ -168,6 +196,10 @@ func (UnimplementedEndpointsServiceHandler) List(context.Context, *connect.Reque
 
 func (UnimplementedEndpointsServiceHandler) Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dashboard.endpoints.v1.EndpointsService.Create is not implemented"))
+}
+
+func (UnimplementedEndpointsServiceHandler) Check(context.Context, *connect.Request[v1.CheckRequest]) (*connect.Response[v1.CheckResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dashboard.endpoints.v1.EndpointsService.Check is not implemented"))
 }
 
 func (UnimplementedEndpointsServiceHandler) Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error) {

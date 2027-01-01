@@ -83,6 +83,54 @@ func (q *Queries) LockProjectForEndpoints(ctx context.Context, id string) error 
 	return err
 }
 
+const setEndpointCheck = `-- name: SetEndpointCheck :one
+update endpoints
+set problem = $1::text,
+  problem_time = case when $1::text <> '' then coalesce(problem_time, now()) end,
+  problem_count = case when $1::text <> '' then problem_count + 1 else 0 end,
+  answer_time = case when $1::text <> '' then answer_time else now() end,
+  proxy = coalesce(nullif($2::text, ''), proxy)
+where project_id = $3 and id = $4 and check_time = $5
+returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time
+`
+
+type SetEndpointCheckParams struct {
+	Problem   string
+	Proxy     string
+	ProjectID string
+	ID        string
+	CheckTime pgtype.Timestamptz
+}
+
+// Notes what the call that began at check_time found: a problem, or ” for the right answer. No row if another has begun
+// since, whose answer is the newer.
+func (q *Queries) SetEndpointCheck(ctx context.Context, arg SetEndpointCheckParams) (Endpoint, error) {
+	row := q.db.QueryRow(ctx, setEndpointCheck,
+		arg.Problem,
+		arg.Proxy,
+		arg.ProjectID,
+		arg.ID,
+		arg.CheckTime,
+	)
+	var i Endpoint
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Kind,
+		&i.Address,
+		&i.Proxy,
+		&i.Problem,
+		&i.ProblemTime,
+		&i.ProblemCount,
+		&i.AnswerTime,
+		&i.CheckTime,
+		&i.EventTime,
+		&i.CreatedBy,
+		&i.CreateTime,
+	)
+	return i, err
+}
+
 const setEndpointEvent = `-- name: SetEndpointEvent :exec
 update endpoints
 set event_time = now(), proxy = coalesce(nullif($1::text, ''), proxy)
@@ -111,4 +159,38 @@ where projects.id = $1
 func (q *Queries) SetProjectProxies(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, setProjectProxies, id)
 	return err
+}
+
+const startEndpointCheck = `-- name: StartEndpointCheck :one
+update endpoints
+set check_time = now()
+where project_id = $1 and id = $2 and (check_time is null or check_time < now() - interval '5 seconds')
+returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time
+`
+
+type StartEndpointCheckParams struct {
+	ProjectID string
+	ID        string
+}
+
+// Lets one caller call the endpoint. No row if somebody did within the last 5 seconds, or if the project has no such endpoint.
+func (q *Queries) StartEndpointCheck(ctx context.Context, arg StartEndpointCheckParams) (Endpoint, error) {
+	row := q.db.QueryRow(ctx, startEndpointCheck, arg.ProjectID, arg.ID)
+	var i Endpoint
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Kind,
+		&i.Address,
+		&i.Proxy,
+		&i.Problem,
+		&i.ProblemTime,
+		&i.ProblemCount,
+		&i.AnswerTime,
+		&i.CheckTime,
+		&i.EventTime,
+		&i.CreatedBy,
+		&i.CreateTime,
+	)
+	return i, err
 }
