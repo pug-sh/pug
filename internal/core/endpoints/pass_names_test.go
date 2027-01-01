@@ -373,6 +373,12 @@ func TestPassGivesUpAName(t *testing.T) {
 	want("the record is back", ProblemCertificate, 0, "GET POST", edge)
 	i.cloudflare.has(theName, "active", "active")
 	want("Cloudflare has it again", "", 0, "", edge)
+
+	// What was wrong in all that time doesn't matter.
+	failing("40 days")
+	g.exec(t, "update endpoints set problem = 'certificate'")
+	i.dns.has()
+	want("40 days without a certificate, and now without a record", ProblemNoRecord, 0, "", edge+", deleted")
 }
 
 func TestGivenUp(t *testing.T) {

@@ -25,9 +25,9 @@ const (
 	MaxNames = 10
 	// dropTimeout is how long somebody who deletes a name waits for Cloudflare at most.
 	dropTimeout = 10 * time.Second
-	// givenUpAfter is how long a name whose record is wrong can fail before pug has Cloudflare delete it. If the customer's
-	// domain is at Cloudflare too, the name may lead here until then, wherever the record leads. Once the record is right again,
-	// the next check sets the name up again.
+	// givenUpAfter is how long a name can fail, for whatever reason, before pug has Cloudflare delete it once its record is
+	// wrong. If the customer's domain is at Cloudflare too, the name may lead here until then, wherever the record leads. Once
+	// the record is right again, the next check sets the name up again.
 	givenUpAfter = 30 * 24 * time.Hour
 )
 

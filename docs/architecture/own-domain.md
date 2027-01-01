@@ -287,11 +287,11 @@ So the name of an erased project, or of an erased org, stays in `edge_names` unt
 that it deleted it. That takes until the next pass, and longer only while Cloudflare fails. Nothing else of
 the customer is in that table.
 
-**Pug gives a name up** once it has failed for 30 days, its record is wrong, and no event has come by it in
-that time. Somebody whose domain is at Cloudflare too may have moved the record and still have the name lead
-to pug. The job sets `drop_time`, and the next pass has Cloudflare delete the name. It stays in Settings, and
-once its record is right again, the next check sets it up again. Events count, because a domain can answer
-pug otherwise than it answers the site's visitors.
+**Pug gives a name up** once it has failed for 30 days, for whatever reason, its record is wrong, and no event
+has come by it in that time. Somebody whose domain is at Cloudflare too may have moved the record and still
+have the name lead to pug. The job sets `drop_time`, and the next pass has Cloudflare delete the name. It
+stays in Settings, and once its record is right again, the next check sets it up again. Events count, because
+a domain can answer pug otherwise than it answers the site's visitors.
 
 ### What the job does for names
 
