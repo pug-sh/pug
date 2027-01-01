@@ -286,7 +286,8 @@ Three things cover this, with no change to the ingest path.
    `deliver_policy: all`, could replay the project's messages. After it, none is
    left for a worker to read, and only a worker that has waited for its database
    since before then can still hold one. A dead letter is kept for 30 days of its
-   own, so whatever sends one back to its stream must skip deleted projects.
+   own, so whatever sends one back to its stream must skip deleted projects, as
+   `pug events restore` does.
 
 ## Usage and billing
 

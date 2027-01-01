@@ -668,6 +668,7 @@ func init() {
 	rootCmd.AddCommand(affiliatesCmd)
 	rootCmd.AddCommand(billingCmd)
 	rootCmd.AddCommand(domainsCmd)
+	rootCmd.AddCommand(eventsToolCmd)
 	rootCmd.AddCommand(projectsCmd)
 	rootCmd.AddCommand(customersCmd)
 	rootCmd.AddCommand(newAppsCmd())

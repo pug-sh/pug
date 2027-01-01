@@ -16,6 +16,8 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/nats-io/nats.go/jetstream"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -1562,6 +1564,75 @@ type apiErrorJetStream struct {
 
 func (s apiErrorJetStream) Publish(context.Context, string, []byte, ...jetstream.PublishOpt) (*jetstream.PubAck, error) {
 	return nil, fmt.Errorf("nats: %w", s.err)
+}
+
+type repeatJetStream struct{ jetstream.JetStream }
+
+func (repeatJetStream) Publish(context.Context, string, []byte, ...jetstream.PublishOpt) (*jetstream.PubAck, error) {
+	return &jetstream.PubAck{Stream: "events", Sequence: 48211, Duplicate: true}, nil
+}
+
+// NATS drops a batch it accepted a moment ago, which the client can't tell from the answer.
+func TestBatchCreateCountsARepeatedBatchApart(t *testing.T) {
+	reader := metricReader(t)
+	req := connect.NewRequest(eventsv1.BatchCreateRequest_builder{
+		Events: []*eventsv1.Event{testConsentedEvent("u1"), testConsentedEvent("u2")},
+	}.Build())
+
+	for _, tt := range []struct {
+		name      string
+		js        jetstream.JetStream
+		duplicate bool
+		logged    int
+	}{
+		{"new batch", &stubJetStream{}, false, 0},
+		{"repeated batch", repeatJetStream{}, true, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			prev := slog.Default()
+			t.Cleanup(func() { slog.SetDefault(prev) })
+			slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+
+			before := acceptedCount(t, reader, tt.duplicate)
+			s := &Server{publisher: coreevents.NewPublisher(tt.js), geoProvider: stubProvider{}}
+			resp, err := s.BatchCreate(ctxWithProject(context.Background()), req)
+			if err != nil {
+				t.Fatalf("BatchCreate: %v", err)
+			}
+			if got := resp.Msg.GetAccepted(); got != 2 {
+				t.Errorf("accepted = %d, want 2", got)
+			}
+			if got := acceptedCount(t, reader, tt.duplicate) - before; got != 2 {
+				t.Errorf("events.accepted_total{duplicate=%v} grew by %d, want 2", tt.duplicate, got)
+			}
+			if got := strings.Count(logs.String(), "events=2 stream_sequence=48211"); got != tt.logged {
+				t.Errorf("logged the first batch's number %d times, want %d:\n%s", got, tt.logged, logs.String())
+			}
+		})
+	}
+}
+
+func acceptedCount(t *testing.T, reader *sdkmetric.ManualReader, duplicate bool) int64 {
+	t.Helper()
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatal(err)
+	}
+	var n int64
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "events.accepted_total" {
+				continue
+			}
+			for _, dp := range m.Data.(metricdata.Sum[int64]).DataPoints {
+				if v, ok := dp.Attributes.Value("duplicate"); ok && v.AsBool() == duplicate {
+					n += dp.Value
+				}
+			}
+		}
+	}
+	return n
 }
 
 func TestBatchCreatePublishErrors(t *testing.T) {

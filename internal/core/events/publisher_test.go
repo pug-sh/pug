@@ -22,7 +22,7 @@ import (
 // published: the nil producer would panic.
 func TestPublisherRefusesWithTheFirstBrokenRule(t *testing.T) {
 	bad := eventsv1.Event_builder{Kind: proto.String("a b")}.Build()
-	err := events.NewPublisher(nil).Publish(context.Background(), "proj-1", []*eventsv1.Event{bad, bad})
+	_, err := events.NewPublisher(nil).Publish(context.Background(), "proj-1", []*eventsv1.Event{bad, bad})
 	vErr, ok := errors.AsType[*protovalidate.ValidationError](err)
 	if !ok || len(vErr.Violations) != 1 {
 		t.Fatalf("err = %v, want one broken rule", err)
@@ -51,7 +51,7 @@ func TestPublisher(t *testing.T) {
 	publisher := events.NewPublisher(js)
 
 	t.Run("publish valid batch", func(t *testing.T) {
-		err := publisher.Publish(ctx, "proj-1", []*eventsv1.Event{
+		_, err := publisher.Publish(ctx, "proj-1", []*eventsv1.Event{
 			eventsv1.Event_builder{
 				EventId:    proto.String(uuid.NewString()),
 				DistinctId: proto.String("user-1"),
@@ -99,7 +99,7 @@ func TestPublisher(t *testing.T) {
 	})
 
 	t.Run("publish multiple events", func(t *testing.T) {
-		err := publisher.Publish(ctx, "proj-2", []*eventsv1.Event{
+		_, err := publisher.Publish(ctx, "proj-2", []*eventsv1.Event{
 			eventsv1.Event_builder{EventId: proto.String(uuid.NewString()), DistinctId: proto.String("user-1"), SessionId: proto.String(uuid.NewString()), Kind: proto.String("click"), OccurTime: timestamppb.Now()}.Build(),
 			eventsv1.Event_builder{EventId: proto.String(uuid.NewString()), DistinctId: proto.String("user-2"), SessionId: proto.String(uuid.NewString()), Kind: proto.String("purchase"), OccurTime: timestamppb.Now()}.Build(),
 		})
@@ -109,7 +109,7 @@ func TestPublisher(t *testing.T) {
 	})
 
 	t.Run("empty project ID fails validation", func(t *testing.T) {
-		err := publisher.Publish(ctx, "", []*eventsv1.Event{
+		_, err := publisher.Publish(ctx, "", []*eventsv1.Event{
 			eventsv1.Event_builder{EventId: proto.String(uuid.NewString()), DistinctId: proto.String("user-1"), SessionId: proto.String(uuid.NewString()), Kind: proto.String("test"), OccurTime: timestamppb.Now()}.Build(),
 		})
 		if err == nil {
@@ -130,10 +130,16 @@ func TestPublisher(t *testing.T) {
 		batch := []*eventsv1.Event{
 			eventsv1.Event_builder{EventId: proto.String(uuid.NewString()), DistinctId: proto.String("user-1"), SessionId: proto.String(uuid.NewString()), Kind: proto.String("click"), OccurTime: timestamppb.Now()}.Build(),
 		}
-		for range 2 {
-			if err := publisher.Publish(ctx, "proj-3", batch); err != nil {
-				t.Fatalf("Publish: %v", err)
-			}
+		first, err := publisher.Publish(ctx, "proj-3", batch)
+		if err != nil {
+			t.Fatalf("Publish: %v", err)
+		}
+		again, err := publisher.Publish(ctx, "proj-3", batch)
+		if err != nil {
+			t.Fatalf("Publish again: %v", err)
+		}
+		if first.Duplicate || !again.Duplicate || again.Sequence != first.Sequence {
+			t.Errorf("acks = %+v, then %+v, want the second to be a duplicate of the first", first, again)
 		}
 
 		after, err := stream.Info(ctx)
@@ -142,6 +148,26 @@ func TestPublisher(t *testing.T) {
 		}
 		if got := after.State.Msgs - before.State.Msgs; got != 1 {
 			t.Errorf("stored %d messages, want 1", got)
+		}
+	})
+
+	t.Run("republished batch is stored again", func(t *testing.T) {
+		batch := []*eventsv1.Event{
+			eventsv1.Event_builder{EventId: proto.String(uuid.NewString()), DistinctId: proto.String("user-1"), SessionId: proto.String(uuid.NewString()), Kind: proto.String("click"), OccurTime: timestamppb.Now()}.Build(),
+		}
+		last, err := publisher.Publish(ctx, "proj-4", batch)
+		if err != nil {
+			t.Fatalf("Publish: %v", err)
+		}
+		for range 2 {
+			ack, err := publisher.Republish(ctx, "proj-4", batch)
+			if err != nil {
+				t.Fatalf("Republish: %v", err)
+			}
+			if ack.Duplicate || ack.Sequence <= last.Sequence {
+				t.Errorf("ack = %+v, want a message of its own after %d", ack, last.Sequence)
+			}
+			last = ack
 		}
 	})
 }
