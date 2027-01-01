@@ -48,20 +48,22 @@ type Suggestion struct {
 
 // Suggest returns up to maxSuggestions things that minSuggested visitors or more did after arriving, over the last
 // countDays days: first what looks like a goal, then what the most of them did. It leaves out the project's goals, the page
-// that is only the site's root, long clicked texts, which are no button's, and what has nothing to name it by. Each has a
-// name of its own, which none of the project's goals has, so any of them can be set.
+// that is only the site's root, long clicked texts, which are no button's, what comes by itself, such as a heartbeat, and
+// what has nothing to name it by. Each has a name of its own, which none of the project's goals has, so any of them can be set.
 func (s *Service) Suggest(ctx context.Context, projectID string, now time.Time) ([]Suggestion, error) {
 	set, err := s.List(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
-	click := wantedClick()
+	click, byItself := wantedClick(), ComesByItself("e.kind")
 	// Clicks are read apart: only theirs needs an event's properties, which are most of what there is to read.
 	done := chq.UnionAll(
 		doneBy(projectID, now).
 			Select("e.kind AS kind", "if(e.kind = 'page_view', trimRight(e.pathname, '/'), e.kind) AS what", "0 AS wanted").
 			Where(
 				chq.RawCond("NOT has(?, e.kind)", append([]string{"click"}, NotSuggested...)),
+				// ComesByItself matches pug's own page view too, and that one says which page somebody opened.
+				chq.Or(chq.Eq("e.kind", "page_view"), chq.RawCond("NOT "+byItself.SQL(), byItself.Args()...)),
 				// suggested's paths don't match one with two slashes at its end.
 				chq.RawCond("(e.kind != 'page_view' OR NOT endsWith(e.pathname, '//'))"),
 			),
