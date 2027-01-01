@@ -2,6 +2,7 @@ package ideas
 
 import (
 	"math"
+	"math/bits"
 	"slices"
 	"time"
 )
@@ -175,6 +176,11 @@ const (
 	asActiveUntilThen activity = iota
 	// asActiveAllDay is beside who never did it and was as active over the whole day.
 	asActiveAllDay
+	// asLongAway is asActiveUntilThen for what comes while people are away, such as a push. They do nothing to get it, so it is
+	// beside whoever had been as active and then took no step for as long, and hadn't got it by then. Each of them counts once.
+	asLongAway
+	// onceAllDay is asActiveAllDay for that: each of the others counts once.
+	onceAllDay
 	// asManyOfItsKind is beside whoever did something else of its kind, such as open another page, when they had done as many
 	// such things, and hadn't done it by then. Whoever presses anything is keener than whoever reads, so beside any other
 	// step every button would look good.
@@ -218,6 +224,22 @@ func (c crowd) leavesOthers(idea int) bool {
 	return others.n() > 0 && others.whole(othersAt).n() >= did.whole(didAt).n()/10
 }
 
+// comesByItself says whether an idea's event comes while people are away, as a push does. Most of those who got it decide, since
+// an app can send the same event as something that people do.
+func (c crowd) comesByItself(idea int) bool {
+	var did, came side
+	at := c.didAt(idea)
+	for _, a := range c.arrivals {
+		if d, ok := a.deed(idea); ok && a.draw < at.of(a.reached) {
+			did = did.with(a.reached)
+			if d.came {
+				came = came.with(a.reached)
+			}
+		}
+	}
+	return came.whole(at).n() > did.whole(at).n()/2
+}
+
 // cells count one idea's two sides, by group and by how active people were. Those in which nobody did it are left out, so
 // there are never more than people who did it, whatever systems and sources they made up.
 type cells struct {
@@ -231,19 +253,22 @@ type cell struct {
 	squares     side // the same with each one's number of chances squared
 	people      side // and with each of them counted once
 	sure        int  // how many others who had a chance the lower of their two rates reads
+	// waited is how long those who got it had taken no step, on average, in ms. Only asLongAway has it.
+	waited float64
 }
 
 func (c crowd) compare(idea int, as activity) cells {
 	out := cells{did: c.didAt(idea), others: c.othersAt(idea, as)}
 	type place struct {
-		group int
-		at    state
+		group  int
+		at     state
+		waited uint8 // as longClass has it, for asLongAway
 	}
-	in := func(a arrival, at state) place {
+	in := func(a arrival, at state, waited uint8) place {
 		if as == howeverActive {
 			return place{}
 		}
-		return place{a.group, at}
+		return place{a.group, at, waited}
 	}
 	cellAt := map[place]int{}
 	for _, a := range c.arrivals {
@@ -251,15 +276,17 @@ func (c crowd) compare(idea int, as activity) cells {
 		if !did || a.draw >= out.did.of(a.reached) {
 			continue
 		}
-		at := a.path[d.at].at
+		at, waited := a.path[d.at].at, uint32(0)
 		switch as {
 		case asActiveUntilThen, howeverActive:
+		case asLongAway:
+			waited = d.waited
 		case asManyOfItsKind:
 			at = stepClass(a.beside(idea))
-		case asActiveAllDay, itsKindAllDay:
+		case asActiveAllDay, onceAllDay, itsKindAllDay:
 			at = stretchClass(int(d.rest))
 		}
-		p := in(a, at)
+		p := in(a, at, longClass(waited))
 		i, known := cellAt[p]
 		if !known {
 			i = len(out.of)
@@ -267,6 +294,10 @@ func (c crowd) compare(idea int, as activity) cells {
 			out.of = append(out.of, cell{group: p.group})
 		}
 		out.of[i].did = out.of[i].did.with(a.reached)
+		out.of[i].waited += float64(waited)
+	}
+	for i := range out.of {
+		out.of[i].waited /= out.of[i].did.n()
 	}
 	for _, a := range c.arrivals {
 		if a.landed>>idea&1 == 1 {
@@ -275,41 +306,58 @@ func (c crowd) compare(idea int, as activity) cells {
 		if a.draw >= out.others.of(a.reached) {
 			continue
 		}
-		a.other(idea, as, func(at state, chances int) {
-			i, known := cellAt[in(a, at)]
-			if !known {
-				return
-			}
-			n := float64(chances)
-			out.of[i].others = out.of[i].others.plus(a.reached, n)
-			out.of[i].squares = out.of[i].squares.plus(a.reached, n*n)
-			out.of[i].people = out.of[i].people.with(a.reached)
-			if chances > 0 && a.draw < min(out.others.reached, out.others.not) {
-				out.of[i].sure++
+		a.other(idea, as, func(at state, waited uint32, chances int) {
+			for class := range longClass(waited) + 1 {
+				i, known := cellAt[in(a, at, class)]
+				if !known || float64(waited) < out.of[i].waited {
+					continue
+				}
+				n := float64(chances)
+				out.of[i].others = out.of[i].others.plus(a.reached, n)
+				out.of[i].squares = out.of[i].squares.plus(a.reached, n*n)
+				out.of[i].people = out.of[i].people.with(a.reached)
+				if chances > 0 && a.draw < min(out.others.reached, out.others.not) {
+					out.of[i].sure++
+				}
 			}
 		})
 	}
 	return out
 }
 
-// other calls in with each state in which somebody was one of the others for an idea, and with how many chances they had
-// there to do it. Each step is one. Whoever takes more steps has more of them, and keen people take more, so if each of the
-// others counted once, those who did it would be keener than the others, just because they had more chances. Over the whole
-// day, whoever only landed is one of the others without any: they count only where each counts once.
-func (a *arrival) other(idea int, as activity, in func(at state, chances int)) {
+// longClass says how long somebody took no step, in classes that are each twice as wide as the one before. The first is under
+// a second.
+func longClass(ms uint32) uint8 { return uint8(bits.Len32(ms / 1000)) }
+
+// other calls in with each state in which somebody was one of the others for an idea, with how long they waited there, for
+// asLongAway, and with how many chances they had there to do it. Each step is one. Whoever takes more steps has more of them, and
+// keen people take more, so if each of the others counted once, those who did it would be keener than the others, just because
+// they had more chances. Over the whole day, whoever only landed is one of the others without any: they count only where each
+// counts once.
+func (a *arrival) other(idea int, as activity, in func(at state, waited uint32, chances int)) {
 	d, did := a.deed(idea)
 	ofItsKind := a.beside(idea)
+	before := a.path
+	if did {
+		before = a.path[:d.at]
+	}
 	switch {
-	case as == asActiveUntilThen && did:
-		for _, s := range a.path[:d.at] {
-			in(s.at, int(s.chances))
-		}
-		if d.before > 0 {
-			in(a.path[d.at].at, int(d.before))
-		}
 	case as == asActiveUntilThen:
-		for _, s := range a.path {
-			in(s.at, int(s.chances))
+		for _, s := range before {
+			if s.chances > 0 {
+				in(s.at, 0, int(s.chances))
+			}
+		}
+		if did && d.before > 0 {
+			in(a.path[d.at].at, 0, int(d.before))
+		}
+	case as == asLongAway:
+		for _, s := range before {
+			in(s.at, s.waited, 1)
+		}
+		// It could have come after every shorter wait.
+		if did && longClass(d.waited) > 0 {
+			in(a.path[d.at].at, 1000<<(longClass(d.waited)-1)-1, 1)
 		}
 	case as == asManyOfItsKind:
 		for class, from := 0, 0; from < ofItsKind; class++ {
@@ -317,16 +365,18 @@ func (a *arrival) other(idea int, as activity, in func(at state, chances int)) {
 			if class < len(stepBounds) {
 				until = min(until, stepBounds[class])
 			}
-			in(state(class), until-from)
+			in(state(class), 0, until-from)
 			from = until
 		}
 	case did:
 	case as == asActiveAllDay:
-		in(stretchClass(a.day), a.chances())
+		in(stretchClass(a.day), 0, a.chances())
+	case as == onceAllDay:
+		in(stretchClass(a.day), 0, 1)
 	case as == itsKindAllDay && ofItsKind > 0:
-		in(stretchClass(a.day), ofItsKind)
+		in(stretchClass(a.day), 0, ofItsKind)
 	case as == howeverActive:
-		in(0, 1)
+		in(0, 0, 1)
 	}
 }
 

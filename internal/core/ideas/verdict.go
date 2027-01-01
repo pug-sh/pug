@@ -48,20 +48,27 @@ type asked struct {
 	again     bool // it has been tested before, or pug tries it by itself, as it does every week
 	comesBack bool // the outcome is coming back, so people can be compared over the whole day too
 	ofItsKind bool // the others are those who did something else of its kind, which look finds out
+	byItself  bool // it comes while people are away, which look finds out too
 	written   time.Time
 }
 
 // then and allDay are the comparisons at the moment when somebody did it and over their whole day.
 func (q asked) then() activity {
-	if q.ofItsKind {
+	switch {
+	case q.ofItsKind:
 		return asManyOfItsKind
+	case q.byItself:
+		return asLongAway
 	}
 	return asActiveUntilThen
 }
 
 func (q asked) allDay() activity {
-	if q.ofItsKind {
+	switch {
+	case q.ofItsKind:
 		return itsKindAllDay
+	case q.byItself:
+		return onceAllDay
 	}
 	return asActiveAllDay
 }
@@ -94,7 +101,7 @@ func look(c crowd, q asked, until time.Time) found {
 	if first := slices.IndexFunc(c.arrivals, func(a arrival) bool { _, did := a.deed(q.idea); return did }); first >= 0 {
 		c = c.between(midnight(c.arrivals[first].at, 0), until)
 	}
-	q.ofItsKind = c.leavesOthers(q.idea)
+	q.ofItsKind, q.byItself = c.leavesOthers(q.idea), c.comesByItself(q.idea)
 	z := q.width()
 	sight := c.compare(q.idea, howeverActive)
 	p := c.pace(sight.sides(z, nil).did, until)

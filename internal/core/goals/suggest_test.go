@@ -53,6 +53,8 @@ func TestSuggest(t *testing.T) {
 		{visitors: 6, kind: "click", text: "\u00a0"},       // nothing to name it by, nor the next
 		{visitors: 6, kind: "__"},
 		{visitors: 7, kind: "scroll"},
+		{visitors: 10, kind: "page-viewed"}, // a site sends this one and the next by itself
+		{visitors: 10, kind: "story_heartbeat"},
 		{visitors: 6, kind: "rage_click", text: "Start now"},
 		{visitors: 8, kind: "trial_started"},
 		{visitors: 5, kind: "tour_booked"},

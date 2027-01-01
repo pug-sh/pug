@@ -97,6 +97,7 @@ A passive event can come while the person isn't there: a push arrives, a subscri
 | `GetActivityHeatmap` | left out |
 | `GetActivityFeed`, `GetEventExplorer` | marked, as `ActivityEvent.passive`. The explorer leaves them out with `exclude_passive` |
 | `ListJourneys` ([ideas.md](ideas.md#a-few-people-who-got-there)) | left out. One that is the outcome itself counts, such as a payment, but not a page or an app that opened by itself |
+| Tests of ideas ([ideas.md](ideas.md#who-is-compared)) | no arrival and no step, so nobody is more active for them. An idea can be about one, such as a push, and its outcome can be one, as for `ListJourneys` |
 | Everything else: sessions, charts, flows, goals, alerts | counted like any other event |
 
 ### Reserved names

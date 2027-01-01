@@ -70,6 +70,9 @@ What looks like a goal comes first, then what the most visitors did.
   notifications that came or were dismissed, and ads that were shown. It also leaves out screens,
   which would take most of the ten places. A screen can still be a goal: `screen_view` with its
   `screenName`.
+- It leaves out what a site or an app sends by itself while somebody is there, going by its name
+  (`goals.ComesByItself`): a heartbeat, time spent, engagement, a session's start or end, or a page
+  view under another name.
 - Of what an assistant does with an MCP server, it leaves out asking for the tools, which an
   assistant does by itself, and a tool's questions to the person.
 - It also leaves out what couldn't be set as it is: a path that ends in two slashes, since the

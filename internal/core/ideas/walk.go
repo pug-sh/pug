@@ -27,7 +27,7 @@ const (
 // step is something somebody did on the day they came.
 type step struct {
 	ms      uint32 // since they came
-	matches uint64 // bit i: it is what idea i says. kindBit+k: it is of kind k. opened: it is a page or a screen
+	matches uint64 // bit i: it is what idea i says. kindBit+k: it is of kind k. The other bits are below
 }
 
 const (
@@ -35,7 +35,10 @@ const (
 	mostIdeas = 20
 	allIdeas  = 1<<mostIdeas - 1
 	kindBit   = mostIdeas
-	opened    = 1 << 63
+	// passive is the bit of what came while they were away, such as a push.
+	passive = 1 << 62
+	// opened is that of a page or a screen.
+	opened = 1 << 63
 )
 
 // arrival is somebody's first day, or a visit, as far as a comparison needs it.
@@ -45,26 +48,29 @@ type arrival struct {
 	group   int       // among the crowd's
 	reached bool
 	who     uint32  // a hash of the person, the same on each of their days
-	path    []phase // the states in which they had a chance to do something, in order
+	path    []phase // the states they were in, in order
 	deeds   []deed
 	besides []uint16 // by idea, how many other things of its kind they did, until they did it
 	landed  uint64   // bit i: the page they landed on is what idea i says
 	day     int      // how many stretches they were active in
 }
 
-// phase is how many chances somebody had in a state. Each step they took there is one, except for landing: nobody does
-// anything by that.
+// phase is how many chances somebody had in a state, and how long they waited there until their next step, at most. Each step
+// they took there is a chance, except for landing: nobody does anything by that.
 type phase struct {
 	at      state
 	chances uint16
+	waited  uint32 // in ms
 }
 
-// deed is an idea that somebody did.
+// deed is an idea that somebody did, or that came while they were away.
 type deed struct {
 	idea   uint8
 	at     uint8  // where in the path they did it first
 	before uint16 // how many chances they had had there by then
+	waited uint32 // ms since their last step
 	rest   uint8  // how many of the day's stretches hold anything else
+	came   bool   // it came while they were away
 }
 
 // state says how active somebody had been when they took a step: how many steps before it, and in how many
@@ -93,14 +99,22 @@ func class(n int, bounds []int) state {
 
 // walk follows the steps somebody took before until, which is when they reached an outcome of the same day. The steps are
 // in the order they took them. narrowed has the ideas that are only some events of their kind, as bits, by kind.
+//
+// What came while they were away is no step of theirs and makes them no more active. It finds them in the state of the last
+// step they took, which they wait in until the next one.
 func (a *arrival) walk(steps []step, until uint32, narrowed []uint64) {
 	const stretch = 10 * 60 * 1000
 	some := anyOf(narrowed)
 	var landed bool
 	var done uint64       // what they did, or landed on
 	var onlyThat []uint64 // by stretch, the ideas that say all there is in it
-	last := uint32(0)
-	for taken, s := range steps {
+	at, taken, last, since := stateOf(0, 1), 0, uint32(0), uint32(0)
+	waits := func(until uint32) {
+		if n := len(a.path); n > 0 {
+			a.path[n-1].waited = max(a.path[n-1].waited, until-since)
+		}
+	}
+	for _, s := range steps {
 		if s.ms >= until {
 			break
 		}
@@ -113,22 +127,33 @@ func (a *arrival) walk(steps []step, until uint32, narrowed []uint64) {
 			done |= a.landed
 			ideas = 0
 		}
-		if n := s.ms / stretch; len(onlyThat) == 0 || n != last {
-			last = n
-			onlyThat = append(onlyThat, ideas)
-		} else {
-			onlyThat[len(onlyThat)-1] &= ideas
+		isStep := s.matches&passive == 0
+		if isStep {
+			waits(s.ms)
+			since = s.ms
+			if n := s.ms / stretch; len(onlyThat) == 0 || n != last {
+				last = n
+				onlyThat = append(onlyThat, ideas)
+			} else {
+				onlyThat[len(onlyThat)-1] &= ideas
+			}
+			at = stateOf(taken, len(onlyThat))
+			taken++
+		}
+		if len(a.path) == 0 || at != a.path[len(a.path)-1].at {
+			a.path = append(a.path, phase{at: at})
 		}
 		if lands {
 			continue
 		}
-		if at := stateOf(taken, len(onlyThat)); len(a.path) == 0 || at != a.path[len(a.path)-1].at {
-			a.path = append(a.path, phase{at: at})
-		}
 		here := &a.path[len(a.path)-1]
-		here.chances++
 		for first := ideas &^ done; first != 0; first &= first - 1 {
-			a.deeds = append(a.deeds, deed{idea: uint8(bits.TrailingZeros64(first)), at: uint8(len(a.path) - 1), before: here.chances - 1})
+			a.deeds = append(a.deeds, deed{
+				idea: uint8(bits.TrailingZeros64(first)), at: uint8(len(a.path) - 1), before: here.chances, waited: s.ms - since, came: !isStep,
+			})
+		}
+		if isStep {
+			here.chances++
 		}
 		done |= ideas
 		for kind, ideas := range narrowed {
@@ -144,6 +169,7 @@ func (a *arrival) walk(steps []step, until uint32, narrowed []uint64) {
 			}
 		}
 	}
+	waits(until)
 	a.day = len(onlyThat)
 	for i := range a.deeds {
 		a.deeds[i].rest = uint8(a.day)
@@ -153,6 +179,8 @@ func (a *arrival) walk(steps []step, until uint32, narrowed []uint64) {
 			}
 		}
 	}
+	// Hundreds of thousands of them are in memory together, and no list grows any more.
+	a.path, a.deeds = slices.Clone(a.path), slices.Clone(a.deeds)
 }
 
 func anyOf(narrowed []uint64) uint64 {

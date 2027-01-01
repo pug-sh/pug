@@ -100,6 +100,46 @@ func TestSides(t *testing.T) {
 			}
 			return []step{click(0)}
 		}, n / 2, n / 2, n / 2},
+		{"beside what came by itself, whoever took no step for as long", asLongAway, func(i int) []step {
+			switch i % 8 {
+			case 0, 1:
+				return []step{page(0), click(60*minute, 0).passive()}
+			case 2, 3: // it hadn't come yet
+				return []step{page(0), click(180*minute, 0).passive()}
+			case 4, 5: // they were back by then
+				return []step{page(0), click(59 * minute)}
+			}
+			return []step{page(0)}
+		}, n / 2, n/4 + 2*n/4, 3 * n / 4},
+		{"for as long as they did on average, when it came after about as long", asLongAway, func(i int) []step {
+			switch i % 8 {
+			case 0, 1:
+				return []step{page(0), click(50*minute, 0).passive()}
+			case 2, 3:
+				return []step{page(0), click(60*minute, 0).passive()}
+			case 4, 5:
+				return []step{page(0), click(54 * minute)}
+			}
+			return []step{page(0), click(56 * minute)}
+		}, n / 2, n / 4, n / 4},
+		{"however many steps they took there, and only if they had been as active", asLongAway, func(i int) []step {
+			switch i % 8 {
+			case 0, 1:
+				return append(taken(13, 13), click(60*minute, 0).passive())
+			case 2, 3:
+				return taken(14, 14)
+			}
+			return taken(5, 5)
+		}, n / 4, n / 4, n / 4},
+		{"over the day, each of them counts once, also who only landed", onceAllDay, func(i int) []step {
+			switch i % 8 {
+			case 0, 1:
+				return []step{page(0), click(60*minute, 0).passive()}
+			case 2, 3:
+				return []step{page(0), click(second), click(2 * second)}
+			}
+			return []step{page(0)}
+		}, n / 4, 3 * n / 4, 3 * n / 4},
 		{"only within a group", asActiveUntilThen, func(i int) []step {
 			if i%4 == 0 {
 				return []step{click(0, 0)}
@@ -167,6 +207,29 @@ func TestSides(t *testing.T) {
 				t.Errorf("%.0f did it beside %.0f chances of %.0f others, want %.0f beside %.0f of %.0f", did, others, people, tt.did, tt.others, tt.people)
 			}
 		})
+	}
+}
+
+// A push comes by itself. Some send it as something that people do, so most of an idea's events decide.
+func TestComesByItself(t *testing.T) {
+	push, tap := []step{page(0), click(minute, 0).passive()}, []step{page(0), click(minute, 0)}
+	for _, tt := range []struct {
+		pushes, taps int
+		want         bool
+	}{{0, 10, false}, {10, 0, true}, {6, 4, true}, {4, 6, false}, {0, 0, false}} {
+		c := crowd{rates: everybody(1)}.with(tt.pushes, 50, "iOS", push...).with(tt.taps, 50, "iOS", tap...).with(20, 50, "iOS", page(0))
+		if got := c.comesByItself(0); got != tt.want {
+			t.Errorf("%d pushes and %d taps come by themselves: %t, want %t", tt.pushes, tt.taps, got, tt.want)
+		}
+	}
+	// Few of those who tapped it came back, and all of those are read, but only one in ten of the others.
+	c := crowd{rates: everybody(1)}.with(40, 100, "iOS", push...).with(10, 0, "iOS", tap...)
+	c.rates = rates{whoever: side{all, all / 10}, did: []side{{all, all / 10}}}
+	for i := range c.arrivals {
+		c.arrivals[i].draw = all/10 - 1
+	}
+	if c.comesByItself(0) {
+		t.Error("40 pushes and 100 taps come by themselves, of which 10 are read")
 	}
 }
 
