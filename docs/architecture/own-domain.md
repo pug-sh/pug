@@ -211,7 +211,8 @@ header from every request, with a transform rule in the zone, so that they never
 It takes three settings: `PUG_NAMES_DOMAIN`, a domain at Cloudflare that is there for nothing else,
 `PUG_NAMES_CLOUDFLARE_ZONE_ID`, and `PUG_NAMES_CLOUDFLARE_API_TOKEN` with the right to edit that zone's
 certificates. A server with none of them has no names: `ListResponse.names_enabled` is false, and
-`Create` refuses one. A server with only some of them doesn't start.
+`Create` refuses one. A server with only some of them doesn't start, and neither does one without
+`PUG_SDK_CDN_URL`: a site loads the SDK by its name too, and no check would notice that it isn't there.
 
 **The record says whose a name is.** For each org, the same name has another target: ten characters made
 from the org's ID and the name, below `PUG_NAMES_DOMAIN`. Two orgs can enter one name, and it is theirs

@@ -69,7 +69,10 @@ func newNames(cfg Config) (*names, error) {
 }
 
 // RunsNames reports whether this server runs names on customers' domains. Without its settings there are none to enter.
-func (s *Service) RunsNames() bool { return s.checker.names != nil }
+func (c Checker) RunsNames() bool { return c.names != nil }
+
+// RunsNames reports whether the service's server runs names on customers' domains.
+func (s *Service) RunsNames() bool { return s.checker.RunsNames() }
 
 // ParseName returns a name that somebody typed or pasted, as data.example.com. It returns ErrName for one that can't lead to
 // pug, and for one at www., where a site is that would be gone. domain is pug's own, where the names lead.
