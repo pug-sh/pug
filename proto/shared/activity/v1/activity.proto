@@ -60,6 +60,9 @@ service ActivityService {
   // a profile with more events than any one page can hold still lists every
   // session, with exact durations and counts. Resolves profile aliases so merged anonymous events are
   // included.
+  // Passive events, which can come while the person isn't there, belong to no session:
+  // they start none, make none longer and aren't counted in any. When assistant is set, an
+  // AI assistant such as ChatGPT used tools for the person in that session.
   // To page, send the previous response's next_page_token back as page_token; an
   // empty next_page_token means there are no more pages. A token is only valid for
   // the sort it was issued under: to change sort, start again with no page_token.
@@ -456,7 +459,8 @@ export message GetProfileSessionsRequest {
   common.v1.TimeRange time_range = 6;
 }
 
-// ProfileSession is one session of a profile, aggregated over every event in it.
+// ProfileSession is one session of a profile, aggregated over every active event in it.
+// Passive ones (ActivityEvent.passive) start no session and make none longer.
 export message ProfileSession {
   string session_id = 1;
   // Time of the session's first event.
@@ -484,6 +488,16 @@ export message ProfileSession {
   // True when the session has a session replay recording. False also when the
   // recordings lookup failed: the rest of the answer is still served.
   bool recorded = 10;
+  // Set when the session is an AI assistant's: it used tools for the person, and every
+  // active event of the session is one of an MCP server's (mcp_tool_called and the like).
+  SessionAssistant assistant = 11;
+}
+
+// SessionAssistant is the AI assistant that a session is of.
+export message SessionAssistant {
+  // What it calls itself, such as "ChatGPT". It can be any text, and is empty
+  // when it doesn't say.
+  string name = 1;
 }
 
 export message GetProfileSessionsResponse {
