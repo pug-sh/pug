@@ -22,6 +22,52 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type EndpointKind int32
+
+const (
+	EndpointKind_ENDPOINT_KIND_UNSPECIFIED EndpointKind = 0
+	// A proxy on the customer's own site, which they run.
+	EndpointKind_ENDPOINT_KIND_PROXY EndpointKind = 1
+	// A name on the customer's domain, which Pug runs.
+	EndpointKind_ENDPOINT_KIND_NAME EndpointKind = 2
+)
+
+// Enum value maps for EndpointKind.
+var (
+	EndpointKind_name = map[int32]string{
+		0: "ENDPOINT_KIND_UNSPECIFIED",
+		1: "ENDPOINT_KIND_PROXY",
+		2: "ENDPOINT_KIND_NAME",
+	}
+	EndpointKind_value = map[string]int32{
+		"ENDPOINT_KIND_UNSPECIFIED": 0,
+		"ENDPOINT_KIND_PROXY":       1,
+		"ENDPOINT_KIND_NAME":        2,
+	}
+)
+
+func (x EndpointKind) Enum() *EndpointKind {
+	p := new(EndpointKind)
+	*p = x
+	return p
+}
+
+func (x EndpointKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (EndpointKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_dashboard_endpoints_v1_endpoints_proto_enumTypes[0].Descriptor()
+}
+
+func (EndpointKind) Type() protoreflect.EnumType {
+	return &file_dashboard_endpoints_v1_endpoints_proto_enumTypes[0]
+}
+
+func (x EndpointKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
 // How an endpoint is doing. An event counts for more than a call of Pug's, since a site's bot protection can refuse the call
 // and still let every visitor through.
 type EndpointState int32
@@ -38,6 +84,9 @@ const (
 	EndpointState_ENDPOINT_STATE_QUIET EndpointState = 4
 	// It worked once, and hasn't since problem_time.
 	EndpointState_ENDPOINT_STATE_BROKEN EndpointState = 5
+	// A name's DNS record is right, and Pug can't be reached by the name yet. That takes a few minutes, unless problem says what
+	// is in the way.
+	EndpointState_ENDPOINT_STATE_SECURING EndpointState = 6
 )
 
 // Enum value maps for EndpointState.
@@ -49,6 +98,7 @@ var (
 		3: "ENDPOINT_STATE_WORKING",
 		4: "ENDPOINT_STATE_QUIET",
 		5: "ENDPOINT_STATE_BROKEN",
+		6: "ENDPOINT_STATE_SECURING",
 	}
 	EndpointState_value = map[string]int32{
 		"ENDPOINT_STATE_UNSPECIFIED": 0,
@@ -57,6 +107,7 @@ var (
 		"ENDPOINT_STATE_WORKING":     3,
 		"ENDPOINT_STATE_QUIET":       4,
 		"ENDPOINT_STATE_BROKEN":      5,
+		"ENDPOINT_STATE_SECURING":    6,
 	}
 )
 
@@ -71,11 +122,11 @@ func (x EndpointState) String() string {
 }
 
 func (EndpointState) Descriptor() protoreflect.EnumDescriptor {
-	return file_dashboard_endpoints_v1_endpoints_proto_enumTypes[0].Descriptor()
+	return file_dashboard_endpoints_v1_endpoints_proto_enumTypes[1].Descriptor()
 }
 
 func (EndpointState) Type() protoreflect.EnumType {
-	return &file_dashboard_endpoints_v1_endpoints_proto_enumTypes[0]
+	return &file_dashboard_endpoints_v1_endpoints_proto_enumTypes[1]
 }
 
 func (x EndpointState) Number() protoreflect.EnumNumber {
@@ -97,17 +148,35 @@ const (
 	EndpointProblem_ENDPOINT_PROBLEM_OTHER_PUG EndpointProblem = 4
 	// It doesn't tell Pug who the visitor is, so Pug takes the proxy for the visitor, as after Delete.
 	EndpointProblem_ENDPOINT_PROBLEM_NO_VISITOR EndpointProblem = 5
+	// The name has no DNS record.
+	EndpointProblem_ENDPOINT_PROBLEM_NO_RECORD EndpointProblem = 6
+	// The name's record leads to found_target instead of target.
+	EndpointProblem_ENDPOINT_PROBLEM_OTHER_TARGET EndpointProblem = 7
+	// The record is at Cloudflare with its proxy on, which hides where it leads. The proxy has to be off until the name works.
+	EndpointProblem_ENDPOINT_PROBLEM_PROXIED EndpointProblem = 8
+	// The record is right, and the name has no certificate yet.
+	EndpointProblem_ENDPOINT_PROBLEM_CERTIFICATE EndpointProblem = 9
+	// The record is right, and the domain's CAA records forbid the certificate.
+	EndpointProblem_ENDPOINT_PROBLEM_CAA EndpointProblem = 10
+	// The record is right, and Cloudflare, which answers for Pug's names, doesn't take this one.
+	EndpointProblem_ENDPOINT_PROBLEM_NAME_REFUSED EndpointProblem = 11
 )
 
 // Enum value maps for EndpointProblem.
 var (
 	EndpointProblem_name = map[int32]string{
-		0: "ENDPOINT_PROBLEM_UNSPECIFIED",
-		1: "ENDPOINT_PROBLEM_UNREACHABLE",
-		2: "ENDPOINT_PROBLEM_REFUSED",
-		3: "ENDPOINT_PROBLEM_OTHER_ANSWER",
-		4: "ENDPOINT_PROBLEM_OTHER_PUG",
-		5: "ENDPOINT_PROBLEM_NO_VISITOR",
+		0:  "ENDPOINT_PROBLEM_UNSPECIFIED",
+		1:  "ENDPOINT_PROBLEM_UNREACHABLE",
+		2:  "ENDPOINT_PROBLEM_REFUSED",
+		3:  "ENDPOINT_PROBLEM_OTHER_ANSWER",
+		4:  "ENDPOINT_PROBLEM_OTHER_PUG",
+		5:  "ENDPOINT_PROBLEM_NO_VISITOR",
+		6:  "ENDPOINT_PROBLEM_NO_RECORD",
+		7:  "ENDPOINT_PROBLEM_OTHER_TARGET",
+		8:  "ENDPOINT_PROBLEM_PROXIED",
+		9:  "ENDPOINT_PROBLEM_CERTIFICATE",
+		10: "ENDPOINT_PROBLEM_CAA",
+		11: "ENDPOINT_PROBLEM_NAME_REFUSED",
 	}
 	EndpointProblem_value = map[string]int32{
 		"ENDPOINT_PROBLEM_UNSPECIFIED":  0,
@@ -116,6 +185,12 @@ var (
 		"ENDPOINT_PROBLEM_OTHER_ANSWER": 3,
 		"ENDPOINT_PROBLEM_OTHER_PUG":    4,
 		"ENDPOINT_PROBLEM_NO_VISITOR":   5,
+		"ENDPOINT_PROBLEM_NO_RECORD":    6,
+		"ENDPOINT_PROBLEM_OTHER_TARGET": 7,
+		"ENDPOINT_PROBLEM_PROXIED":      8,
+		"ENDPOINT_PROBLEM_CERTIFICATE":  9,
+		"ENDPOINT_PROBLEM_CAA":          10,
+		"ENDPOINT_PROBLEM_NAME_REFUSED": 11,
 	}
 )
 
@@ -130,11 +205,11 @@ func (x EndpointProblem) String() string {
 }
 
 func (EndpointProblem) Descriptor() protoreflect.EnumDescriptor {
-	return file_dashboard_endpoints_v1_endpoints_proto_enumTypes[1].Descriptor()
+	return file_dashboard_endpoints_v1_endpoints_proto_enumTypes[2].Descriptor()
 }
 
 func (EndpointProblem) Type() protoreflect.EnumType {
-	return &file_dashboard_endpoints_v1_endpoints_proto_enumTypes[1]
+	return &file_dashboard_endpoints_v1_endpoints_proto_enumTypes[2]
 }
 
 func (x EndpointProblem) Number() protoreflect.EnumNumber {
@@ -189,6 +264,7 @@ type ListResponse struct {
 	xxx_hidden_Endpoints     *[]*Endpoint           `protobuf:"bytes,1,rep,name=endpoints"`
 	xxx_hidden_UnlistedProxy bool                   `protobuf:"varint,2,opt,name=unlisted_proxy,json=unlistedProxy"`
 	xxx_hidden_RegularChecks bool                   `protobuf:"varint,3,opt,name=regular_checks,json=regularChecks"`
+	xxx_hidden_NamesEnabled  bool                   `protobuf:"varint,4,opt,name=names_enabled,json=namesEnabled"`
 	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
 	XXX_presence             [1]uint32
 	unknownFields            protoimpl.UnknownFields
@@ -243,18 +319,30 @@ func (x *ListResponse) GetRegularChecks() bool {
 	return false
 }
 
+func (x *ListResponse) GetNamesEnabled() bool {
+	if x != nil {
+		return x.xxx_hidden_NamesEnabled
+	}
+	return false
+}
+
 func (x *ListResponse) SetEndpoints(v []*Endpoint) {
 	x.xxx_hidden_Endpoints = &v
 }
 
 func (x *ListResponse) SetUnlistedProxy(v bool) {
 	x.xxx_hidden_UnlistedProxy = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
 }
 
 func (x *ListResponse) SetRegularChecks(v bool) {
 	x.xxx_hidden_RegularChecks = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *ListResponse) SetNamesEnabled(v bool) {
+	x.xxx_hidden_NamesEnabled = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
 }
 
 func (x *ListResponse) HasUnlistedProxy() bool {
@@ -271,6 +359,13 @@ func (x *ListResponse) HasRegularChecks() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
+func (x *ListResponse) HasNamesEnabled() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
 func (x *ListResponse) ClearUnlistedProxy() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
 	x.xxx_hidden_UnlistedProxy = false
@@ -281,16 +376,23 @@ func (x *ListResponse) ClearRegularChecks() {
 	x.xxx_hidden_RegularChecks = false
 }
 
+func (x *ListResponse) ClearNamesEnabled() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_NamesEnabled = false
+}
+
 type ListResponse_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	Endpoints []*Endpoint
-	// Whether the project has no endpoint, but got events through a proxy in the last day. Until it is entered, Pug takes the
+	// Whether the project has no proxy here, but got events through one in the last day. Until it is entered, Pug takes the
 	// proxy for the visitor, as after Delete. This doesn't say where the proxy runs, since anybody could make that up.
 	UnlistedProxy *bool
 	// Whether Pug calls the endpoints by itself every few minutes, and emails people about them. It is false when the job that
 	// does this hasn't run in the last hour, as on a server where nobody has set it up.
 	RegularChecks *bool
+	// Whether names can be entered here. It is false on a server where nobody has set up what they need.
+	NamesEnabled *bool
 }
 
 func (b0 ListResponse_builder) Build() *ListResponse {
@@ -299,12 +401,16 @@ func (b0 ListResponse_builder) Build() *ListResponse {
 	_, _ = b, x
 	x.xxx_hidden_Endpoints = &b.Endpoints
 	if b.UnlistedProxy != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
 		x.xxx_hidden_UnlistedProxy = *b.UnlistedProxy
 	}
 	if b.RegularChecks != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
 		x.xxx_hidden_RegularChecks = *b.RegularChecks
+	}
+	if b.NamesEnabled != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_NamesEnabled = *b.NamesEnabled
 	}
 	return m0
 }
@@ -312,6 +418,7 @@ func (b0 ListResponse_builder) Build() *ListResponse {
 type CreateRequest struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Address     *string                `protobuf:"bytes,1,opt,name=address"`
+	xxx_hidden_Kind        EndpointKind           `protobuf:"varint,2,opt,name=kind,enum=dashboard.endpoints.v1.EndpointKind"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -353,9 +460,23 @@ func (x *CreateRequest) GetAddress() string {
 	return ""
 }
 
+func (x *CreateRequest) GetKind() EndpointKind {
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 1) {
+			return x.xxx_hidden_Kind
+		}
+	}
+	return EndpointKind_ENDPOINT_KIND_UNSPECIFIED
+}
+
 func (x *CreateRequest) SetAddress(v string) {
 	x.xxx_hidden_Address = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *CreateRequest) SetKind(v EndpointKind) {
+	x.xxx_hidden_Kind = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
 }
 
 func (x *CreateRequest) HasAddress() bool {
@@ -365,17 +486,32 @@ func (x *CreateRequest) HasAddress() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
 }
 
+func (x *CreateRequest) HasKind() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
 func (x *CreateRequest) ClearAddress() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Address = nil
 }
 
+func (x *CreateRequest) ClearKind() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Kind = EndpointKind_ENDPOINT_KIND_UNSPECIFIED
+}
+
 type CreateRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// Where the proxy runs, with or without https://, as www.example.com/data. It needs a path: a proxy for all of a site
-	// would answer in place of its pages.
+	// Where a proxy runs, with or without https://, as www.example.com/data. It needs a path: a proxy for all of a site would
+	// answer in place of its pages. Or a name, as data.example.com. It has to be below the customer's domain and can't start
+	// with www., since the site is there.
 	Address *string
+	// What address is. Unspecified means a proxy.
+	Kind *EndpointKind
 }
 
 func (b0 CreateRequest_builder) Build() *CreateRequest {
@@ -383,8 +519,12 @@ func (b0 CreateRequest_builder) Build() *CreateRequest {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Address != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
 		x.xxx_hidden_Address = b.Address
+	}
+	if b.Kind != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Kind = *b.Kind
 	}
 	return m0
 }
@@ -724,7 +864,7 @@ func (b0 DeleteResponse_builder) Build() *DeleteResponse {
 	return m0
 }
 
-// A proxy on the customer's own site.
+// A proxy on the customer's own site, or a name on their domain.
 type Endpoint struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
@@ -735,6 +875,9 @@ type Endpoint struct {
 	xxx_hidden_EventTime   *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=event_time,json=eventTime"`
 	xxx_hidden_Proxy       *string                `protobuf:"bytes,7,opt,name=proxy"`
 	xxx_hidden_CreateTime  *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=create_time,json=createTime"`
+	xxx_hidden_Kind        EndpointKind           `protobuf:"varint,9,opt,name=kind,enum=dashboard.endpoints.v1.EndpointKind"`
+	xxx_hidden_Target      *string                `protobuf:"bytes,10,opt,name=target"`
+	xxx_hidden_FoundTarget *string                `protobuf:"bytes,11,opt,name=found_target,json=foundTarget"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -835,24 +978,53 @@ func (x *Endpoint) GetCreateTime() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *Endpoint) GetKind() EndpointKind {
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 8) {
+			return x.xxx_hidden_Kind
+		}
+	}
+	return EndpointKind_ENDPOINT_KIND_UNSPECIFIED
+}
+
+func (x *Endpoint) GetTarget() string {
+	if x != nil {
+		if x.xxx_hidden_Target != nil {
+			return *x.xxx_hidden_Target
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *Endpoint) GetFoundTarget() string {
+	if x != nil {
+		if x.xxx_hidden_FoundTarget != nil {
+			return *x.xxx_hidden_FoundTarget
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *Endpoint) SetId(v string) {
 	x.xxx_hidden_Id = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 11)
 }
 
 func (x *Endpoint) SetAddress(v string) {
 	x.xxx_hidden_Address = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 11)
 }
 
 func (x *Endpoint) SetState(v EndpointState) {
 	x.xxx_hidden_State = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 11)
 }
 
 func (x *Endpoint) SetProblem(v EndpointProblem) {
 	x.xxx_hidden_Problem = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 11)
 }
 
 func (x *Endpoint) SetProblemTime(v *timestamppb.Timestamp) {
@@ -865,11 +1037,26 @@ func (x *Endpoint) SetEventTime(v *timestamppb.Timestamp) {
 
 func (x *Endpoint) SetProxy(v string) {
 	x.xxx_hidden_Proxy = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 11)
 }
 
 func (x *Endpoint) SetCreateTime(v *timestamppb.Timestamp) {
 	x.xxx_hidden_CreateTime = v
+}
+
+func (x *Endpoint) SetKind(v EndpointKind) {
+	x.xxx_hidden_Kind = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 11)
+}
+
+func (x *Endpoint) SetTarget(v string) {
+	x.xxx_hidden_Target = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 11)
+}
+
+func (x *Endpoint) SetFoundTarget(v string) {
+	x.xxx_hidden_FoundTarget = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 11)
 }
 
 func (x *Endpoint) HasId() bool {
@@ -928,6 +1115,27 @@ func (x *Endpoint) HasCreateTime() bool {
 	return x.xxx_hidden_CreateTime != nil
 }
 
+func (x *Endpoint) HasKind() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
+}
+
+func (x *Endpoint) HasTarget() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 9)
+}
+
+func (x *Endpoint) HasFoundTarget() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 10)
+}
+
 func (x *Endpoint) ClearId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Id = nil
@@ -965,11 +1173,26 @@ func (x *Endpoint) ClearCreateTime() {
 	x.xxx_hidden_CreateTime = nil
 }
 
+func (x *Endpoint) ClearKind() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
+	x.xxx_hidden_Kind = EndpointKind_ENDPOINT_KIND_UNSPECIFIED
+}
+
+func (x *Endpoint) ClearTarget() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 9)
+	x.xxx_hidden_Target = nil
+}
+
+func (x *Endpoint) ClearFoundTarget() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 10)
+	x.xxx_hidden_FoundTarget = nil
+}
+
 type Endpoint_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	Id *string
-	// Host and path, as www.example.com/data. The host is in small letters.
+	// A proxy's host and path, as www.example.com/data, or a name, as data.example.com. The host is in small letters.
 	Address *string
 	State   *EndpointState
 	// What Pug's last call to it found. Absent after a right answer and before the first call.
@@ -981,6 +1204,12 @@ type Endpoint_builder struct {
 	// The kind of proxy and its version, as cloudflare/1. Absent until it has said so.
 	Proxy      *string
 	CreateTime *timestamppb.Timestamp
+	Kind       *EndpointKind
+	// Where a name's DNS record has to lead: a CNAME record at address with this value. Absent for a proxy.
+	Target *string
+	// Where that record led instead when Pug last looked: a name, or an address. Absent for a proxy, when there was no record,
+	// and when it was hidden.
+	FoundTarget *string
 }
 
 func (b0 Endpoint_builder) Build() *Endpoint {
@@ -988,28 +1217,40 @@ func (b0 Endpoint_builder) Build() *Endpoint {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Id != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 11)
 		x.xxx_hidden_Id = b.Id
 	}
 	if b.Address != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 11)
 		x.xxx_hidden_Address = b.Address
 	}
 	if b.State != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 11)
 		x.xxx_hidden_State = *b.State
 	}
 	if b.Problem != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 11)
 		x.xxx_hidden_Problem = *b.Problem
 	}
 	x.xxx_hidden_ProblemTime = b.ProblemTime
 	x.xxx_hidden_EventTime = b.EventTime
 	if b.Proxy != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 11)
 		x.xxx_hidden_Proxy = b.Proxy
 	}
 	x.xxx_hidden_CreateTime = b.CreateTime
+	if b.Kind != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 11)
+		x.xxx_hidden_Kind = *b.Kind
+	}
+	if b.Target != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 11)
+		x.xxx_hidden_Target = b.Target
+	}
+	if b.FoundTarget != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 11)
+		x.xxx_hidden_FoundTarget = b.FoundTarget
+	}
 	return m0
 }
 
@@ -1018,13 +1259,15 @@ var File_dashboard_endpoints_v1_endpoints_proto protoreflect.FileDescriptor
 const file_dashboard_endpoints_v1_endpoints_proto_rawDesc = "" +
 	"\n" +
 	"&dashboard/endpoints/v1/endpoints.proto\x12\x16dashboard.endpoints.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x0f\n" +
-	"\vListRequestX\x02\"\x9e\x01\n" +
+	"\vListRequestX\x02\"\xc3\x01\n" +
 	"\fListResponse\x12>\n" +
 	"\tendpoints\x18\x01 \x03(\v2 .dashboard.endpoints.v1.EndpointR\tendpoints\x12%\n" +
 	"\x0eunlisted_proxy\x18\x02 \x01(\bR\runlistedProxy\x12%\n" +
-	"\x0eregular_checks\x18\x03 \x01(\bR\rregularChecksX\x02\"8\n" +
+	"\x0eregular_checks\x18\x03 \x01(\bR\rregularChecks\x12#\n" +
+	"\rnames_enabled\x18\x04 \x01(\bR\fnamesEnabledX\x02\"|\n" +
 	"\rCreateRequest\x12%\n" +
-	"\aaddress\x18\x01 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\x18\xf4\x03R\aaddressX\x02\"P\n" +
+	"\aaddress\x18\x01 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\x18\xf4\x03R\aaddress\x12B\n" +
+	"\x04kind\x18\x02 \x01(\x0e2$.dashboard.endpoints.v1.EndpointKindB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04kindX\x02\"P\n" +
 	"\x0eCreateResponse\x12<\n" +
 	"\bendpoint\x18\x01 \x01(\v2 .dashboard.endpoints.v1.EndpointR\bendpointX\x02\":\n" +
 	"\fCheckRequest\x12(\n" +
@@ -1033,7 +1276,7 @@ const file_dashboard_endpoints_v1_endpoints_proto_rawDesc = "" +
 	"\bendpoint\x18\x01 \x01(\v2 .dashboard.endpoints.v1.EndpointR\bendpointX\x02\";\n" +
 	"\rDeleteRequest\x12(\n" +
 	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02idX\x02\"\x12\n" +
-	"\x0eDeleteResponseX\x02\"\x83\x03\n" +
+	"\x0eDeleteResponseX\x02\"\xf8\x03\n" +
 	"\bEndpoint\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\aaddress\x18\x02 \x01(\tR\aaddress\x12;\n" +
@@ -1044,65 +1287,84 @@ const file_dashboard_endpoints_v1_endpoints_proto_rawDesc = "" +
 	"event_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\teventTime\x12\x14\n" +
 	"\x05proxy\x18\a \x01(\tR\x05proxy\x12;\n" +
 	"\vcreate_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"createTimeX\x02*\xb8\x01\n" +
+	"createTime\x128\n" +
+	"\x04kind\x18\t \x01(\x0e2$.dashboard.endpoints.v1.EndpointKindR\x04kind\x12\x16\n" +
+	"\x06target\x18\n" +
+	" \x01(\tR\x06target\x12!\n" +
+	"\ffound_target\x18\v \x01(\tR\vfoundTargetX\x02*`\n" +
+	"\fEndpointKind\x12\x1d\n" +
+	"\x19ENDPOINT_KIND_UNSPECIFIED\x10\x00\x12\x17\n" +
+	"\x13ENDPOINT_KIND_PROXY\x10\x01\x12\x16\n" +
+	"\x12ENDPOINT_KIND_NAME\x10\x020\x02*\xd5\x01\n" +
 	"\rEndpointState\x12\x1e\n" +
 	"\x1aENDPOINT_STATE_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16ENDPOINT_STATE_WAITING\x10\x01\x12\x18\n" +
 	"\x14ENDPOINT_STATE_READY\x10\x02\x12\x1a\n" +
 	"\x16ENDPOINT_STATE_WORKING\x10\x03\x12\x18\n" +
 	"\x14ENDPOINT_STATE_QUIET\x10\x04\x12\x19\n" +
-	"\x15ENDPOINT_STATE_BROKEN\x10\x050\x02*\xd9\x01\n" +
+	"\x15ENDPOINT_STATE_BROKEN\x10\x05\x12\x1b\n" +
+	"\x17ENDPOINT_STATE_SECURING\x10\x060\x02*\x99\x03\n" +
 	"\x0fEndpointProblem\x12 \n" +
 	"\x1cENDPOINT_PROBLEM_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cENDPOINT_PROBLEM_UNREACHABLE\x10\x01\x12\x1c\n" +
 	"\x18ENDPOINT_PROBLEM_REFUSED\x10\x02\x12!\n" +
 	"\x1dENDPOINT_PROBLEM_OTHER_ANSWER\x10\x03\x12\x1e\n" +
 	"\x1aENDPOINT_PROBLEM_OTHER_PUG\x10\x04\x12\x1f\n" +
-	"\x1bENDPOINT_PROBLEM_NO_VISITOR\x10\x050\x022\xed\x02\n" +
+	"\x1bENDPOINT_PROBLEM_NO_VISITOR\x10\x05\x12\x1e\n" +
+	"\x1aENDPOINT_PROBLEM_NO_RECORD\x10\x06\x12!\n" +
+	"\x1dENDPOINT_PROBLEM_OTHER_TARGET\x10\a\x12\x1c\n" +
+	"\x18ENDPOINT_PROBLEM_PROXIED\x10\b\x12 \n" +
+	"\x1cENDPOINT_PROBLEM_CERTIFICATE\x10\t\x12\x18\n" +
+	"\x14ENDPOINT_PROBLEM_CAA\x10\n" +
+	"\x12!\n" +
+	"\x1dENDPOINT_PROBLEM_NAME_REFUSED\x10\v0\x022\xed\x02\n" +
 	"\x10EndpointsService\x12Q\n" +
 	"\x04List\x12#.dashboard.endpoints.v1.ListRequest\x1a$.dashboard.endpoints.v1.ListResponse\x12W\n" +
 	"\x06Create\x12%.dashboard.endpoints.v1.CreateRequest\x1a&.dashboard.endpoints.v1.CreateResponse\x12T\n" +
 	"\x05Check\x12$.dashboard.endpoints.v1.CheckRequest\x1a%.dashboard.endpoints.v1.CheckResponse\x12W\n" +
 	"\x06Delete\x12%.dashboard.endpoints.v1.DeleteRequest\x1a&.dashboard.endpoints.v1.DeleteResponseBWZKgithub.com/pug-sh/pug/internal/gen/proto/dashboard/endpoints/v1;endpointsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
-var file_dashboard_endpoints_v1_endpoints_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_dashboard_endpoints_v1_endpoints_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
 var file_dashboard_endpoints_v1_endpoints_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_dashboard_endpoints_v1_endpoints_proto_goTypes = []any{
-	(EndpointState)(0),            // 0: dashboard.endpoints.v1.EndpointState
-	(EndpointProblem)(0),          // 1: dashboard.endpoints.v1.EndpointProblem
-	(*ListRequest)(nil),           // 2: dashboard.endpoints.v1.ListRequest
-	(*ListResponse)(nil),          // 3: dashboard.endpoints.v1.ListResponse
-	(*CreateRequest)(nil),         // 4: dashboard.endpoints.v1.CreateRequest
-	(*CreateResponse)(nil),        // 5: dashboard.endpoints.v1.CreateResponse
-	(*CheckRequest)(nil),          // 6: dashboard.endpoints.v1.CheckRequest
-	(*CheckResponse)(nil),         // 7: dashboard.endpoints.v1.CheckResponse
-	(*DeleteRequest)(nil),         // 8: dashboard.endpoints.v1.DeleteRequest
-	(*DeleteResponse)(nil),        // 9: dashboard.endpoints.v1.DeleteResponse
-	(*Endpoint)(nil),              // 10: dashboard.endpoints.v1.Endpoint
-	(*timestamppb.Timestamp)(nil), // 11: google.protobuf.Timestamp
+	(EndpointKind)(0),             // 0: dashboard.endpoints.v1.EndpointKind
+	(EndpointState)(0),            // 1: dashboard.endpoints.v1.EndpointState
+	(EndpointProblem)(0),          // 2: dashboard.endpoints.v1.EndpointProblem
+	(*ListRequest)(nil),           // 3: dashboard.endpoints.v1.ListRequest
+	(*ListResponse)(nil),          // 4: dashboard.endpoints.v1.ListResponse
+	(*CreateRequest)(nil),         // 5: dashboard.endpoints.v1.CreateRequest
+	(*CreateResponse)(nil),        // 6: dashboard.endpoints.v1.CreateResponse
+	(*CheckRequest)(nil),          // 7: dashboard.endpoints.v1.CheckRequest
+	(*CheckResponse)(nil),         // 8: dashboard.endpoints.v1.CheckResponse
+	(*DeleteRequest)(nil),         // 9: dashboard.endpoints.v1.DeleteRequest
+	(*DeleteResponse)(nil),        // 10: dashboard.endpoints.v1.DeleteResponse
+	(*Endpoint)(nil),              // 11: dashboard.endpoints.v1.Endpoint
+	(*timestamppb.Timestamp)(nil), // 12: google.protobuf.Timestamp
 }
 var file_dashboard_endpoints_v1_endpoints_proto_depIdxs = []int32{
-	10, // 0: dashboard.endpoints.v1.ListResponse.endpoints:type_name -> dashboard.endpoints.v1.Endpoint
-	10, // 1: dashboard.endpoints.v1.CreateResponse.endpoint:type_name -> dashboard.endpoints.v1.Endpoint
-	10, // 2: dashboard.endpoints.v1.CheckResponse.endpoint:type_name -> dashboard.endpoints.v1.Endpoint
-	0,  // 3: dashboard.endpoints.v1.Endpoint.state:type_name -> dashboard.endpoints.v1.EndpointState
-	1,  // 4: dashboard.endpoints.v1.Endpoint.problem:type_name -> dashboard.endpoints.v1.EndpointProblem
-	11, // 5: dashboard.endpoints.v1.Endpoint.problem_time:type_name -> google.protobuf.Timestamp
-	11, // 6: dashboard.endpoints.v1.Endpoint.event_time:type_name -> google.protobuf.Timestamp
-	11, // 7: dashboard.endpoints.v1.Endpoint.create_time:type_name -> google.protobuf.Timestamp
-	2,  // 8: dashboard.endpoints.v1.EndpointsService.List:input_type -> dashboard.endpoints.v1.ListRequest
-	4,  // 9: dashboard.endpoints.v1.EndpointsService.Create:input_type -> dashboard.endpoints.v1.CreateRequest
-	6,  // 10: dashboard.endpoints.v1.EndpointsService.Check:input_type -> dashboard.endpoints.v1.CheckRequest
-	8,  // 11: dashboard.endpoints.v1.EndpointsService.Delete:input_type -> dashboard.endpoints.v1.DeleteRequest
-	3,  // 12: dashboard.endpoints.v1.EndpointsService.List:output_type -> dashboard.endpoints.v1.ListResponse
-	5,  // 13: dashboard.endpoints.v1.EndpointsService.Create:output_type -> dashboard.endpoints.v1.CreateResponse
-	7,  // 14: dashboard.endpoints.v1.EndpointsService.Check:output_type -> dashboard.endpoints.v1.CheckResponse
-	9,  // 15: dashboard.endpoints.v1.EndpointsService.Delete:output_type -> dashboard.endpoints.v1.DeleteResponse
-	12, // [12:16] is the sub-list for method output_type
-	8,  // [8:12] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	11, // 0: dashboard.endpoints.v1.ListResponse.endpoints:type_name -> dashboard.endpoints.v1.Endpoint
+	0,  // 1: dashboard.endpoints.v1.CreateRequest.kind:type_name -> dashboard.endpoints.v1.EndpointKind
+	11, // 2: dashboard.endpoints.v1.CreateResponse.endpoint:type_name -> dashboard.endpoints.v1.Endpoint
+	11, // 3: dashboard.endpoints.v1.CheckResponse.endpoint:type_name -> dashboard.endpoints.v1.Endpoint
+	1,  // 4: dashboard.endpoints.v1.Endpoint.state:type_name -> dashboard.endpoints.v1.EndpointState
+	2,  // 5: dashboard.endpoints.v1.Endpoint.problem:type_name -> dashboard.endpoints.v1.EndpointProblem
+	12, // 6: dashboard.endpoints.v1.Endpoint.problem_time:type_name -> google.protobuf.Timestamp
+	12, // 7: dashboard.endpoints.v1.Endpoint.event_time:type_name -> google.protobuf.Timestamp
+	12, // 8: dashboard.endpoints.v1.Endpoint.create_time:type_name -> google.protobuf.Timestamp
+	0,  // 9: dashboard.endpoints.v1.Endpoint.kind:type_name -> dashboard.endpoints.v1.EndpointKind
+	3,  // 10: dashboard.endpoints.v1.EndpointsService.List:input_type -> dashboard.endpoints.v1.ListRequest
+	5,  // 11: dashboard.endpoints.v1.EndpointsService.Create:input_type -> dashboard.endpoints.v1.CreateRequest
+	7,  // 12: dashboard.endpoints.v1.EndpointsService.Check:input_type -> dashboard.endpoints.v1.CheckRequest
+	9,  // 13: dashboard.endpoints.v1.EndpointsService.Delete:input_type -> dashboard.endpoints.v1.DeleteRequest
+	4,  // 14: dashboard.endpoints.v1.EndpointsService.List:output_type -> dashboard.endpoints.v1.ListResponse
+	6,  // 15: dashboard.endpoints.v1.EndpointsService.Create:output_type -> dashboard.endpoints.v1.CreateResponse
+	8,  // 16: dashboard.endpoints.v1.EndpointsService.Check:output_type -> dashboard.endpoints.v1.CheckResponse
+	10, // 17: dashboard.endpoints.v1.EndpointsService.Delete:output_type -> dashboard.endpoints.v1.DeleteResponse
+	14, // [14:18] is the sub-list for method output_type
+	10, // [10:14] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_dashboard_endpoints_v1_endpoints_proto_init() }
@@ -1115,7 +1377,7 @@ func file_dashboard_endpoints_v1_endpoints_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_dashboard_endpoints_v1_endpoints_proto_rawDesc), len(file_dashboard_endpoints_v1_endpoints_proto_rawDesc)),
-			NumEnums:      2,
+			NumEnums:      3,
 			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,

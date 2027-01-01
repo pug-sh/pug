@@ -51,6 +51,7 @@ func (s *Server) List(ctx context.Context, _ *connect.Request[endpointsv1.ListRe
 	}
 	return connect.NewResponse(endpointsv1.ListResponse_builder{
 		Endpoints: answer, UnlistedProxy: proto.Bool(unlisted), RegularChecks: proto.Bool(now.Sub(passed) < passesLast),
+		NamesEnabled: proto.Bool(s.service.RunsNames()),
 	}.Build()), nil
 }
 
@@ -63,7 +64,12 @@ func (s *Server) Create(ctx context.Context, req *connect.Request[endpointsv1.Cr
 	if err != nil {
 		return nil, err
 	}
-	created, err := s.service.Create(ctx, principal.Project.ID, caller.Customer.ID, req.Msg.GetAddress())
+	var created coreendpoints.Endpoint
+	if req.Msg.GetKind() == endpointsv1.EndpointKind_ENDPOINT_KIND_NAME {
+		created, err = s.service.CreateName(ctx, principal.Project, caller.Customer.ID, req.Msg.GetAddress())
+	} else {
+		created, err = s.service.Create(ctx, principal.Project.ID, caller.Customer.ID, req.Msg.GetAddress())
+	}
 	if err != nil {
 		return nil, endpointError(err)
 	}
@@ -98,11 +104,12 @@ func (s *Server) Delete(ctx context.Context, req *connect.Request[endpointsv1.De
 }
 
 var states = map[coreendpoints.State]endpointsv1.EndpointState{
-	coreendpoints.Waiting: endpointsv1.EndpointState_ENDPOINT_STATE_WAITING,
-	coreendpoints.Ready:   endpointsv1.EndpointState_ENDPOINT_STATE_READY,
-	coreendpoints.Working: endpointsv1.EndpointState_ENDPOINT_STATE_WORKING,
-	coreendpoints.Quiet:   endpointsv1.EndpointState_ENDPOINT_STATE_QUIET,
-	coreendpoints.Broken:  endpointsv1.EndpointState_ENDPOINT_STATE_BROKEN,
+	coreendpoints.Waiting:  endpointsv1.EndpointState_ENDPOINT_STATE_WAITING,
+	coreendpoints.Ready:    endpointsv1.EndpointState_ENDPOINT_STATE_READY,
+	coreendpoints.Working:  endpointsv1.EndpointState_ENDPOINT_STATE_WORKING,
+	coreendpoints.Quiet:    endpointsv1.EndpointState_ENDPOINT_STATE_QUIET,
+	coreendpoints.Broken:   endpointsv1.EndpointState_ENDPOINT_STATE_BROKEN,
+	coreendpoints.Securing: endpointsv1.EndpointState_ENDPOINT_STATE_SECURING,
 }
 
 var problems = map[coreendpoints.Problem]endpointsv1.EndpointProblem{
@@ -111,16 +118,29 @@ var problems = map[coreendpoints.Problem]endpointsv1.EndpointProblem{
 	coreendpoints.ProblemOtherAnswer: endpointsv1.EndpointProblem_ENDPOINT_PROBLEM_OTHER_ANSWER,
 	coreendpoints.ProblemOtherPug:    endpointsv1.EndpointProblem_ENDPOINT_PROBLEM_OTHER_PUG,
 	coreendpoints.ProblemNoVisitor:   endpointsv1.EndpointProblem_ENDPOINT_PROBLEM_NO_VISITOR,
+	coreendpoints.ProblemNoRecord:    endpointsv1.EndpointProblem_ENDPOINT_PROBLEM_NO_RECORD,
+	coreendpoints.ProblemOtherTarget: endpointsv1.EndpointProblem_ENDPOINT_PROBLEM_OTHER_TARGET,
+	coreendpoints.ProblemProxied:     endpointsv1.EndpointProblem_ENDPOINT_PROBLEM_PROXIED,
+	coreendpoints.ProblemCertificate: endpointsv1.EndpointProblem_ENDPOINT_PROBLEM_CERTIFICATE,
+	coreendpoints.ProblemCAA:         endpointsv1.EndpointProblem_ENDPOINT_PROBLEM_CAA,
+	coreendpoints.ProblemNameRefused: endpointsv1.EndpointProblem_ENDPOINT_PROBLEM_NAME_REFUSED,
 }
 
 func encode(e coreendpoints.Endpoint, now time.Time) *endpointsv1.Endpoint {
 	answer := endpointsv1.Endpoint_builder{
 		Id:          proto.String(e.ID),
 		Address:     proto.String(e.Address),
+		Kind:        endpointsv1.EndpointKind_ENDPOINT_KIND_PROXY.Enum(),
 		State:       states[e.State(now)].Enum(),
 		ProblemTime: timeOrNone(e.ProblemTime),
 		EventTime:   timeOrNone(e.EventTime),
 		CreateTime:  timeOrNone(e.CreateTime),
+	}
+	if e.Target != "" {
+		answer.Kind, answer.Target = endpointsv1.EndpointKind_ENDPOINT_KIND_NAME.Enum(), proto.String(e.Target)
+	}
+	if e.FoundTarget != "" {
+		answer.FoundTarget = proto.String(e.FoundTarget)
 	}
 	if e.Problem != "" {
 		answer.Problem = problems[e.Problem].Enum()
@@ -144,13 +164,22 @@ func endpointError(err error) error {
 	case errors.Is(err, coreendpoints.ErrAddress):
 		return apperr.Invalid(apperr.ReasonEndpointAddressInvalid,
 			"Enter the address where the proxy runs, with its path, such as www.example.com/data. It has to answer over https.")
+	case errors.Is(err, coreendpoints.ErrName):
+		return apperr.Invalid(apperr.ReasonEndpointAddressInvalid,
+			"Enter a name below your domain, without a path, such as data.example.com. It can't be one where your site is, such as www.example.com.")
+	case errors.Is(err, coreendpoints.ErrNoNames):
+		return apperr.Invalid(apperr.ReasonEndpointAddressInvalid,
+			"This server runs no names on your domain. Enter the address of a proxy instead, such as www.example.com/data.")
 	case errors.Is(err, coreendpoints.ErrNotFound):
 		return apperr.NotFound(apperr.ReasonEndpointNotFound, "This project has no such endpoint.")
 	case errors.Is(err, coreendpoints.ErrTaken):
 		return apperr.AlreadyExists(apperr.ReasonEndpointTaken, "This project already has an endpoint at this address.")
 	case errors.Is(err, coreendpoints.ErrLimit):
 		return apperr.FailedPrecondition(apperr.ReasonEndpointLimitReached, fmt.Sprintf(
-			"This project already has %d endpoints, the most it can have. Delete one to make room.", coreendpoints.MaxPerProject))
+			"This project already has %d proxies, the most it can have. Delete one to make room.", coreendpoints.MaxPerProject))
+	case errors.Is(err, coreendpoints.ErrNameLimit):
+		return apperr.FailedPrecondition(apperr.ReasonEndpointLimitReached, fmt.Sprintf(
+			"Your organization already has %d names, the most it can have. Delete one to make room.", coreendpoints.MaxNames))
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return rpc.ConnectCtxErr(err)
 	default:
