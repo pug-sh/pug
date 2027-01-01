@@ -247,6 +247,8 @@ times. Left out is:
 - What a site or an app sends of itself, and what doesn't say what somebody did: `goals.NotSuggested`,
   `goals.ComesByItself` and `silent`. So are buttons, pages and screens without a name, and any with an
   email address in it.
+- What came while they were away, such as a renewal (`events.passive`). A page view with that mark isn't
+  coming or coming back either.
 - Signing in and out, which only leads to what somebody wanted, and buttons that only answer or go on, such
   as "OK" and "Next" (`signingIn`, `onlyAnswers`). Pug knows these words in English only. A cookie banner's
   buttons are known by their `id` and `class`, in any language (`cookieBanner`).

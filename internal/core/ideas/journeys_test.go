@@ -140,7 +140,11 @@ func TestWhoCameBack(t *testing.T) {
 		},
 		{
 			name: "only a server's event later",
-			did:  []testutil.Event{sees("ada", at(10, 9, 0), "/"), acts("ada", at(18, 9, 0), "invoice_paid")},
+			did:  []testutil.Event{sees("ada", at(10, 9, 0), "/"), acts("ada", at(18, 9, 0), "account_imported")},
+		},
+		{
+			name: "a page that opened by itself later",
+			did:  []testutil.Event{sees("ada", at(10, 9, 0), "/"), with(sees("ada", at(18, 9, 0), "/"), autoprop.PropPassive, "true")},
 		},
 		{
 			name: "a bot later",
@@ -258,6 +262,14 @@ func TestFirstDays(t *testing.T) {
 			},
 			want: []string{"10 09:00, back on 1, video_started"},
 		},
+		{
+			name: "nothing that came while they were away, by its kind or by its mark",
+			did: []testutil.Event{
+				sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 5), "product_viewed"), acts("ada", at(10, 15, 0), "support_ticket_resolved"),
+				with(acts("ada", at(10, 16, 0), "report_mailed"), autoprop.PropPassive, "true"), back,
+			},
+			want: []string{"10 09:00, back on 1, product_viewed"},
+		},
 	})
 }
 
@@ -274,7 +286,7 @@ func TestWhoReachedAnEvent(t *testing.T) {
 		{
 			name: "nothing from before they came",
 			did: []testutil.Event{
-				acts("ada", at(10, 8, 59), "invoice_paid"), sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 5), "search"), acts("ada", at(10, 9, 10), "signup"),
+				acts("ada", at(10, 8, 59), "account_imported"), sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 5), "search"), acts("ada", at(10, 9, 10), "signup"),
 			},
 			want: []string{"10 09:00, after 10m0s, search"},
 		},
@@ -513,9 +525,10 @@ func TestJourneysBesideOthers(t *testing.T) {
 	}
 	// None of these saw the tour, and there are enough of each to make it something that not everybody sees.
 	for i := range 12 {
-		bot, today, longAgo := fmt.Sprint("bot", i), fmt.Sprint("today", i), fmt.Sprint("long ago", i)
+		bot, away, today, longAgo := fmt.Sprint("bot", i), fmt.Sprint("away", i), fmt.Sprint("today", i), fmt.Sprint("long ago", i)
 		events = append(events,
 			with(sees(bot, at(24, 9, i), "/"), autoprop.PropBot, "true"),
+			with(sees(away, at(24, 9, i), "/"), autoprop.PropPassive, "true"),
 			acts(today, at(25, 9, 0), "account_imported"), sees(today, at(30, 9, i), "/"), // and may still see it
 			sees(longAgo, at(-100, 9, 0), "/"), sees(longAgo, at(1, 9, i), "/"),
 			sees("a regular", at(-100, 9, 0), "/"), sees("a regular", at(5+i, 9, 0), "/"), // who is one visitor
@@ -534,14 +547,16 @@ func TestJourneysBesideOthers(t *testing.T) {
 	}
 }
 
-// However many bots there are, or people who came back in another week, they don't take everybody else's place.
+// However many bots there are, people who came back in another week or people who only got a push since, they don't take
+// everybody else's place.
 func TestJourneysInACrowd(t *testing.T) {
 	ch := newClickHouse(t)
 	events := []testutil.Event{sees("ada", at(20, 9, 0), "/"), sees("ada", at(22, 9, 0), "/")}
 	for i := range mostLookedAt {
-		regular, bot := fmt.Sprint("regular", i), fmt.Sprint("bot", i)
+		regular, pushed, bot := fmt.Sprint("regular", i), fmt.Sprint("pushed", i), fmt.Sprint("bot", i)
 		events = append(events,
 			sees(regular, at(1, 9, 0), "/"), sees(regular, at(29, 9, 0), "/"),
+			sees(pushed, at(21, 9, 0), "/"), acts(pushed, at(23, 9, 0), "notification_received"),
 			with(sees(bot, at(2, 9, 0), "/"), autoprop.PropBot, "true"), with(sees(bot, at(29, 9, 0), "/"), autoprop.PropBot, "true"))
 	}
 	got := shows(ch).everybody(t, project(t, ch, events), comesBack(), at(30, 12, 0))
