@@ -609,7 +609,7 @@ func TestRestore_LooksAtNoneThatCameLater(t *testing.T) {
 		s.publish(t, project, newEvent())
 	}
 	_, err := s.cli(t, func(ctx context.Context, c *CLI, out *bytes.Buffer) error {
-		r := &restore{CLI: c, RestoreOptions: RestoreOptions{Since: time.Now().Add(-time.Minute)}, out: out, last: last}
+		r := &restore{CLI: c, Since: time.Now().Add(-time.Minute), out: out, last: last}
 		var sizes []int
 		var numbers []uint64
 		err := r.inGroups(ctx, func(group []*batch) error {
@@ -754,7 +754,7 @@ func TestRestore_CanBeStoppedAndRunAgain(t *testing.T) {
 // With the DLQ full, only some of the batches that fail again are in it.
 func TestSettle_KeepsWhatIsNowhereElse(t *testing.T) {
 	in := func(dlq uint64, events ...*eventsv1.Event) *batch {
-		return &batch{ref: ref{dlq: dlq}, projectID: project, events: events, verdicts: make([]verdict, len(events))}
+		return &batch{dlq: dlq, projectID: project, events: events, verdicts: make([]verdict, len(events))}
 	}
 	event := newEvent()
 	arrived, refused, lost, partly, repeat := in(1, newEvent()), in(2, event), in(3, newEvent()), in(4, newEvents(2)...), in(5, event)
