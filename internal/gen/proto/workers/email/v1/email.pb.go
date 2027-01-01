@@ -649,8 +649,8 @@ func (b0 MagicLinkPayload_builder) Build() *MagicLinkPayload {
 	return m0
 }
 
-// Tells one person how a proxy on their own site is doing
-// (docs/architecture/own-domain.md).
+// Tells one person how a proxy on their own site, or a name on their domain, is
+// doing (docs/architecture/own-domain.md).
 type EndpointNewsPayload struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Email       *string                `protobuf:"bytes,1,opt,name=email"`
@@ -663,6 +663,8 @@ type EndpointNewsPayload struct {
 	xxx_hidden_HasEvents   bool                   `protobuf:"varint,8,opt,name=has_events,json=hasEvents"`
 	xxx_hidden_Problem     *string                `protobuf:"bytes,9,opt,name=problem"`
 	xxx_hidden_StopTime    *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=stop_time,json=stopTime"`
+	xxx_hidden_Target      *string                `protobuf:"bytes,11,opt,name=target"`
+	xxx_hidden_FoundTarget *string                `protobuf:"bytes,12,opt,name=found_target,json=foundTarget"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -784,34 +786,54 @@ func (x *EndpointNewsPayload) GetStopTime() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *EndpointNewsPayload) GetTarget() string {
+	if x != nil {
+		if x.xxx_hidden_Target != nil {
+			return *x.xxx_hidden_Target
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *EndpointNewsPayload) GetFoundTarget() string {
+	if x != nil {
+		if x.xxx_hidden_FoundTarget != nil {
+			return *x.xxx_hidden_FoundTarget
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *EndpointNewsPayload) SetEmail(v string) {
 	x.xxx_hidden_Email = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 12)
 }
 
 func (x *EndpointNewsPayload) SetProjectId(v string) {
 	x.xxx_hidden_ProjectId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 12)
 }
 
 func (x *EndpointNewsPayload) SetProjectName(v string) {
 	x.xxx_hidden_ProjectName = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 12)
 }
 
 func (x *EndpointNewsPayload) SetTimeZone(v string) {
 	x.xxx_hidden_TimeZone = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 12)
 }
 
 func (x *EndpointNewsPayload) SetAddress(v string) {
 	x.xxx_hidden_Address = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 12)
 }
 
 func (x *EndpointNewsPayload) SetNews(v EndpointNews) {
 	x.xxx_hidden_News = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 12)
 }
 
 func (x *EndpointNewsPayload) SetNewsTime(v *timestamppb.Timestamp) {
@@ -820,16 +842,26 @@ func (x *EndpointNewsPayload) SetNewsTime(v *timestamppb.Timestamp) {
 
 func (x *EndpointNewsPayload) SetHasEvents(v bool) {
 	x.xxx_hidden_HasEvents = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 12)
 }
 
 func (x *EndpointNewsPayload) SetProblem(v string) {
 	x.xxx_hidden_Problem = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 12)
 }
 
 func (x *EndpointNewsPayload) SetStopTime(v *timestamppb.Timestamp) {
 	x.xxx_hidden_StopTime = v
+}
+
+func (x *EndpointNewsPayload) SetTarget(v string) {
+	x.xxx_hidden_Target = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 12)
+}
+
+func (x *EndpointNewsPayload) SetFoundTarget(v string) {
+	x.xxx_hidden_FoundTarget = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 12)
 }
 
 func (x *EndpointNewsPayload) HasEmail() bool {
@@ -902,6 +934,20 @@ func (x *EndpointNewsPayload) HasStopTime() bool {
 	return x.xxx_hidden_StopTime != nil
 }
 
+func (x *EndpointNewsPayload) HasTarget() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 10)
+}
+
+func (x *EndpointNewsPayload) HasFoundTarget() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 11)
+}
+
 func (x *EndpointNewsPayload) ClearEmail() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Email = nil
@@ -950,6 +996,16 @@ func (x *EndpointNewsPayload) ClearStopTime() {
 	x.xxx_hidden_StopTime = nil
 }
 
+func (x *EndpointNewsPayload) ClearTarget() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 10)
+	x.xxx_hidden_Target = nil
+}
+
+func (x *EndpointNewsPayload) ClearFoundTarget() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 11)
+	x.xxx_hidden_FoundTarget = nil
+}
+
 type EndpointNewsPayload_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -958,7 +1014,8 @@ type EndpointNewsPayload_builder struct {
 	ProjectName *string
 	// The project's, as Europe/Berlin. Empty means UTC.
 	TimeZone *string
-	// Host and path, as www.example.com/data.
+	// A proxy's host and path, as www.example.com/data, or a name, as
+	// data.example.com.
 	Address *string
 	News    *EndpointNews
 	// When it was news. A job that waited for a day isn't sent any more.
@@ -970,6 +1027,10 @@ type EndpointNewsPayload_builder struct {
 	// With STOPPED: since when it fails. With WORKS_AGAIN: when people heard that
 	// it had stopped.
 	StopTime *timestamppb.Timestamp
+	// Where a name's DNS record has to lead. Empty for a proxy.
+	Target *string
+	// With STOPPED: where a name's record leads instead, if that is known.
+	FoundTarget *string
 }
 
 func (b0 EndpointNewsPayload_builder) Build() *EndpointNewsPayload {
@@ -977,39 +1038,47 @@ func (b0 EndpointNewsPayload_builder) Build() *EndpointNewsPayload {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Email != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 12)
 		x.xxx_hidden_Email = b.Email
 	}
 	if b.ProjectId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 12)
 		x.xxx_hidden_ProjectId = b.ProjectId
 	}
 	if b.ProjectName != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 12)
 		x.xxx_hidden_ProjectName = b.ProjectName
 	}
 	if b.TimeZone != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 12)
 		x.xxx_hidden_TimeZone = b.TimeZone
 	}
 	if b.Address != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 12)
 		x.xxx_hidden_Address = b.Address
 	}
 	if b.News != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 12)
 		x.xxx_hidden_News = *b.News
 	}
 	x.xxx_hidden_NewsTime = b.NewsTime
 	if b.HasEvents != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 12)
 		x.xxx_hidden_HasEvents = *b.HasEvents
 	}
 	if b.Problem != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 12)
 		x.xxx_hidden_Problem = b.Problem
 	}
 	x.xxx_hidden_StopTime = b.StopTime
+	if b.Target != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 12)
+		x.xxx_hidden_Target = b.Target
+	}
+	if b.FoundTarget != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 12)
+		x.xxx_hidden_FoundTarget = b.FoundTarget
+	}
 	return m0
 }
 
@@ -1037,7 +1106,7 @@ const file_workers_email_v1_email_proto_rawDesc = "" +
 	"\x05email\x18\x01 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02`\x01R\x05email\x12\x1c\n" +
 	"\x05token\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05token\x12\x1a\n" +
-	"\blanguage\x18\x03 \x01(\tR\blanguageX\x02\"\xeb\x04\n" +
+	"\blanguage\x18\x03 \x01(\tR\blanguageX\x02\"\xa6\x05\n" +
 	"\x13EndpointNewsPayload\x12 \n" +
 	"\x05email\x18\x01 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02`\x01R\x05email\x12)\n" +
@@ -1054,7 +1123,9 @@ const file_workers_email_v1_email_proto_rawDesc = "" +
 	"has_events\x18\b \x01(\bR\thasEvents\x12\x18\n" +
 	"\aproblem\x18\t \x01(\tR\aproblem\x127\n" +
 	"\tstop_time\x18\n" +
-	" \x01(\v2\x1a.google.protobuf.TimestampR\bstopTime:\xaa\x01\xbaH\xa6\x01\x1a\xa3\x01\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\bstopTime\x12\x16\n" +
+	"\x06target\x18\v \x01(\tR\x06target\x12!\n" +
+	"\ffound_target\x18\f \x01(\tR\vfoundTarget:\xaa\x01\xbaH\xa6\x01\x1a\xa3\x01\n" +
 	"\x1fendpoint_news_payload.stop_time\x12*stop_time is required unless news is READY\x1aTthis.news == workers.email.v1.EndpointNews.ENDPOINT_NEWS_READY|| has(this.stop_time)X\x02*\x82\x01\n" +
 	"\fEndpointNews\x12\x1d\n" +
 	"\x19ENDPOINT_NEWS_UNSPECIFIED\x10\x00\x12\x17\n" +

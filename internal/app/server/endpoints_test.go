@@ -44,11 +44,13 @@ func TestNewEndpointCheck(t *testing.T) {
 	}
 }
 
-// Names on customers' domains take three settings. Without them the server starts as it always did, and with only some of them
-// it doesn't, since nobody could tell later why no name works.
+// Names on customers' domains take three settings, and the one for the SDK's files, which a site loads by its name too. Without
+// the three the server starts as it always did, and with only some of the four it doesn't, since nobody could tell later why no
+// name works.
 func TestNewEndpointCheckWithNames(t *testing.T) {
 	all := map[string]string{
 		"PUG_NAMES_DOMAIN": "names.example.net", "PUG_NAMES_CLOUDFLARE_ZONE_ID": "zone", "PUG_NAMES_CLOUDFLARE_API_TOKEN": "token",
+		"PUG_SDK_CDN_URL": "https://cdn.example.com",
 	}
 	// start starts with all settings but one. It reports whether names can be entered then.
 	start := func(t *testing.T, missing string) (bool, error) {
@@ -72,7 +74,7 @@ func TestNewEndpointCheckWithNames(t *testing.T) {
 		})
 	}
 	if runs, err := start(t, ""); err != nil || !runs {
-		t.Errorf("with all three: %v, and names can be entered: %t; want that they can", err, runs)
+		t.Errorf("with all of them: %v, and names can be entered: %t; want that they can", err, runs)
 	}
 }
 

@@ -446,6 +446,87 @@ func TestCheckNameOfAnotherOrg(t *testing.T) {
 	}
 }
 
+// With the right record and a certificate, nobody but pug is at fault when a name doesn't lead there. Behind a Cloudflare proxy
+// of the customer's own, that one may be. Either is so at once, also while pug can't ask Cloudflare again yet.
+func TestCheckNameWhoseFaultItIs(t *testing.T) {
+	i := newInternet(t)
+	e := i.createName(t, i.project, theName)
+	i.dns.has(theName + " CNAME " + e.Target)
+	i.check(t, e)
+	i.cloudflare.has(theName, "active", "active")
+	for _, tc := range []struct {
+		name   string
+		answer http.HandlerFunc
+		hidden Problem
+	}{
+		{"nobody answers", with(522, ""), ProblemUnreachable},
+		{"a firewall", with(403, ""), ProblemRefused},
+		{"a route is missing", with(404, "404 page not found"), ProblemOtherAnswer},
+		{"another pug", func(w http.ResponseWriter, r *http.Request) {
+			r.URL.Path = "/data" + r.URL.Path
+			pug(t, "another", false, "")(w, r)
+		}, ProblemOtherPug},
+	} {
+		i.site.answers(tc.answer)
+		for _, step := range []struct {
+			hidden  bool   // behind a proxy of their own
+			methods string // what pug asks Cloudflare for, and "" when it did so just before
+		}{{false, "GET"}, {true, ""}, {true, "GET"}, {false, ""}} {
+			record, want := theName+" CNAME "+e.Target, ProblemInternal
+			if step.hidden {
+				record, want = theName+" A 104.16.1.1", tc.hidden
+			}
+			i.dns.has(record)
+			i.later(t)
+			if step.methods == "" {
+				i.exec(t, "update edge_names set next_ask_time = now() + interval '20 seconds'")
+			}
+			i.cloudflare.took()
+			got, err := i.Check(t.Context(), i.project, i.customer, e.ID)
+			if methods, _ := i.cloudflare.took(); got.Problem != want || err != nil || methods != step.methods {
+				t.Errorf("%s, %+v: %q, %v after %q; want %q", tc.name, step, got.Problem, err, methods, want)
+			}
+		}
+	}
+}
+
+// Pug promises its customers that it sets no cookies on their domain, and what is in front of pug might, also with an error.
+func TestCheckNameReportsCookies(t *testing.T) {
+	i := newInternet(t)
+	e := i.createName(t, i.project, theName)
+	right, hidden := theName+" CNAME "+e.Target, theName+" A 104.16.1.1"
+	i.dns.has(right)
+	i.check(t, e)
+	plain := *i.site.handler.Load()
+	cookie, failing := sets("id=1", plain), sets("id=1", with(503, ""))
+	for _, tc := range []struct {
+		name, record, certificate string
+		answer                    http.HandlerFunc
+		problem                   Problem
+		reported                  bool
+	}{
+		{"no cookie", right, "active", plain, "", false},
+		{"a cookie", right, "active", cookie, "", true},
+		{"a cookie, which may be the customer's own", hidden, "active", cookie, "", false},
+		{"a cookie with an error", right, "active", failing, ProblemInternal, true},
+		{"a cookie with an error, which may be the customer's own", hidden, "active", failing, ProblemUnreachable, false},
+		// Until Cloudflare has the name, a page of its own answers.
+		{"a cookie with an error that may be Cloudflare's", right, "pending_validation", failing, ProblemCertificate, false},
+	} {
+		logs := captureLogs(t)
+		i.cloudflare.has(theName, "active", tc.certificate)
+		i.site.answers(tc.answer)
+		i.dns.has(tc.record)
+		if got := i.check(t, e); got.Problem != tc.problem {
+			t.Errorf("%s: %q, want %q", tc.name, got.Problem, tc.problem)
+		}
+		said, line := logs.String(), "endpoint "+e.ID+" sets a cookie, and pug promises that none does" // alerts look for these words
+		if strings.Contains(said, "level=ERROR") != tc.reported || strings.Contains(said, line) != tc.reported {
+			t.Errorf("%s: an error is logged: %t, want %t: %s", tc.name, !tc.reported, tc.reported, said)
+		}
+	}
+}
+
 // While Cloudflare fails, a check still says what pug finds out by itself, or what Cloudflare said before.
 func TestCheckNameWithoutCloudflare(t *testing.T) {
 	i := newInternet(t)
@@ -455,19 +536,22 @@ func TestCheckNameWithoutCloudflare(t *testing.T) {
 	for _, step := range []struct {
 		name, record string
 		fails        string // how Cloudflare answers, or "" for as it should
-		status       string // of the name's certificate there
+		status       string // of the name there, and of its certificate
 		problem      Problem
 	}{
 		{"the record has only just been right", right, "500 1000", "", ProblemCertificate},
-		{"Cloudflare says more", right, "", "pending_validation", ProblemCAA},
+		{"Cloudflare still has trouble", right, "500 1000", "", ProblemCertificate},
+		{"Cloudflare says more", right, "", "active pending_validation", ProblemCAA},
 		{"Cloudflare has had enough", right, "429 10000", "", ProblemCAA},
 		{"Cloudflare has trouble", right, "502 page", "", ProblemCAA},
-		{"it works, and nobody has to ask", right, "500 1000", "active", ""},
-		{"proxied, so the customer's own Cloudflare may be in the way", proxied, "500 1000", "expired", ProblemUnreachable},
+		{"Cloudflare refuses the name", right, "", "blocked pending_validation", ProblemNameRefused},
+		{"Cloudflare has trouble again", right, "502 page", "", ProblemNameRefused},
+		{"it works, and nobody has to ask", right, "500 1000", "active active", ""},
+		{"proxied, so the customer's own Cloudflare may be in the way", proxied, "500 1000", "active expired", ProblemUnreachable},
 	} {
 		i.dns.has(step.record)
-		if step.status != "" {
-			i.cloudflare.has(theName, "active", step.status, caaProblem)
+		if status, certificate, ok := strings.Cut(step.status, " "); ok {
+			i.cloudflare.has(theName, status, certificate, caaProblem)
 		}
 		i.cloudflare.refuses(map[string]string{"GET": step.fails})
 		logs := captureLogs(t)
@@ -572,7 +656,9 @@ func TestDeleteName(t *testing.T) {
 	// A mistake that empties the list must not take down every customer's name.
 	setUp(i.project)
 	i.exec(t, "delete from endpoints")
-	i.drop(t.Context(), theName)
+	if dropped, err := i.checker.dropName(t.Context(), i.pg, theName); dropped || err != nil {
+		t.Errorf("drop a name that nobody deleted = %t, %v; want nothing done", dropped, err)
+	}
 	want("nobody deleted it", "", kept, edge)
 
 	// A server whose settings are gone leaves it to one that has them.
@@ -607,38 +693,53 @@ func TestDeleteNameInTwoProjects(t *testing.T) {
 	}
 }
 
-// Somebody deletes a name while a check of it runs. Cloudflare must not get the name once nobody will delete it there.
+// Somebody deletes a name, or its whole project, while a check of it runs. Cloudflare must not get the name once nobody will
+// delete it there.
 func TestDeleteNameDuringItsLook(t *testing.T) {
-	i := newInternet(t)
-	e := i.createName(t, i.project, theName)
-	i.dns.has(theName + " CNAME " + e.Target)
-	tx, err := i.pg.Begin(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(t.Context()) }()
-	// The delete begins while pug looks at the record, and ends only after pug has seen it.
-	deleting, checked := make(chan struct{}), make(chan struct{})
-	i.dns.does(sync.OnceFunc(func() {
-		defer close(deleting)
-		if _, err := tx.Exec(t.Context(), "delete from endpoints where id = $1", e.ID); err != nil {
-			t.Errorf("delete: %v", err)
-		}
-	}))
-	go func() {
-		defer close(checked)
-		if _, err := i.Check(t.Context(), i.project, i.customer, e.ID); !errors.Is(err, ErrNotFound) {
-			t.Errorf("check: %v, want ErrNotFound", err)
-		}
-	}()
-	<-deleting
-	i.waitForLock(t, checked)
-	if err := tx.Commit(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	<-checked
-	if methods, names := i.cloudflare.took(); methods != "" || len(names) != 0 || len(i.edge(t)) != 0 {
-		t.Errorf("after %q Cloudflare has %v and the edge %v, want no call and nothing", methods, names, i.edge(t))
+	for what, remove := range map[string]func(*testing.T, *internet, pgx.Tx, Endpoint) error{
+		"the name": func(t *testing.T, _ *internet, tx pgx.Tx, e Endpoint) error {
+			_, err := tx.Exec(t.Context(), "delete from endpoints where id = $1", e.ID)
+			return err
+		},
+		"its project": func(t *testing.T, i *internet, tx pgx.Tx, _ Endpoint) error { // as projects.Service does
+			w, p := dbwrite.New(tx), i.of(t, i.project)
+			_, err := w.GetProjectByIDForUpdate(t.Context(), dbwrite.GetProjectByIDForUpdateParams{OrgID: p.OrgID, ID: p.ID})
+			return errors.Join(err, w.MarkEdgeNamesByProjectID(t.Context(), p.ID), w.HideProject(t.Context(), p.ID))
+		},
+	} {
+		t.Run(what, func(t *testing.T) {
+			i := newInternet(t)
+			e := i.createName(t, i.project, theName)
+			i.dns.has(theName + " CNAME " + e.Target)
+			tx, err := i.pg.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(t.Context()) }()
+			// The delete begins while pug looks at the record, and ends only after pug has seen it.
+			deleting, checked := make(chan struct{}), make(chan struct{})
+			i.dns.does(sync.OnceFunc(func() {
+				defer close(deleting)
+				if err := remove(t, i, tx, e); err != nil {
+					t.Errorf("delete: %v", err)
+				}
+			}))
+			go func() {
+				defer close(checked)
+				if _, err := i.Check(t.Context(), i.project, i.customer, e.ID); err != nil && !errors.Is(err, ErrNotFound) {
+					t.Errorf("check: %v", err)
+				}
+			}()
+			<-deleting
+			i.waitForLock(t, checked)
+			if err := tx.Commit(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			<-checked
+			if methods, names := i.cloudflare.took(); methods != "" || len(names) != 0 || len(i.edge(t)) != 0 {
+				t.Errorf("after %q Cloudflare has %v and the edge %v, want no call and nothing", methods, names, i.edge(t))
+			}
+		})
 	}
 }
 
@@ -677,7 +778,9 @@ func TestDeleteNameWhileItIsSetUp(t *testing.T) {
 		t.Errorf("after %q Cloudflare has %v and the edge %v, want the name and %v after GET POST", methods, names, edge, want)
 	}
 	i.later(t)
-	i.drop(t.Context(), theName)
+	if dropped, err := i.checker.dropName(t.Context(), i.pg, theName); !dropped || err != nil {
+		t.Errorf("dropName = %t, %v; want true", dropped, err)
+	}
 	if methods, names := i.cloudflare.took(); methods != "GET DELETE" || len(names) != 0 || len(i.edge(t)) != 0 {
 		t.Errorf("later, after %q, Cloudflare has %v and the edge %v, want nothing after GET DELETE", methods, names, i.edge(t))
 	}

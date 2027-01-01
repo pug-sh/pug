@@ -68,12 +68,14 @@ func (r records) look(ctx context.Context, name, target string) (problem Problem
 	for hop := 1; next != "" && next != target && hop < maxHops; hop++ {
 		next, _ = r.follow(limited, next)
 	}
+	if next == target {
+		return "", "", nil
+	}
+	if err := ended(ctx); err != nil {
+		return "", "", err
+	}
 	other := slices.IndexFunc(addrs, notCloudflares)
 	switch {
-	case next == target:
-		return "", "", nil
-	case ctx.Err() != nil:
-		return "", "", ctx.Err()
 	case found != "":
 		return ProblemOtherTarget, found, nil
 	case len(addrs) == 0:
@@ -82,6 +84,18 @@ func (r records) look(ctx context.Context, name, target string) (problem Problem
 		return ProblemProxied, "", nil
 	}
 	return ProblemOtherTarget, addrs[other].String(), nil
+}
+
+// ended returns why ctx is over, or nil while it isn't. A name server's connection has ctx's deadline as its own, and can end by
+// it a moment before ctx.Err() says so.
+func ended(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {
+		return context.DeadlineExceeded
+	}
+	return nil
 }
 
 // follow returns where the CNAME record at name leads, or the addresses there if it has none. It asks the name servers of the

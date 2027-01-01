@@ -2,11 +2,13 @@ package templates
 
 import "time"
 
-// EndpointNews is what the email about a proxy on a project's own site says, in words that email.NewEndpointNews chose.
+// EndpointNews is what the email about a proxy on a project's own site, or a name on its domain, says, in words that
+// email.NewEndpointNews chose.
 type EndpointNews struct {
-	Address     string   // the proxy's host and path
+	Address     string   // a proxy's host and path, or a name
 	Happened    string   // what became of it, as the headline's end
 	Paragraphs  []string // the first is also the preview
+	Record      string   // the DNS record that the first paragraph asks for, or ""
 	Button      string
 	SettingsURL string
 	Footer      string

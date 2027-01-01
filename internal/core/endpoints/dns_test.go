@@ -238,6 +238,15 @@ func TestLookTakesFewSteps(t *testing.T) {
 	}
 }
 
+// late is a context that doesn't notice when its time is over. Every context takes a moment for that, and a connection, which has
+// the same deadline, can be sooner.
+type late struct {
+	context.Context
+	deadline time.Time
+}
+
+func (l late) Deadline() (time.Time, bool) { return l.deadline, true }
+
 // The servers of a domain are somebody else's, and may take their time on purpose.
 func TestLookGivesUp(t *testing.T) {
 	own := (&nameServer{silent: "*"}).start(t)
@@ -251,11 +260,15 @@ func TestLookGivesUp(t *testing.T) {
 	if took := time.Since(began); took > 2*time.Second {
 		t.Errorf("it took %s, want 300ms", took)
 	}
-	// Whoever asked is gone, which says nothing about the record.
-	gone, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
-	defer cancel()
-	if problem, _, err := r.look(gone, theName, theTarget); problem != "" || !errors.Is(err, context.DeadlineExceeded) {
+	// Whoever asked is gone, or has no more time. Neither says anything about the record.
+	gone, leave := context.WithCancel(t.Context())
+	time.AfterFunc(50*time.Millisecond, leave)
+	if problem, _, err := r.look(gone, theName, theTarget); problem != "" || !errors.Is(err, context.Canceled) {
 		t.Errorf("nobody waits any more: %q, %v; want the context's error", problem, err)
+	}
+	hurried := late{t.Context(), time.Now().Add(50 * time.Millisecond)}
+	if problem, _, err := r.look(hurried, theName, theTarget); problem != "" || !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("the time is over: %q, %v; want the context's error", problem, err)
 	}
 
 	// Two checks of an endpoint are at least 5 seconds apart, so a look is over before the next one begins.

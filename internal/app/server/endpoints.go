@@ -18,9 +18,13 @@ import (
 )
 
 // newEndpointCheck returns both ends of a check: what calls the proxies on customers' sites, and what answers behind them.
-// All servers with one secret know each other's answers.
+// All servers with one secret know each other's answers. A server that runs names has to hand out the SDK's files: a site loads
+// them by its name too, and no check would notice that they aren't there.
 func newEndpointCheck(ctx context.Context, secret []byte) (coreendpoints.Checker, *endpointrpc.Server, error) {
-	var cfg coreendpoints.Config
+	var cfg struct {
+		Endpoints coreendpoints.Config
+		Files     sdkFilesConfig
+	}
 	if err := envconfig.Process(ctx, &cfg); err != nil {
 		return coreendpoints.Checker{}, nil, err
 	}
@@ -28,11 +32,14 @@ func newEndpointCheck(ctx context.Context, secret []byte) (coreendpoints.Checker
 	if err != nil {
 		return coreendpoints.Checker{}, nil, err
 	}
-	checker, err := coreendpoints.NewChecker(prover, cfg)
+	checker, err := coreendpoints.NewChecker(prover, cfg.Endpoints)
 	if err != nil {
 		return coreendpoints.Checker{}, nil, err
 	}
-	return checker, endpointrpc.NewServer(prover, cfg.AllowPrivate), nil
+	if checker.RunsNames() && cfg.Files.CDN == "" {
+		return coreendpoints.Checker{}, nil, errors.New("PUG_SDK_CDN_URL isn't set. A server with the PUG_NAMES_ settings needs it, since a site loads the browser SDK by its name too. Usually it is https://cdn.pugs.dev")
+	}
+	return checker, endpointrpc.NewServer(prover, cfg.Endpoints.AllowPrivate), nil
 }
 
 type sdkFilesConfig struct {
@@ -56,7 +63,7 @@ func onlySDKCalls(api http.Handler) http.Handler {
 
 // forProxies returns api with what customers' proxies need: nothing but the SDKs' calls gets through them, and the browser
 // SDK's files are served too when it is set where they are, which client fetches. It isn't by default, so that a self-hosted
-// server never calls out unasked.
+// server never calls out unasked. One that runs names doesn't start without it.
 func forProxies(ctx context.Context, api http.Handler, client *http.Client) (http.Handler, error) {
 	api = onlySDKCalls(api)
 	var cfg sdkFilesConfig

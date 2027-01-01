@@ -65,6 +65,9 @@ type Endpoint struct {
 	StopToldTime time.Time
 }
 
+// isName reports whether it is a name, and not a proxy.
+func (e Endpoint) isName() bool { return e.Target != "" }
+
 // projects drops a project's cached rows, as *projects.Service does.
 type projects interface {
 	Refresh(ctx context.Context, projectID string)
@@ -157,8 +160,14 @@ func (s *Service) Delete(ctx context.Context, projectID, id string) (err error) 
 	if err != nil {
 		return fmt.Errorf("delete endpoint: %w", err)
 	}
-	if deleted.Kind == kindName && s.RunsNames() {
-		s.drop(ctx, deleted.Address)
+	if deleted.Kind != kindName || !s.RunsNames() {
+		return nil
+	}
+	// The name is gone from the project already, whether or not anybody waits for the answer. What fails here the job does.
+	limited, cancel := context.WithTimeout(context.WithoutCancel(ctx), dropTimeout)
+	defer cancel()
+	if _, err := s.checker.dropName(limited, s.pg, deleted.Address); err != nil {
+		recordFailure(ctx, "drop", err)
 	}
 	return nil
 }

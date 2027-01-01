@@ -375,7 +375,7 @@ var emailToolCmd = &cobra.Command{
 }
 
 var emailPreviewCmd = &cobra.Command{
-	Use:   "preview <magic_link|invite|traffic_gap|traffic_source|week_summary|week_summary_fewer|proxy_ready|proxy_stopped|proxy_works_again>",
+	Use:   "preview <magic_link|invite|traffic_gap|traffic_source|week_summary|week_summary_fewer|proxy_ready|proxy_stopped|proxy_works_again|name_ready|name_stopped|name_works_again>",
 	Short: "Render an email to HTML (or --text) for preview",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -464,18 +464,24 @@ func renderEmailPreview(ctx context.Context, r *coreemail.Renderer, kind, sample
 			return "", "", fmt.Errorf("read the sample week: %w", err)
 		}
 		return r.WeekSummary(ctx, coreemail.NewWeekSummary("Acme Web", &week, time.UTC, sampleLink, sampleLink))
-	case "proxy_ready", "proxy_stopped", "proxy_works_again":
-		news := map[string]emailworkerv1.EndpointNews{
-			"proxy_ready":       emailworkerv1.EndpointNews_ENDPOINT_NEWS_READY,
-			"proxy_stopped":     emailworkerv1.EndpointNews_ENDPOINT_NEWS_STOPPED,
-			"proxy_works_again": emailworkerv1.EndpointNews_ENDPOINT_NEWS_WORKS_AGAIN,
-		}[kind]
-		return r.EndpointNews(ctx, coreemail.NewEndpointNews(emailworkerv1.EndpointNewsPayload_builder{
-			ProjectName: proto.String("Acme Web"), Address: proto.String("www.example.com/data"), News: news.Enum(), Problem: proto.String("unreachable"),
+	case "proxy_ready", "proxy_stopped", "proxy_works_again", "name_ready", "name_stopped", "name_works_again":
+		of, news, _ := strings.Cut(kind, "_")
+		sample := emailworkerv1.EndpointNewsPayload_builder{
+			ProjectName: proto.String("Acme Web"), Address: proto.String("www.example.com/data"), Problem: proto.String("unreachable"),
+			News: map[string]emailworkerv1.EndpointNews{
+				"ready":       emailworkerv1.EndpointNews_ENDPOINT_NEWS_READY,
+				"stopped":     emailworkerv1.EndpointNews_ENDPOINT_NEWS_STOPPED,
+				"works_again": emailworkerv1.EndpointNews_ENDPOINT_NEWS_WORKS_AGAIN,
+			}[news].Enum(),
 			StopTime: timestamppb.New(time.Date(2026, time.March, 14, 14, 2, 0, 0, time.UTC)),
-		}.Build(), time.UTC, sampleLink))
+		}
+		if of == "name" {
+			sample.Address, sample.Problem = proto.String("data.example.com"), proto.String("no_record")
+			sample.Target = proto.String("85jcqi7v37.names.example.net")
+		}
+		return r.EndpointNews(ctx, coreemail.NewEndpointNews(sample.Build(), time.UTC, sampleLink))
 	default:
-		return "", "", fmt.Errorf("unknown email %q (want magic_link|invite|traffic_gap|traffic_source|week_summary|week_summary_fewer|proxy_ready|proxy_stopped|proxy_works_again)", kind)
+		return "", "", fmt.Errorf("unknown email %q (want magic_link|invite|traffic_gap|traffic_source|week_summary|week_summary_fewer|proxy_ready|proxy_stopped|proxy_works_again|name_ready|name_stopped|name_works_again)", kind)
 	}
 }
 

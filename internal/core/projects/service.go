@@ -126,6 +126,10 @@ func hideProjectInTx(ctx context.Context, w *dbwrite.Queries, project dbwrite.Pr
 	}); err != nil {
 		return nil, fmt.Errorf("revoke app claims: %w", err)
 	}
+	// The job has Cloudflare delete them, even once the project is erased.
+	if err := w.MarkEdgeNamesByProjectID(ctx, project.ID); err != nil {
+		return nil, fmt.Errorf("mark the names: %w", err)
+	}
 	if err := w.HideProject(ctx, project.ID); err != nil {
 		return nil, fmt.Errorf("hide project: %w", err)
 	}

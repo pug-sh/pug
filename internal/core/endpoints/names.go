@@ -25,6 +25,10 @@ const (
 	MaxNames = 10
 	// dropTimeout is how long somebody who deletes a name waits for Cloudflare at most.
 	dropTimeout = 10 * time.Second
+	// givenUpAfter is how long a name can fail, for whatever reason, before pug has Cloudflare delete it once its record is
+	// wrong. If the customer's domain is at Cloudflare too, the name may lead here until then, wherever the record leads. Once
+	// the record is right again, the next check sets the name up again.
+	givenUpAfter = 30 * 24 * time.Hour
 )
 
 var (
@@ -65,7 +69,10 @@ func newNames(cfg Config) (*names, error) {
 }
 
 // RunsNames reports whether this server runs names on customers' domains. Without its settings there are none to enter.
-func (s *Service) RunsNames() bool { return s.checker.names != nil }
+func (c Checker) RunsNames() bool { return c.names != nil }
+
+// RunsNames reports whether the service's server runs names on customers' domains.
+func (s *Service) RunsNames() bool { return s.checker.RunsNames() }
 
 // ParseName returns a name that somebody typed or pasted, as data.example.com. It returns ErrName for one that can't lead to
 // pug, and for one at www., where a site is that would be gone. domain is pug's own, where the names lead.
@@ -117,64 +124,85 @@ func (c Checker) checkName(ctx context.Context, pg *pgxpool.Pool, e Endpoint) (o
 	}
 	if taken == 0 { // what still answers there may be gone in a moment
 		if recordRight {
-			problem = e.lastKnown(ProblemCertificate)
+			problem = e.lastKnown(ProblemInternal)
 		}
 		return outcome{problem: problem}, nil
 	}
-	problem, _, err = c.call(ctx, e.Address)
-	// Nobody has to pass the visitor on, since the calls come from Cloudflare.
-	if err != nil || problem == "" || problem == ProblemNoVisitor {
+	out, err := c.call(ctx, e.Address)
+	if err != nil {
 		return outcome{}, err
 	}
-	known := outcome{problem: e.lastKnown(problem)}
-	if recordRight {
-		known.problem = e.lastKnown(ProblemCertificate)
+	switch {
+	case out.problem == "", out.problem == ProblemNoVisitor: // nobody has to pass the visitor on, since the calls come from Cloudflare
+		problem = ""
+	case recordRight:
+		problem, err = c.setUpName(ctx, write, e, ProblemInternal, true)
+	default: // the customer's own proxy may be at fault
+		problem, err = c.setUpName(ctx, write, e, out.problem, false)
 	}
-	started, err := write.StartEdgeNameSetup(ctx, e.Address)
 	if err != nil {
-		return outcome{}, fmt.Errorf("start to set up a name: %w", err)
+		return outcome{problem: problem}, err
 	}
-	if started == 0 {
-		return known, nil
-	}
-	missing, err := c.names.zone.setUp(ctx, e.Address, recordRight)
-	if err != nil {
-		return known, fmt.Errorf("set up a name: %w", err)
-	}
-	if missing != "" {
-		problem = missing
+	// The customer's own proxy may set a cookie, and so may Cloudflare's page for a name that it doesn't have yet.
+	if out.setsCookie && recordRight && (problem == "" || problem == ProblemInternal) {
+		recordFailure(ctx, "check", fmt.Errorf("an answer by the name of endpoint %s sets a cookie, and pug promises that none does", e.ID))
 	}
 	return outcome{problem: problem}, nil
 }
 
-// lastKnown returns what is wrong with a name that doesn't answer, as far as pug knows without asking Cloudflare: the same as
-// before, or found, if only its record was wrong until now, or nothing.
-func (e Endpoint) lastKnown(found Problem) Problem {
-	if e.Problem == "" || e.Problem.inDNS() {
-		return found
+// setUpName has Cloudflare set up e's name, which doesn't answer, unless pug asked Cloudflare about it just before. It returns
+// what Cloudflare says is missing, or found if nothing is. With errCloudflare there is a problem all the same.
+func (c Checker) setUpName(ctx context.Context, write *dbwrite.Queries, e Endpoint, found Problem, recordRight bool) (Problem, error) {
+	started, err := write.StartEdgeNameSetup(ctx, e.Address)
+	if err != nil {
+		return "", fmt.Errorf("start to set up a name: %w", err)
 	}
-	return e.Problem
+	if started == 0 {
+		return e.lastKnown(found), nil
+	}
+	missing, err := c.names.zone.setUp(ctx, e.Address, recordRight)
+	if err != nil {
+		return e.lastKnown(found), fmt.Errorf("set up a name: %w", err)
+	}
+	if missing != "" {
+		return missing, nil
+	}
+	return found, nil
 }
 
-// drop has Cloudflare delete a name that somebody deleted, unless another project has it, or pug has only just asked Cloudflare
-// about it. Until Cloudflare has deleted the name, pug remembers that it has to, so a failure is only logged.
-func (s *Service) drop(ctx context.Context, name string) {
-	// The name is gone from the project already, whether or not anybody waits for the answer.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dropTimeout)
-	defer cancel()
-	started, err := s.write.StartEdgeNameDrop(ctx, name)
+// lastKnown returns what is wrong with a name that doesn't answer, as far as pug knows without asking Cloudflare: what that said
+// was missing the last time, or else found.
+func (e Endpoint) lastKnown(found Problem) Problem {
+	switch {
+	case e.Problem == ProblemCertificate, e.Problem == ProblemCAA, e.Problem == ProblemNameRefused:
+		return e.Problem
+	case found == ProblemInternal && (e.Problem == "" || e.Problem.inDNS()): // Cloudflare may not have the name yet
+		return ProblemCertificate
+	}
+	return found
+}
+
+// dropName has Cloudflare delete a name that somebody deleted, or that pug gave up, and reports whether it did. It leaves one
+// that a project needs, and one about which pug has only just asked Cloudflare. Until Cloudflare has deleted the name, pug
+// remembers that it has to.
+func (c Checker) dropName(ctx context.Context, pg *pgxpool.Pool, name string) (dropped bool, err error) {
+	write := dbwrite.New(pg)
+	started, err := write.StartEdgeNameDrop(ctx, dbwrite.StartEdgeNameDropParams{
+		Name: name, GivenUpSince: postgres.NewTimestamptz(time.Now().Add(-givenUpAfter)),
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return
+		return false, nil
 	}
 	if err == nil {
-		err = s.checker.names.zone.remove(ctx, name)
+		err = c.names.zone.remove(ctx, name)
 	}
 	if err == nil {
-		err = s.write.DeleteEdgeName(ctx, dbwrite.DeleteEdgeNameParams{Name: name, NextAskTime: started})
+		err = write.DeleteEdgeName(ctx, dbwrite.DeleteEdgeNameParams{Name: name, NextAskTime: started})
 	}
 	if err != nil {
-		recordFailure(ctx, "drop", fmt.Errorf("drop a name: %w", err))
+		return false, fmt.Errorf("drop a name: %w", err)
 	}
+	return true, nil
 }
 
 // CreateName enters a name on the customer's own domain, which waits for its DNS record from then on. It returns ErrNoNames on

@@ -1,6 +1,6 @@
-// Package endpoints runs one pass that calls the proxies on customers' own sites and has their people emailed when one begins to
-// work, stops or works again, then returns (docs/architecture/own-domain.md). Scheduling is the deployment's job (a k8s
-// CronJob).
+// Package endpoints runs one pass over the proxies on customers' own sites and the names on their domains, then returns
+// (docs/architecture/own-domain.md). It has people emailed when one begins to work, stops or works again, and has Cloudflare
+// delete the names that nobody needs any more. Scheduling is the deployment's job (a k8s CronJob).
 package endpoints
 
 import (
@@ -77,30 +77,9 @@ func Run(ctx context.Context) error {
 	return nil
 }
 
-// pass needs nothing but Postgres while no proxy is due, as on every server without one.
+// pass needs nothing but Postgres while nothing is due, as on every server without a proxy or a name.
 func pass(ctx context.Context, cfg config, pgW *pgxpool.Pool) error {
 	now := time.Now()
-	due, err := coreendpoints.ListDue(ctx, pgW)
-	if err != nil {
-		return err
-	}
-	switch {
-	case len(due) > 0:
-		if err := call(ctx, cfg, pgW, due, now); err != nil {
-			return err
-		}
-	case cfg.JWTKey == "":
-		// Not marked as a run, or Settings would promise calls that can't be made.
-		slog.WarnContext(ctx, "PUG_JWT_SECRET_KEY isn't set for this job, so it couldn't call a proxy if there were one")
-		return nil
-	}
-	return cron.NewState(pgW, pgW, cron.JobEndpoints).MarkRun(ctx, cron.TaskCheckEndpoints, now)
-}
-
-func call(ctx context.Context, cfg config, pgW *pgxpool.Pool, due []coreendpoints.Due, now time.Time) error {
-	if cfg.JWTKey == "" {
-		return setupFailed(ctx, "secret", errors.New("PUG_JWT_SECRET_KEY must be the server's, or no proxy can be told from one that leads to another pug"))
-	}
 	prover, err := coreendpoints.NewProver([]byte(cfg.JWTKey))
 	if err != nil {
 		return setupFailed(ctx, "secret", err)
@@ -108,6 +87,34 @@ func call(ctx context.Context, cfg config, pgW *pgxpool.Pool, due []coreendpoint
 	checker, err := coreendpoints.NewChecker(prover, cfg.Endpoints)
 	if err != nil {
 		return setupFailed(ctx, "names", err)
+	}
+	due, err := coreendpoints.ListDue(ctx, pgW, checker)
+	if err != nil {
+		return err
+	}
+	switch {
+	case len(due.Endpoints) > 0 || len(due.Names) > 0:
+		err = do(ctx, cfg, pgW, checker, due, now)
+	case cfg.JWTKey == "":
+		// Not marked as a run, or Settings would promise checks that can't be made.
+		slog.WarnContext(ctx, "PUG_JWT_SECRET_KEY isn't set for this job, so it couldn't check a proxy if there were one")
+		return nil
+	}
+	return ran(ctx, pgW, now, err)
+}
+
+// ran notes that the job has run, unless err says that it couldn't do its work. While only Cloudflare fails, the job fails
+// too, but what Settings promises about it holds.
+func ran(ctx context.Context, pgW *pgxpool.Pool, now time.Time, err error) error {
+	if err != nil && !errors.Is(err, coreendpoints.ErrNamesWait) {
+		return err
+	}
+	return errors.Join(err, cron.NewState(pgW, pgW, cron.JobEndpoints).MarkRun(ctx, cron.TaskCheckEndpoints, now))
+}
+
+func do(ctx context.Context, cfg config, pgW *pgxpool.Pool, checker coreendpoints.Checker, due coreendpoints.Due, now time.Time) error {
+	if cfg.JWTKey == "" {
+		return setupFailed(ctx, "secret", errors.New("PUG_JWT_SECRET_KEY must be the server's, or no proxy can be told from one that leads to another pug"))
 	}
 	nc, err := natsdeps.New(ctx)
 	if err != nil {

@@ -49,9 +49,10 @@ const listDueEndpoints = `-- name: ListDueEndpoints :many
 select e.id, e.project_id, p.org_id
 from endpoints e
 join projects p on p.id = e.project_id
-where e.kind = 'proxy' and p.deletion_time is null
+where (e.kind = 'proxy' or $1::boolean) and p.deletion_time is null
   and (e.check_time is null or e.check_time < now() - case
-    when e.problem_time is null or e.problem_time > now() - interval '1 day' then interval '4 minutes'
+    when e.problem_time is null or e.problem_time > now() - interval '1 day' or e.problem in ('certificate', 'internal')
+      then interval '4 minutes'
     when e.problem_time > now() - interval '30 days' then interval '59 minutes'
     else interval '1 day' end)
 order by e.check_time nulls first, e.id
@@ -63,11 +64,11 @@ type ListDueEndpointsRow struct {
 	OrgID     string
 }
 
-// The proxies of live projects that a pass has to call, the longest waiting first. A pass every five minutes calls each one,
-// since the last call is then at least four minutes old. One that has failed for a day is called every hour, and after 30
-// days once a day.
-func (q *Queries) ListDueEndpoints(ctx context.Context) ([]ListDueEndpointsRow, error) {
-	rows, err := q.db.Query(ctx, listDueEndpoints)
+// The endpoints of live projects that a pass has to check, the longest waiting first, and names only with names. A pass every
+// five minutes checks each one, since the last check is then at least four minutes old. One that has failed for a day is
+// checked every hour, and after 30 days once a day, unless it waits for what only pug or Cloudflare can do.
+func (q *Queries) ListDueEndpoints(ctx context.Context, names bool) ([]ListDueEndpointsRow, error) {
+	rows, err := q.db.Query(ctx, listDueEndpoints, names)
 	if err != nil {
 		return nil, err
 	}
@@ -173,6 +174,34 @@ func (q *Queries) ListEndpoints(ctx context.Context, projectID string) ([]Endpoi
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNamesToDrop = `-- name: ListNamesToDrop :many
+select name from edge_names
+where drop_time is not null
+order by next_ask_time, drop_time, name
+`
+
+// The names that Cloudflare has to delete unless a project needs them, the longest waiting first. Each try puts a name behind
+// the others, or a few that take all the time there is would keep them waiting in every pass.
+func (q *Queries) ListNamesToDrop(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listNamesToDrop)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

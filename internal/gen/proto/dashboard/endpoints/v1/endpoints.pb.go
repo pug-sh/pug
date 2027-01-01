@@ -160,6 +160,8 @@ const (
 	EndpointProblem_ENDPOINT_PROBLEM_CAA EndpointProblem = 10
 	// The record is right, and Cloudflare, which answers for Pug's names, doesn't take this one.
 	EndpointProblem_ENDPOINT_PROBLEM_NAME_REFUSED EndpointProblem = 11
+	// The record is right, Cloudflare has the name, and Pug still can't be reached by it. Only Pug can do anything about that.
+	EndpointProblem_ENDPOINT_PROBLEM_INTERNAL EndpointProblem = 12
 )
 
 // Enum value maps for EndpointProblem.
@@ -177,6 +179,7 @@ var (
 		9:  "ENDPOINT_PROBLEM_CERTIFICATE",
 		10: "ENDPOINT_PROBLEM_CAA",
 		11: "ENDPOINT_PROBLEM_NAME_REFUSED",
+		12: "ENDPOINT_PROBLEM_INTERNAL",
 	}
 	EndpointProblem_value = map[string]int32{
 		"ENDPOINT_PROBLEM_UNSPECIFIED":  0,
@@ -191,6 +194,7 @@ var (
 		"ENDPOINT_PROBLEM_CERTIFICATE":  9,
 		"ENDPOINT_PROBLEM_CAA":          10,
 		"ENDPOINT_PROBLEM_NAME_REFUSED": 11,
+		"ENDPOINT_PROBLEM_INTERNAL":     12,
 	}
 )
 
@@ -1303,7 +1307,7 @@ const file_dashboard_endpoints_v1_endpoints_proto_rawDesc = "" +
 	"\x16ENDPOINT_STATE_WORKING\x10\x03\x12\x18\n" +
 	"\x14ENDPOINT_STATE_QUIET\x10\x04\x12\x19\n" +
 	"\x15ENDPOINT_STATE_BROKEN\x10\x05\x12\x1b\n" +
-	"\x17ENDPOINT_STATE_SECURING\x10\x060\x02*\x99\x03\n" +
+	"\x17ENDPOINT_STATE_SECURING\x10\x060\x02*\xb8\x03\n" +
 	"\x0fEndpointProblem\x12 \n" +
 	"\x1cENDPOINT_PROBLEM_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cENDPOINT_PROBLEM_UNREACHABLE\x10\x01\x12\x1c\n" +
@@ -1317,7 +1321,8 @@ const file_dashboard_endpoints_v1_endpoints_proto_rawDesc = "" +
 	"\x1cENDPOINT_PROBLEM_CERTIFICATE\x10\t\x12\x18\n" +
 	"\x14ENDPOINT_PROBLEM_CAA\x10\n" +
 	"\x12!\n" +
-	"\x1dENDPOINT_PROBLEM_NAME_REFUSED\x10\v0\x022\xed\x02\n" +
+	"\x1dENDPOINT_PROBLEM_NAME_REFUSED\x10\v\x12\x1d\n" +
+	"\x19ENDPOINT_PROBLEM_INTERNAL\x10\f0\x022\xed\x02\n" +
 	"\x10EndpointsService\x12Q\n" +
 	"\x04List\x12#.dashboard.endpoints.v1.ListRequest\x1a$.dashboard.endpoints.v1.ListResponse\x12W\n" +
 	"\x06Create\x12%.dashboard.endpoints.v1.CreateRequest\x1a&.dashboard.endpoints.v1.CreateResponse\x12T\n" +

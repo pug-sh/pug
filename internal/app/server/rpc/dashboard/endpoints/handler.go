@@ -124,6 +124,7 @@ var problems = map[coreendpoints.Problem]endpointsv1.EndpointProblem{
 	coreendpoints.ProblemCertificate: endpointsv1.EndpointProblem_ENDPOINT_PROBLEM_CERTIFICATE,
 	coreendpoints.ProblemCAA:         endpointsv1.EndpointProblem_ENDPOINT_PROBLEM_CAA,
 	coreendpoints.ProblemNameRefused: endpointsv1.EndpointProblem_ENDPOINT_PROBLEM_NAME_REFUSED,
+	coreendpoints.ProblemInternal:    endpointsv1.EndpointProblem_ENDPOINT_PROBLEM_INTERNAL,
 }
 
 func encode(e coreendpoints.Endpoint, now time.Time) *endpointsv1.Endpoint {

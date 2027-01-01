@@ -1,11 +1,14 @@
 package endpoints
 
 import (
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/proto"
@@ -108,17 +111,21 @@ func TestRun(t *testing.T) {
 	}
 }
 
-// The server's settings for names are the job's too. Only some of them stop it, as they stop the server, and with all of them it
-// calls proxies as before.
+// The server's settings for names are the job's too. Only some of them stop it, as they stop the server, whether or not
+// anything is due, and with all of them it calls proxies as before.
 func TestRunWithNames(t *testing.T) {
 	s, queue := setupStack(t), testutil.SetupNATS(t)
 	t.Setenv("NATS_URL", queue.URL)
-	s.enter(t)
 	t.Setenv("PUG_NAMES_DOMAIN", "names.example.net")
-	if err := Run(t.Context()); err == nil || !strings.Contains(err.Error(), "PUG_NAMES_CLOUDFLARE_ZONE_ID") {
-		t.Errorf("Run = %v, want an error that names the missing setting", err)
+	for _, due := range []int{0, 2} {
+		if due > 0 {
+			s.enter(t)
+		}
+		if err := Run(t.Context()); err == nil || !strings.Contains(err.Error(), "PUG_NAMES_CLOUDFLARE_ZONE_ID") {
+			t.Errorf("Run = %v, want an error that names the missing setting", err)
+		}
+		s.want(t, due, map[int]string{2: "works"}[due], false)
 	}
-	s.want(t, 2, "works", false)
 	t.Setenv("PUG_NAMES_CLOUDFLARE_ZONE_ID", "zone")
 	t.Setenv("PUG_NAMES_CLOUDFLARE_API_TOKEN", "token")
 	if err := Run(t.Context()); err != nil {
@@ -127,12 +134,43 @@ func TestRunWithNames(t *testing.T) {
 	s.want(t, 3, "stopped", true)
 }
 
-// Most servers have no proxy. The job then needs nothing but Postgres, and Settings may say that it runs.
+// Most servers have no proxy, and no names. The job then needs nothing but Postgres, and Settings may say that it runs. A name
+// that is left from before isn't its business.
 func TestRunWithoutProxies(t *testing.T) {
 	s := setupStack(t)
 	t.Setenv("PUG_API_BASE_URL", "")
+	s.exec(t, "insert into endpoints (id, project_id, kind, address, target) values ($1, $2, 'name', 'data.example.com', 'x.names.example.net')", s.endpoint, s.project)
+	s.exec(t, "insert into edge_names (name, target, drop_time) values ('stats.example.com', 'y.names.example.net', now())")
 	if err := Run(t.Context()); err != nil {
 		t.Fatalf("Run: %v", err)
+	}
+	s.want(t, 0, "", true)
+}
+
+// A name that Cloudflare has to delete is work too, also when nothing has to be checked. The job fails at the queue here, before
+// it could ask Cloudflare for anything.
+func TestRunWithOnlyANameToDrop(t *testing.T) {
+	s := setupStack(t)
+	t.Setenv("PUG_NAMES_DOMAIN", "names.example.net")
+	t.Setenv("PUG_NAMES_CLOUDFLARE_ZONE_ID", "zone")
+	t.Setenv("PUG_NAMES_CLOUDFLARE_API_TOKEN", "token")
+	s.exec(t, "insert into edge_names (name, target, drop_time) values ('data.example.com', 'x.names.example.net', now())")
+	if err := Run(t.Context()); err == nil {
+		t.Error("Run = nil, want an error, since there is no queue")
+	}
+	s.want(t, 0, "", false)
+}
+
+// An outage of Cloudflare's must not have Settings say that nobody looks after the proxies.
+func TestRan(t *testing.T) {
+	s := setupStack(t)
+	waits, gone := fmt.Errorf("%w: HTTP 500", coreendpoints.ErrNamesWait), errors.New("the queue is gone")
+	if err := ran(t.Context(), s.pg.PgW, time.Now(), gone); !errors.Is(err, gone) {
+		t.Errorf("the queue is gone: %v, want that error", err)
+	}
+	s.want(t, 0, "", false)
+	if err := ran(t.Context(), s.pg.PgW, time.Now(), waits); !errors.Is(err, coreendpoints.ErrNamesWait) {
+		t.Errorf("only Cloudflare fails: %v, want its error", err)
 	}
 	s.want(t, 0, "", true)
 }

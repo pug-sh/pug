@@ -367,6 +367,88 @@ func TestDeleteProjectConcurrentDeleteIsNotFound(t *testing.T) {
 	}
 }
 
+// Cloudflare has to delete a project's names, so they stay marked for the job even once the project is erased. Others keep
+// theirs.
+func TestDeleteProjectMarksItsNames(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	db := testutil.SetupPostgres(t)
+	ctx := t.Context()
+	svc := projects.NewService(db.PgRO, db.PgW, nil)
+	orgID := xid.New().String()
+	if _, err := dbwrite.New(db.PgW).CreateOrg(ctx, dbwrite.CreateOrgParams{ID: orgID, DisplayName: "Names Org"}); err != nil {
+		t.Fatalf("CreateOrg: %v", err)
+	}
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := db.PgW.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	create := func(name string, endpoints ...[3]string) string {
+		t.Helper()
+		proj, err := svc.CreateProject(ctx, orgID, name, "")
+		if err != nil {
+			t.Fatalf("CreateProject: %v", err)
+		}
+		for _, e := range endpoints {
+			exec("insert into endpoints (id, project_id, kind, address, target) values ($1, $2, $3, $4, $5)", xid.New().String(), proj.ID, e[0], e[1], e[2])
+		}
+		return proj.ID
+	}
+	// The record of the last one leads to another org.
+	doomed := create("Doomed", [3]string{"name", "b.example.com", "b.target"}, [3]string{"name", "a.example.com", "a.target"},
+		[3]string{"name", "theirs.example.com", "ours.target"}, [3]string{"proxy", "www.example.com/data", ""})
+	create("Sibling", [3]string{"name", "kept.example.com", "kept.target"})
+	byOperator := create("Another", [3]string{"name", "c.example.com", "c.target"})
+	for _, name := range [][2]string{{"b.example.com", "b.target"}, {"a.example.com", "a.target"}, {"c.example.com", "c.target"},
+		{"theirs.example.com", "theirs.target"}, {"kept.example.com", "kept.target"}} {
+		exec("insert into edge_names (name, target) values ($1, $2)", name[0], name[1])
+	}
+	want := func(what string, marked ...string) {
+		t.Helper()
+		rows, err := db.PgRO.Query(ctx, "select name from edge_names where drop_time is not null order by name")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil || !slices.Equal(got, marked) {
+			t.Errorf("%s: marked are %v, %v; want %v", what, got, err, marked)
+		}
+	}
+
+	// It takes the names in the order of the alphabet, or two projects that have the same ones could wait for each other.
+	holder, err := db.PgW.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(ctx) }()
+	if _, err := holder.Exec(ctx, "select 1 from edge_names where name = 'a.example.com' for update"); err != nil {
+		t.Fatal(err)
+	}
+	deleted := make(chan error, 1)
+	go func() { deleted <- svc.DeleteProject(ctx, orgID, doomed, "customer first") }()
+	waitForLockWait(t, db)
+	tag, err := db.PgW.Exec(ctx, "select 1 from edge_names where name = 'b.example.com' for update skip locked")
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Errorf("the second name is free: %d rows, %v; want it, while the delete waits for the first", tag.RowsAffected(), err)
+	}
+	if err := holder.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-deleted; err != nil {
+		t.Fatalf("DeleteProject: %v", err)
+	}
+	want("a project is deleted", "a.example.com", "b.example.com")
+	if _, err := svc.DeleteProjectByOperator(ctx, byOperator, "operator"); err != nil {
+		t.Fatalf("DeleteProjectByOperator: %v", err)
+	}
+	want("an operator deletes one", "a.example.com", "b.example.com", "c.example.com")
+	exec("delete from projects where id = $1", doomed)
+	want("the first is erased", "a.example.com", "b.example.com", "c.example.com")
+}
+
 // waitForLockWait returns once a session in the test database is waiting on a lock.
 func waitForLockWait(t *testing.T, db *testutil.TestPostgres) {
 	t.Helper()
