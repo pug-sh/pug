@@ -156,6 +156,25 @@ func (q *Queries) MarkEdgeName(ctx context.Context, arg MarkEdgeNameParams) erro
 	return err
 }
 
+const markEdgeNamesByProjectID = `-- name: MarkEdgeNamesByProjectID :exec
+update edge_names
+set drop_time = now()
+where name in (
+  select n.name from edge_names n
+  join endpoints e on e.kind = 'name' and e.address = n.name and e.target = n.target
+  where e.project_id = $1
+  order by n.name
+  for update of n
+)
+`
+
+// Notes that the project's names are deleted with it. Two projects that have the same names, and are deleted at once, lock
+// them in the same order.
+func (q *Queries) MarkEdgeNamesByProjectID(ctx context.Context, projectID string) error {
+	_, err := q.db.Exec(ctx, markEdgeNamesByProjectID, projectID)
+	return err
+}
+
 const setEndpointCheck = `-- name: SetEndpointCheck :one
 update endpoints
 set problem = $1::text,
@@ -371,7 +390,8 @@ func (q *Queries) StartEndpointCheck(ctx context.Context, arg StartEndpointCheck
 const takeEdgeName = `-- name: TakeEdgeName :execrows
 insert into edge_names (name, target)
 select e.address, e.target from endpoints e
-where e.id = $1
+join projects p on p.id = e.project_id
+where e.id = $1 and p.deletion_time is null
   and ($2::boolean or exists (select 1 from edge_names n where n.name = e.address and n.target = e.target))
 for key share
 on conflict (name) do update
@@ -386,7 +406,8 @@ type TakeEdgeNameParams struct {
 
 // Notes that the record of an endpoint's name leads to its target, which says whose the name is now, and that the name is
 // needed. Without record_right pug can't see the record, and takes only a name whose record led there when pug last saw it. No
-// row for an endpoint that somebody deletes meanwhile, and while Cloudflare may be deleting the name.
+// row for an endpoint that somebody deletes meanwhile, alone or with its project, and while Cloudflare may be deleting the
+// name.
 func (q *Queries) TakeEdgeName(ctx context.Context, arg TakeEdgeNameParams) (int64, error) {
 	result, err := q.db.Exec(ctx, takeEdgeName, arg.ID, arg.RecordRight)
 	if err != nil {

@@ -674,38 +674,53 @@ func TestDeleteNameInTwoProjects(t *testing.T) {
 	}
 }
 
-// Somebody deletes a name while a check of it runs. Cloudflare must not get the name once nobody will delete it there.
+// Somebody deletes a name, or its whole project, while a check of it runs. Cloudflare must not get the name once nobody will
+// delete it there.
 func TestDeleteNameDuringItsLook(t *testing.T) {
-	i := newInternet(t)
-	e := i.createName(t, i.project, theName)
-	i.dns.has(theName + " CNAME " + e.Target)
-	tx, err := i.pg.Begin(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(t.Context()) }()
-	// The delete begins while pug looks at the record, and ends only after pug has seen it.
-	deleting, checked := make(chan struct{}), make(chan struct{})
-	i.dns.does(sync.OnceFunc(func() {
-		defer close(deleting)
-		if _, err := tx.Exec(t.Context(), "delete from endpoints where id = $1", e.ID); err != nil {
-			t.Errorf("delete: %v", err)
-		}
-	}))
-	go func() {
-		defer close(checked)
-		if _, err := i.Check(t.Context(), i.project, i.customer, e.ID); !errors.Is(err, ErrNotFound) {
-			t.Errorf("check: %v, want ErrNotFound", err)
-		}
-	}()
-	<-deleting
-	i.waitForLock(t, checked)
-	if err := tx.Commit(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	<-checked
-	if methods, names := i.cloudflare.took(); methods != "" || len(names) != 0 || len(i.edge(t)) != 0 {
-		t.Errorf("after %q Cloudflare has %v and the edge %v, want no call and nothing", methods, names, i.edge(t))
+	for what, remove := range map[string]func(*testing.T, *internet, pgx.Tx, Endpoint) error{
+		"the name": func(t *testing.T, _ *internet, tx pgx.Tx, e Endpoint) error {
+			_, err := tx.Exec(t.Context(), "delete from endpoints where id = $1", e.ID)
+			return err
+		},
+		"its project": func(t *testing.T, i *internet, tx pgx.Tx, _ Endpoint) error { // as projects.Service does
+			w, p := dbwrite.New(tx), i.of(t, i.project)
+			_, err := w.GetProjectByIDForUpdate(t.Context(), dbwrite.GetProjectByIDForUpdateParams{OrgID: p.OrgID, ID: p.ID})
+			return errors.Join(err, w.MarkEdgeNamesByProjectID(t.Context(), p.ID), w.HideProject(t.Context(), p.ID))
+		},
+	} {
+		t.Run(what, func(t *testing.T) {
+			i := newInternet(t)
+			e := i.createName(t, i.project, theName)
+			i.dns.has(theName + " CNAME " + e.Target)
+			tx, err := i.pg.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(t.Context()) }()
+			// The delete begins while pug looks at the record, and ends only after pug has seen it.
+			deleting, checked := make(chan struct{}), make(chan struct{})
+			i.dns.does(sync.OnceFunc(func() {
+				defer close(deleting)
+				if err := remove(t, i, tx, e); err != nil {
+					t.Errorf("delete: %v", err)
+				}
+			}))
+			go func() {
+				defer close(checked)
+				if _, err := i.Check(t.Context(), i.project, i.customer, e.ID); err != nil && !errors.Is(err, ErrNotFound) {
+					t.Errorf("check: %v", err)
+				}
+			}()
+			<-deleting
+			i.waitForLock(t, checked)
+			if err := tx.Commit(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			<-checked
+			if methods, names := i.cloudflare.took(); methods != "" || len(names) != 0 || len(i.edge(t)) != 0 {
+				t.Errorf("after %q Cloudflare has %v and the edge %v, want no call and nothing", methods, names, i.edge(t))
+			}
+		})
 	}
 }
 

@@ -73,10 +73,12 @@ where project_id = @project_id and address = @address
 -- name: TakeEdgeName :execrows
 -- Notes that the record of an endpoint's name leads to its target, which says whose the name is now, and that the name is
 -- needed. Without record_right pug can't see the record, and takes only a name whose record led there when pug last saw it. No
--- row for an endpoint that somebody deletes meanwhile, and while Cloudflare may be deleting the name.
+-- row for an endpoint that somebody deletes meanwhile, alone or with its project, and while Cloudflare may be deleting the
+-- name.
 insert into edge_names (name, target)
 select e.address, e.target from endpoints e
-where e.id = @id
+join projects p on p.id = e.project_id
+where e.id = @id and p.deletion_time is null
   and (@record_right::boolean or exists (select 1 from edge_names n where n.name = e.address and n.target = e.target))
 for key share
 on conflict (name) do update
@@ -88,6 +90,19 @@ where edge_names.drop_time is null or edge_names.next_ask_time <= now();
 update edge_names
 set drop_time = now()
 where name = @name and target = @target;
+
+-- name: MarkEdgeNamesByProjectID :exec
+-- Notes that the project's names are deleted with it. Two projects that have the same names, and are deleted at once, lock
+-- them in the same order.
+update edge_names
+set drop_time = now()
+where name in (
+  select n.name from edge_names n
+  join endpoints e on e.kind = 'name' and e.address = n.name and e.target = n.target
+  where e.project_id = @project_id
+  order by n.name
+  for update of n
+);
 
 -- name: StartEdgeNameSetup :execrows
 -- Lets one caller have Cloudflare set the name up. No row if pug asked Cloudflare anything about it within the last 30 seconds,
