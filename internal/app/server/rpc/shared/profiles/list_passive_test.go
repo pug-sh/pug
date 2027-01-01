@@ -27,7 +27,11 @@ func TestList_SaysWhetherThereArePassiveEvents(t *testing.T) {
 	seedCHProfiles(t, ctx, ch, "without", 1)
 	testutil.InsertEvents(ctx, t, ch.Conn,
 		testutil.Event{EventID: uuid.NewString(), ProjectID: "with", DistinctID: "away", Kind: "notification_received", SessionID: uuid.NewString(), OccurTime: at},
-		testutil.Event{EventID: uuid.NewString(), ProjectID: "without", DistinctID: "visitor", Kind: "page_view", SessionID: uuid.NewString(), OccurTime: at})
+		testutil.Event{EventID: uuid.NewString(), ProjectID: "without", DistinctID: "visitor", Kind: "page_view", SessionID: uuid.NewString(), OccurTime: at},
+		testutil.Event{
+			EventID: uuid.NewString(), ProjectID: "without", DistinctID: "crawler", Kind: "notification_received", SessionID: uuid.NewString(),
+			Auto: map[string]string{"$bot": "true", "$bot_reason": "user_agent"}, OccurTime: at,
+		})
 
 	// said is what each message of the answer to req says: "true", "false" or nothing.
 	said := func(project string, req *profilesv1.ListRequest) (answers []string, next string) {
@@ -62,5 +66,7 @@ func TestList_SaysWhetherThereArePassiveEvents(t *testing.T) {
 	second, _ := said("with", profilesv1.ListRequest_builder{PageSize: proto.Int32(1), PageToken: proto.String(token)}.Build())
 	check("the page after it", second, "")
 	none, _ := said("without", &profilesv1.ListRequest{})
-	check("a project without one", none, "false")
+	check("a project where only a bot has one", none, "false")
+	bots, _ := said("without", profilesv1.ListRequest_builder{IncludeBots: proto.Bool(true)}.Build())
+	check("the same with bots in the list", bots, "true")
 }
