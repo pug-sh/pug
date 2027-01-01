@@ -494,4 +494,7 @@ export enum ErrorReason {
   // No proxy can run at that address: it isn't one, it has no path, or it isn't
   // reached over https. Connect code is INVALID_ARGUMENT.
   ERROR_REASON_ENDPOINT_ADDRESS_INVALID = 157;
+  // Names on a customer's own domain come with a paid plan, and the organization has
+  // none. Connect code is FAILED_PRECONDITION.
+  ERROR_REASON_ENDPOINT_NAME_NEEDS_PLAN = 158;
 }
