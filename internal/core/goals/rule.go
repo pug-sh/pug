@@ -18,11 +18,12 @@ const (
 	conversionName = `(?i)\b(signup|sign(ed)? up\b|regist(er|rat)|purchas|(pre)?order|check ?out|subscri|trial|reserv|appointment|contact|enquir|inquir|quote|download|apply|waitlist|upgrad|` +
 		`(book(s|ed|ings?)?|leads?|demos?|install(s|ed|ation)?|join(s|ed)?)\b)`
 	// notConvertedName matches the words of one that only looked at something
-	// (quote_hovered, but not interview_booked), failed, was called off or undone
-	// (signup_failed, booking_cancelled), or set a list's order or filter.
-	notConvertedName = `(?i)((^|[^r])view|overview|hover|seen|impression|shown|` +
-		`fail|error|invalid|blocked|\bdenied\b|declin|reject|abandon|cancel|refund|expir|\bend(ed|ing)\b|remov|delet|dismiss|skip|\bclosed?\b|` +
-		`filter|\bsort)`
+	// (quote_hovered, but not interview_booked), went wrong or was undone, or set a
+	// list's order or filter.
+	notConvertedName = `(?i)((^|[^r])view|overview|hover|seen|impression|shown|` + UndoneWords + `|filter|\bsort)`
+	// UndoneWords are a pattern's alternatives for the words of something that
+	// failed, or was called off or undone: signup_failed, booking_cancelled.
+	UndoneWords = `fail|error|invalid|blocked|\bdenied\b|declin|reject|abandon|cancel|refund|expir|\bend(ed|ing)\b|remov|delet|dismiss|skip|\bclosed?\b`
 	// callToAction matches a click's text that reads as a call to action.
 	callToAction = `(?i)\b(book|buy|order|subscribe|sign[- ]?up|get started|start|try|contact|call|whatsapp|download|join|register|demo|enquire|quote|apply|checkout|add to cart|pricing)\b`
 	// shareText matches one that offers to share the page: "Share on WhatsApp",
