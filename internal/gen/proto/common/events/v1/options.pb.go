@@ -111,6 +111,14 @@ var file_common_events_v1_options_proto_extTypes = []protoimpl.ExtensionInfo{
 		Tag:           "varint,50002,rep,packed,name=platforms,enum=common.events.v1.Platform",
 		Filename:      "common/events/v1/options.proto",
 	},
+	{
+		ExtendedType:  (*descriptorpb.MessageOptions)(nil),
+		ExtensionType: (*bool)(nil),
+		Field:         50003,
+		Name:          "common.events.v1.passive",
+		Tag:           "varint,50003,opt,name=passive",
+		Filename:      "common/events/v1/options.proto",
+	},
 }
 
 // Extension fields to descriptorpb.MessageOptions.
@@ -119,6 +127,8 @@ var (
 	E_Kind = &file_common_events_v1_options_proto_extTypes[0]
 	// repeated common.events.v1.Platform platforms = 50002;
 	E_Platforms = &file_common_events_v1_options_proto_extTypes[2]
+	// optional bool passive = 50003;
+	E_Passive = &file_common_events_v1_options_proto_extTypes[3]
 )
 
 // Extension fields to descriptorpb.FieldOptions.
@@ -141,7 +151,8 @@ const file_common_events_v1_options_proto_rawDesc = "" +
 	"\x0fPLATFORM_SERVER\x10\x050\x02:5\n" +
 	"\x04kind\x12\x1f.google.protobuf.MessageOptions\x18І\x03 \x01(\tR\x04kind:1\n" +
 	"\x03pii\x12\x1d.google.protobuf.FieldOptions\x18ц\x03 \x01(\bR\x03pii:[\n" +
-	"\tplatforms\x12\x1f.google.protobuf.MessageOptions\x18҆\x03 \x03(\x0e2\x1a.common.events.v1.PlatformR\tplatformsBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
+	"\tplatforms\x12\x1f.google.protobuf.MessageOptions\x18҆\x03 \x03(\x0e2\x1a.common.events.v1.PlatformR\tplatforms:;\n" +
+	"\apassive\x12\x1f.google.protobuf.MessageOptions\x18ӆ\x03 \x01(\bR\apassiveBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_options_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_common_events_v1_options_proto_goTypes = []any{
@@ -153,11 +164,12 @@ var file_common_events_v1_options_proto_depIdxs = []int32{
 	1, // 0: common.events.v1.kind:extendee -> google.protobuf.MessageOptions
 	2, // 1: common.events.v1.pii:extendee -> google.protobuf.FieldOptions
 	1, // 2: common.events.v1.platforms:extendee -> google.protobuf.MessageOptions
-	0, // 3: common.events.v1.platforms:type_name -> common.events.v1.Platform
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	3, // [3:4] is the sub-list for extension type_name
-	0, // [0:3] is the sub-list for extension extendee
+	1, // 3: common.events.v1.passive:extendee -> google.protobuf.MessageOptions
+	0, // 4: common.events.v1.platforms:type_name -> common.events.v1.Platform
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	4, // [4:5] is the sub-list for extension type_name
+	0, // [0:4] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
 }
 
@@ -173,7 +185,7 @@ func file_common_events_v1_options_proto_init() {
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_common_events_v1_options_proto_rawDesc), len(file_common_events_v1_options_proto_rawDesc)),
 			NumEnums:      1,
 			NumMessages:   0,
-			NumExtensions: 3,
+			NumExtensions: 4,
 			NumServices:   0,
 		},
 		GoTypes:           file_common_events_v1_options_proto_goTypes,

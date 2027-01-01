@@ -3284,14 +3284,14 @@ const file_common_events_v1_billing_events_proto_rawDesc = "" +
 	"\x0fsubscription_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x0esubscriptionId\x12\x17\n" +
 	"\aplan_id\x18\x02 \x01(\tR\x06planId\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x1b\n" +
-	"\tplan_name\x18\x04 \x01(\tR\bplanName:\x19\x82\xb5\x18\x15subscription_canceled\"\xf7\x01\n" +
+	"\tplan_name\x18\x04 \x01(\tR\bplanName:\x19\x82\xb5\x18\x15subscription_canceled\"\xfb\x01\n" +
 	"\x1dSubscriptionRenewedProperties\x12/\n" +
 	"\x0fsubscription_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x0esubscriptionId\x12\x17\n" +
 	"\aplan_id\x18\x02 \x01(\tR\x06planId\x12&\n" +
 	"\x06amount\x18\x03 \x01(\x01B\x0e\xbaH\v\x12\t!\x00\x00\x00\x00\x00\x00\x00\x00R\x06amount\x12-\n" +
 	"\bcurrency\x18\x04 \x01(\tB\x11\xbaH\x0er\f2\n" +
 	"^[A-Z]{3}$R\bcurrency\x12\x1b\n" +
-	"\tplan_name\x18\x05 \x01(\tR\bplanName:\x18\x82\xb5\x18\x14subscription_renewed\"\xb6\x01\n" +
+	"\tplan_name\x18\x05 \x01(\tR\bplanName:\x1c\x82\xb5\x18\x14subscription_renewed\x98\xb5\x18\x01\"\xb6\x01\n" +
 	"\x1cSubscriptionPausedProperties\x12/\n" +
 	"\x0fsubscription_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x0esubscriptionId\x12\x17\n" +
 	"\aplan_id\x18\x02 \x01(\tR\x06planId\x12\x16\n" +
@@ -3301,12 +3301,12 @@ const file_common_events_v1_billing_events_proto_rawDesc = "" +
 	"\x0fsubscription_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x0esubscriptionId\x12\x17\n" +
 	"\aplan_id\x18\x02 \x01(\tR\x06planId\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x1b\n" +
-	"\tplan_name\x18\x04 \x01(\tR\bplanName:\x18\x82\xb5\x18\x14subscription_resumed\"\xc7\x01\n" +
+	"\tplan_name\x18\x04 \x01(\tR\bplanName:\x18\x82\xb5\x18\x14subscription_resumed\"\xcb\x01\n" +
 	"\"SubscriptionTrialWillEndProperties\x12/\n" +
 	"\x0fsubscription_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x0esubscriptionId\x12\x17\n" +
 	"\aplan_id\x18\x02 \x01(\tR\x06planId\x12\x19\n" +
 	"\btrial_id\x18\x03 \x01(\tR\atrialId\x12\x1b\n" +
-	"\tplan_name\x18\x04 \x01(\tR\bplanName:\x1f\x82\xb5\x18\x1bsubscription_trial_will_end\"\x86\x02\n" +
+	"\tplan_name\x18\x04 \x01(\tR\bplanName:#\x82\xb5\x18\x1bsubscription_trial_will_end\x98\xb5\x18\x01\"\x8a\x02\n" +
 	"\x15InvoicePaidProperties\x12%\n" +
 	"\n" +
 	"invoice_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\tinvoiceId\x12'\n" +
@@ -3315,7 +3315,7 @@ const file_common_events_v1_billing_events_proto_rawDesc = "" +
 	"\bcurrency\x18\x04 \x01(\tB\x11\xbaH\x0er\f2\n" +
 	"^[A-Z]{3}$R\bcurrency\x12\x17\n" +
 	"\aplan_id\x18\x05 \x01(\tR\x06planId\x12\x1b\n" +
-	"\tplan_name\x18\x06 \x01(\tR\bplanName:\x10\x82\xb5\x18\finvoice_paid\"\xa2\x02\n" +
+	"\tplan_name\x18\x06 \x01(\tR\bplanName:\x14\x82\xb5\x18\finvoice_paid\x98\xb5\x18\x01\"\xa6\x02\n" +
 	"\x17InvoiceFailedProperties\x12%\n" +
 	"\n" +
 	"invoice_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\tinvoiceId\x12'\n" +
@@ -3325,7 +3325,7 @@ const file_common_events_v1_billing_events_proto_rawDesc = "" +
 	"^[A-Z]{3}$R\bcurrency\x12\x16\n" +
 	"\x06reason\x18\x05 \x01(\tR\x06reason\x12\x17\n" +
 	"\aplan_id\x18\x06 \x01(\tR\x06planId\x12\x1b\n" +
-	"\tplan_name\x18\a \x01(\tR\bplanName:\x12\x82\xb5\x18\x0einvoice_failed\"\xa7\x02\n" +
+	"\tplan_name\x18\a \x01(\tR\bplanName:\x16\x82\xb5\x18\x0einvoice_failed\x98\xb5\x18\x01\"\xab\x02\n" +
 	"\x1aPaymentSucceededProperties\x12\x1d\n" +
 	"\n" +
 	"payment_id\x18\x01 \x01(\tR\tpaymentId\x12\x1d\n" +
@@ -3336,7 +3336,7 @@ const file_common_events_v1_billing_events_proto_rawDesc = "" +
 	"\bcurrency\x18\x05 \x01(\tB\x11\xbaH\x0er\f2\n" +
 	"^[A-Z]{3}$R\bcurrency\x12\x17\n" +
 	"\aplan_id\x18\x06 \x01(\tR\x06planId\x12\x1b\n" +
-	"\tplan_name\x18\a \x01(\tR\bplanName:\x15\x82\xb5\x18\x11payment_succeeded\"\xb9\x02\n" +
+	"\tplan_name\x18\a \x01(\tR\bplanName:\x19\x82\xb5\x18\x11payment_succeeded\x98\xb5\x18\x01\"\xbd\x02\n" +
 	"\x17PaymentFailedProperties\x12\x1d\n" +
 	"\n" +
 	"payment_id\x18\x01 \x01(\tR\tpaymentId\x12\x1d\n" +
@@ -3348,7 +3348,7 @@ const file_common_events_v1_billing_events_proto_rawDesc = "" +
 	"^[A-Z]{3}$R\bcurrency\x12\x16\n" +
 	"\x06reason\x18\x06 \x01(\tR\x06reason\x12\x17\n" +
 	"\aplan_id\x18\a \x01(\tR\x06planId\x12\x1b\n" +
-	"\tplan_name\x18\b \x01(\tR\bplanName:\x12\x82\xb5\x18\x0epayment_failed\"\x94\x01\n" +
+	"\tplan_name\x18\b \x01(\tR\bplanName:\x16\x82\xb5\x18\x0epayment_failed\x98\xb5\x18\x01\"\x94\x01\n" +
 	"\x1cPaymentMethodAddedProperties\x12*\n" +
 	"\x11payment_method_id\x18\x01 \x01(\tR\x0fpaymentMethodId\x12.\n" +
 	"\x13payment_method_type\x18\x02 \x01(\tR\x11paymentMethodType:\x18\x82\xb5\x18\x14payment_method_added\"\x98\x01\n" +
@@ -3358,7 +3358,7 @@ const file_common_events_v1_billing_events_proto_rawDesc = "" +
 	"\x16TrialStartedProperties\x12\x19\n" +
 	"\btrial_id\x18\x01 \x01(\tR\atrialId\x12\x17\n" +
 	"\aplan_id\x18\x02 \x01(\tR\x06planId\x12\x1b\n" +
-	"\tplan_name\x18\x03 \x01(\tR\bplanName:\x11\x82\xb5\x18\rtrial_started\"\x80\x02\n" +
+	"\tplan_name\x18\x03 \x01(\tR\bplanName:\x11\x82\xb5\x18\rtrial_started\"\x84\x02\n" +
 	"\x18TrialConvertedProperties\x12\x19\n" +
 	"\btrial_id\x18\x01 \x01(\tR\atrialId\x12'\n" +
 	"\x0fsubscription_id\x18\x02 \x01(\tR\x0esubscriptionId\x12\x17\n" +
@@ -3366,14 +3366,14 @@ const file_common_events_v1_billing_events_proto_rawDesc = "" +
 	"\x06amount\x18\x04 \x01(\x01B\x0e\xbaH\v\x12\t!\x00\x00\x00\x00\x00\x00\x00\x00R\x06amount\x12-\n" +
 	"\bcurrency\x18\x05 \x01(\tB\x11\xbaH\x0er\f2\n" +
 	"^[A-Z]{3}$R\bcurrency\x12\x1b\n" +
-	"\tplan_name\x18\x06 \x01(\tR\bplanName:\x13\x82\xb5\x18\x0ftrial_converted\"\xda\x01\n" +
+	"\tplan_name\x18\x06 \x01(\tR\bplanName:\x17\x82\xb5\x18\x0ftrial_converted\x98\xb5\x18\x01\"\xde\x01\n" +
 	"\x16RefundFailedProperties\x12!\n" +
 	"\border_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\aorderId\x12\x1b\n" +
 	"\trefund_id\x18\x02 \x01(\tR\brefundId\x12&\n" +
 	"\x06amount\x18\x03 \x01(\x01B\x0e\xbaH\v\x12\t!\x00\x00\x00\x00\x00\x00\x00\x00R\x06amount\x12-\n" +
 	"\bcurrency\x18\x04 \x01(\tB\x11\xbaH\x0er\f2\n" +
 	"^[A-Z]{3}$R\bcurrency\x12\x16\n" +
-	"\x06reason\x18\x05 \x01(\tR\x06reason:\x11\x82\xb5\x18\rrefund_failedBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
+	"\x06reason\x18\x05 \x01(\tR\x06reason:\x15\x82\xb5\x18\rrefund_failed\x98\xb5\x18\x01BTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_billing_events_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_common_events_v1_billing_events_proto_goTypes = []any{

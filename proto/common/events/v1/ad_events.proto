@@ -31,6 +31,7 @@ option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/events/v1;c
 message AdSpendProperties {
   option (common.events.v1.kind) = "ad_spend";
   option (common.events.v1.platforms) = PLATFORM_SERVER;
+  option (common.events.v1.passive) = true;
   double amount = 1 [(buf.validate.field).required = true];
   string currency = 2 [(buf.validate.field).string.pattern = "^[A-Z]{3}$"];
   string source = 3;

@@ -51,6 +51,7 @@ message SupportTicketCreatedProperties {
 
 message SupportTicketResolvedProperties {
   option (common.events.v1.kind) = "support_ticket_resolved";
+  option (common.events.v1.passive) = true;
   string ticket_id = 1 [(buf.validate.field).required = true];
   string resolution = 2 [(common.events.v1.pii) = true];
 }

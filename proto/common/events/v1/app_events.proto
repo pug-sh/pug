@@ -41,6 +41,7 @@ message AppUpdateProperties {
   option (common.events.v1.kind) = "app_update";
   option (common.events.v1.platforms) = PLATFORM_IOS;
   option (common.events.v1.platforms) = PLATFORM_ANDROID;
+  option (common.events.v1.passive) = true;
   string app_version = 1 [(buf.validate.field).required = true];
   string previous_version = 2;
 }
