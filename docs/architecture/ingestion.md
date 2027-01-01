@@ -96,7 +96,14 @@ A passive event can come while the person isn't there: a push arrives, a subscri
 | `GetProfileStats` | `last_seen` and its days with events go by active events alone, `total_events` counts both |
 | `GetActivityHeatmap` | left out |
 | `GetActivityFeed`, `GetEventExplorer` | marked, as `ActivityEvent.passive`. The explorer leaves them out with `exclude_passive` |
-| Everything else: sessions, charts, flows, goals, alerts | counted like any other event |
+| Sessions, in a person's list, in charts and in the look-up behind a filter by where a session began | in none: they start no session, make none longer and don't keep one from being a bounce. What has only passive events is no session |
+| A flow | on no path, and they bridge no pause |
+| `EstimateRecordings` | left out, as of any session |
+| Everything else: charts of events, funnels, retention, goals, alerts | counted like any other event |
+
+**An event that a chart names is counted as asked.** So a session chart whose `scope` names the kind `notification_received` counts the sessions that pushes came in, and a flow after it says what people did then. Both take the kind for the name, so a scope of filters alone names none.
+
+**Which session id they are stored with** doesn't matter, since each read leaves them out by itself, for the events of before as well. Visitors without cookies get their ids from pug, and there a passive event takes the session that goes on, or else its own event id (`cookieless.Resolver.RunningSession`). Started by a push, a session would go on with the person's next visit.
 
 ### Reserved names
 

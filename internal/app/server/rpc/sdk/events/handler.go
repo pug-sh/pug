@@ -36,6 +36,7 @@ import (
 	"github.com/pug-sh/pug/internal/geo"
 	"github.com/pug-sh/pug/internal/slogx"
 	"github.com/pug-sh/pug/internal/useragent"
+	"github.com/pug-sh/pug/internal/wellknown"
 )
 
 var (
@@ -76,7 +77,7 @@ func init() {
 	)
 	cookielessSessionDegradedCounter, _ = meter.Int64Counter(
 		"events.cookieless_session_degraded_total",
-		metric.WithDescription("A cookieless event could not be stitched from Redis session state. reason=get_failed/mint_failed/write_failed fell back to the deterministic one-session-per-visitor-day id; reason=slide_failed kept the correct id but could not advance its last-activity watermark (reads working while writes fail, as with OOM or a read-only replica, which re-splits the session on later events). Data is intact either way; session metrics coarsen. A sustained mint_failed means Redis < 7.0, which rejects SET NX GET outright."),
+		metric.WithDescription("A cookieless event could not be stitched from Redis session state. reason=get_failed/mint_failed/write_failed fell back to the deterministic one-session-per-visitor-day id, or for a passive event to a session id of its own; reason=slide_failed kept the correct id but could not advance its last-activity watermark (reads working while writes fail, as with OOM or a read-only replica, which re-splits the session on later events). Data is intact either way; session metrics coarsen. A sustained mint_failed means Redis < 7.0, which rejects SET NX GET outright."),
 	)
 	botTaggedCounter, _ = meter.Int64Counter(
 		"events.bot_tagged_total",
@@ -195,6 +196,7 @@ type identityResolver interface {
 	DayOf(occur time.Time) (day cookieless.Day, ok bool)
 	DistinctID(ctx context.Context, day cookieless.Day, projectID, ip, ua string) (string, error)
 	SessionID(ctx context.Context, projectID, distinctID string, day cookieless.Day, occur time.Time) (id string, degraded cookieless.DegradeReason)
+	RunningSession(ctx context.Context, projectID, distinctID string, occur time.Time) (id string, degraded cookieless.DegradeReason)
 }
 
 type Server struct {
@@ -326,6 +328,15 @@ func settleReserved(ctx context.Context, projectID string, events []*eventsv1.Ev
 	if leftOut > 0 {
 		reservedLeftOutCounter.Add(ctx, int64(leftOut), metric.WithAttributes(attribute.String("project_id", projectID)))
 	}
+}
+
+// isPassive says whether e is stored as passive, once settleReserved has been over it: its
+// own mark counts, or else its kind.
+func isPassive(e *eventsv1.Event) bool {
+	if mark, marked := e.GetAutoProperties()[autoprop.PropPassive]; marked {
+		return mark.GetBoolValue()
+	}
+	return wellknown.Passive(e.GetKind())
 }
 
 // dropInvalid validates each event on its own, so one that breaks a rule is
@@ -769,7 +780,16 @@ func (s *Server) resolveCookieless(ctx context.Context, projectID string, h http
 			))
 			continue
 		}
-		sid, degraded := s.cookieless.SessionID(ctx, projectID, id.distinctID, day, occur)
+		var sid string
+		var degraded cookieless.DegradeReason
+		if isPassive(e) {
+			// It can come while the visitor is away, so it starts no session and makes none
+			// longer. Outside of one it has a session id of its own, which no other event gets.
+			sid, degraded = s.cookieless.RunningSession(ctx, projectID, id.distinctID, occur)
+			sid = cmp.Or(sid, e.GetEventId())
+		} else {
+			sid, degraded = s.cookieless.SessionID(ctx, projectID, id.distinctID, day, occur)
+		}
 		if degraded != cookieless.DegradeNone {
 			cookielessSessionDegradedCounter.Add(ctx, 1, metric.WithAttributes(
 				attribute.String("project_id", projectID),

@@ -26,7 +26,8 @@ property of it adds up to, or a session metric. Also split by the values of prop
   in seconds, `BOUNCE_RATE` in percent or `AVG_EVENTS_PER_SESSION`. Breakdowns go by a session's
   first event. `ENTRY` and `EXIT` count sessions by the value of their first or last one, and need
   exactly one breakdown, such as `$pathname` for landing pages. `session.scope` says which events
-  count: with only `page_view`, a bounce is a visit of one page.
+  count: with only `page_view`, a bounce is a visit of one page. Passive ones, such as a push that
+  arrived, only do if it names their `kind`.
 - With `spec.session.metric`, `filter_groups` choose whole sessions: by `$channel`,
   `$referrerDomain` or `$utmCampaign` those that began there, and by `$pathname` all that saw the
   page. `INSIGHT_TYPE_SESSION_STATS` has the rest of the rule. With `events`, they pick single

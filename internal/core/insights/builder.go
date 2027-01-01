@@ -774,7 +774,9 @@ func buildSessionRowsCTE(req *insightsv1.QueryRequest, projectID string) (*chq.Q
 // sessionRowsQuery reads the events in [readFrom, readTo) widened by
 // chq.SessionMargin each side, groups them into one row per session (start,
 // end, event count) and keeps the sessions whose start satisfies started.
-// Filters, scope and the bot rule apply as buildSessionRowsCTE describes.
+// Filters, scope and the bot rule apply as buildSessionRowsCTE describes. A
+// passive event can come while nobody is there, so it is in no session, unless
+// the scope asks for it by its kind.
 func sessionRowsQuery(spec *insightsv1.InsightQuerySpec, projectID string, readFrom, readTo time.Time, started chq.Condition) (*chq.Query, error) {
 	sites, chosen, err := sessionFilters(spec, projectID, chq.Span{From: readFrom, To: readTo})
 	if err != nil {
@@ -800,6 +802,7 @@ func sessionRowsQuery(spec *insightsv1.InsightQuerySpec, projectID string, readF
 			chq.Lt("occur_time", readTo.Add(chq.SessionMargin)),
 			sites,
 			scopeCond,
+			chq.When(spec.GetSession().GetScope().GetKind() == "", chq.Active("")),
 		).
 		GroupBy("session_id").
 		HavingExpr(having.SQL(), having.Args()...)

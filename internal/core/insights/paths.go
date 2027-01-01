@@ -193,13 +193,27 @@ func (s pathScan) walks(q *chq.Query) (*chq.Query, error) {
 		With("walks", s.nodes()), nil
 }
 
-// ofPeople are the conditions on an event e that hold for every insight about people.
+// ofPeople are the conditions on an event e that hold for every insight about people, and for each event that says what they
+// did.
 func (s pathScan) ofPeople() []chq.Condition {
 	return []chq.Condition{
 		chq.Eq("e.project_id", s.projectID),
 		cookielessExclusionCond(excludeCookielessForPersons(s.spec), "e"),
 		botExclusionCond(excludeBots(s.spec), "e"),
+		s.takesPart(),
 	}
+}
+
+// takesPart holds for the events e that a path goes by. A passive one can come while nobody is there. It is no step and makes no
+// visit longer, unless the chart asks for it by its kind.
+func (s pathScan) takesPart() chq.Condition {
+	var named []string
+	for _, event := range []*commonv1.EventFilter{s.picked, s.target, s.spec.GetUserFlow().GetScope()} {
+		if kind := event.GetKind(); kind != "" {
+			named = append(named, kind)
+		}
+	}
+	return chq.Or(chq.Active("e"), chq.When(len(named) > 0, chq.In("e.kind", named)))
 }
 
 // isPicked is what an event e has to be for a path to be walked from it, but for its time: the filters of the chart and
@@ -231,7 +245,7 @@ func (s pathScan) sessions() (*chq.Query, error) {
 	if err != nil {
 		return nil, err
 	}
-	read := s.isNamed()
+	read := chq.And(s.isNamed(), s.takesPart())
 	if excludeBots(s.spec) {
 		// A bot's event is read even if it can't be a step, since it takes its whole session out. What is left has only steps.
 		read = chq.Or(read, chq.RawCond("e.bot"))

@@ -289,8 +289,8 @@ func ReadFlaggedSessions(ctx context.Context, ch driver.Conn, projectID string, 
 
 // EstimateSessions counts the project's sessions since then that replay could have
 // recorded: web sessions with tracking consent (not cookieless), not a bot's, and
-// at least minDuration long by their events. A bot tag on any event makes the whole
-// session a bot's, as the insights read it.
+// at least minDuration long by their active events. A bot tag on any of these makes
+// the whole session a bot's, as the insights read it.
 func EstimateSessions(ctx context.Context, ch driver.Conn, projectID string, since time.Time, minDuration time.Duration) (int64, error) {
 	recordable := chq.NewQuery().
 		Select("session_id").
@@ -301,6 +301,7 @@ func EstimateSessions(ctx context.Context, ch driver.Conn, projectID string, sin
 			chq.Eq("platform", "web"),
 			chq.Neq("session_id", uuid.Nil.String()),
 			chq.RawCond("NOT startsWith(distinct_id, 'cookieless-')"),
+			chq.Active(""),
 		).
 		GroupBy("session_id").
 		Having("max(bot) = 0").
