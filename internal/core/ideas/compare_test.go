@@ -11,6 +11,19 @@ import (
 // times is how many times as often those who did it reached the outcome as the others.
 func (s sides) times() float64 { return s.share / s.others }
 
+// taken is so many steps of the first kind. The one at did is the first idea, if they take so many.
+func taken(steps, did int) []step {
+	var out []step
+	for i := range steps {
+		s := click(uint32(i) * second)
+		if i == did {
+			s = click(uint32(i)*second, 0)
+		}
+		out = append(out, s.ofKind())
+	}
+	return out
+}
+
 // Every second one is in another group.
 func TestSides(t *testing.T) {
 	const n = 40
@@ -18,7 +31,7 @@ func TestSides(t *testing.T) {
 		name  string
 		as    activity
 		steps func(i int) []step
-		// how many counted on each side
+		// how many did it, and how many chances the others had to do it
 		did, others float64
 	}{
 		{"nobody stands on both sides of a state", asActiveUntilThen, func(i int) []step {
@@ -33,6 +46,18 @@ func TestSides(t *testing.T) {
 			}
 			return []step{click(0), click(second, 0)}
 		}, n, n / 2},
+		{"each step before it is a chance, also where several are alike", asActiveUntilThen, func(i int) []step {
+			if i%4 < 2 {
+				return taken(13, 12) // the third of those after ten
+			}
+			return taken(14, 14)
+		}, n / 2, 2*n/2 + 4*n/2},
+		{"so is each in the states before that", asActiveUntilThen, func(i int) []step {
+			if i%4 < 2 {
+				return taken(13, 12)
+			}
+			return taken(17, 16) // five steps where the first ones did it, and one where these did
+		}, n, 2*n/2 + 5*n/2 + n/2},
 		{"who landed on it is on neither side", asActiveUntilThen, func(i int) []step {
 			switch i % 8 {
 			case 0, 1:
@@ -48,6 +73,12 @@ func TestSides(t *testing.T) {
 			}
 			return []step{click(0)}
 		}, n / 2, n / 2},
+		{"over the day, each step is a chance", asActiveAllDay, func(i int) []step {
+			if i%4 < 2 {
+				return taken(5, 1)
+			}
+			return taken(3, 3)
+		}, n / 2, 3 * n / 2},
 		{"doing it makes nobody's day longer", asActiveAllDay, func(i int) []step {
 			if i%4 < 2 {
 				return []step{click(0), click(11*minute, 0)}
@@ -77,25 +108,27 @@ func TestSides(t *testing.T) {
 			}
 			return []step{click(0).ofKind(), click(second, 0).ofKind()}
 		}, n, n / 2},
-		{"nobody is beside themselves, also where two numbers are alike", asManyOfItsKind, func(i int) []step {
-			var steps []step
-			for j := range uint32(12) {
-				steps = append(steps, click(j*second).ofKind())
-			}
+		{"each of its kind before it is a chance, also where several are alike", asManyOfItsKind, func(i int) []step {
 			if i%4 < 2 {
-				steps[11] = click(11*second, 0).ofKind()
+				return append(taken(13, 12), click(minute))
 			}
-			return steps
-		}, n / 2, n / 2},
+			return append(taken(14, 14), click(minute))
+		}, n / 2, 2*n/2 + 4*n/2},
+		{"from a hundred on, all are alike", asManyOfItsKind, func(i int) []step {
+			if i%4 < 2 {
+				return taken(151, 150)
+			}
+			return taken(120, 120)
+		}, n / 2, 50*n/2 + 20*n/2},
 		{"over the day, only who did something else of its kind", itsKindAllDay, func(i int) []step {
 			switch i % 8 {
 			case 0, 1:
 				return []step{click(0).ofKind(), click(second, 0).ofKind()}
-			case 2, 3:
-				return []step{click(0).ofKind()}
+			case 2, 3: // two chances, in three steps
+				return []step{click(0).ofKind(), click(second), click(2 * second).ofKind()}
 			}
 			return []step{click(0)}
-		}, n / 4, n / 4},
+		}, n / 4, 2 * n / 4},
 		{"at first sight, everybody of every group", howeverActive, func(i int) []step {
 			if i%4 == 0 {
 				return []step{click(0), click(second), click(11*minute, 0)}
@@ -116,9 +149,33 @@ func TestSides(t *testing.T) {
 				did, others = did+cell.did.n(), others+cell.others.n()
 			}
 			if did != tt.did || others != tt.others {
-				t.Errorf("%.0f who did it beside %.0f others, want %.0f beside %.0f", did, others, tt.did, tt.others)
+				t.Errorf("%.0f did it beside %.0f chances of others, want %.0f beside %.0f", did, others, tt.did, tt.others)
 			}
 		})
+	}
+}
+
+// It means nothing: every second one does it at each of these steps, if they haven't yet. But whoever takes more of them has
+// more chances to, and comes back more often as well.
+func TestMoreStepsAreMoreChances(t *testing.T) {
+	alike := crowd{narrowed: []uint64{1}, rates: everybody(1)}
+	for i, n := range []int{160, 80, 40, 20, 10} {
+		alike = alike.with(n, 80, "iOS", taken(15, 10+i)...)
+	}
+	alike = alike.with(10, 80, "iOS", taken(15, 15)...).with(160, 20, "iOS", taken(11, 10)...).with(160, 20, "iOS", taken(11, 11)...)
+	for _, as := range []activity{asActiveUntilThen, asManyOfItsKind} {
+		if s := alike.compare(0, as).sides(1, nil); s.did != 470 || math.Abs(s.share-s.others) > 1e-9 {
+			t.Errorf("beside others as %d: %.0f did it, %.4f of them came back and %.4f of the others, want 470 and both alike", as, s.did, s.share, s.others)
+		}
+	}
+	// Over the day too, when few do it: 1 in 100 at each step.
+	few := crowd{narrowed: []uint64{1}, rates: everybody(1)}.
+		with(20, 20, "iOS", taken(2, 1)...).with(980, 20, "iOS", taken(2, 2)...).
+		with(80, 60, "iOS", taken(8, 7)...).with(920, 60, "iOS", taken(8, 8)...)
+	for _, as := range []activity{asActiveAllDay, itsKindAllDay} {
+		if s := few.compare(0, as).sides(1, nil); s.did != 100 || math.Abs(s.times()-1) > 0.01 {
+			t.Errorf("beside others as %d: %.0f did it, %.4f of them came back and %.4f of the others, want 100 and both about alike", as, s.did, s.share, s.others)
+		}
 	}
 }
 
@@ -128,12 +185,10 @@ func TestKeenPeopleLookGoodOnlyAtFirstSight(t *testing.T) {
 	if atFirstSight < 1.3 {
 		t.Errorf("at first sight they come back %.2f times as often, want at least 1.3: these people prove nothing", atFirstSight)
 	}
-	if got := c.compare(0, asActiveUntilThen).sides(width(1), nil).times(); got < 0.93 || got > 1.07 {
-		t.Errorf("against others as active until then they come back %.2f times as often, want about as often", got)
-	}
-	// How long somebody stayed says less than each step does, so most of the difference goes, and not all of it.
-	if got := c.compare(0, asActiveAllDay).sides(width(1), nil).times(); got-1 > (atFirstSight-1)/2 {
-		t.Errorf("against others as active all day they come back %.2f times as often, want under half of the lead at first sight, %.2f", got, atFirstSight)
+	for name, as := range map[string]activity{"as active until then": asActiveUntilThen, "as active all day": asActiveAllDay} {
+		if got := c.compare(0, as).sides(width(1), nil).times(); got < 0.93 || got > 1.07 {
+			t.Errorf("against others %s they come back %.2f times as often, want about as often", name, got)
+		}
 	}
 }
 
@@ -278,11 +333,48 @@ func TestAFewReadAtTwoRates(t *testing.T) {
 				one.others = one.others.with(reached)
 			}
 		}
+		one.squares = one.others
 		c.of = []cell{one}
 		others += c.sides(1, nil).others / draws
 	}
 	if math.Abs(others/share-1) > 0.02 {
 		t.Errorf("%.4f of the others reached it on average, want %.4f", others, share)
+	}
+}
+
+// Where some of the others count for more than others, the range is still as wide as chance makes it.
+func TestTheRangeWhereSomeCountForMore(t *testing.T) {
+	const draws, share = 4_000, 0.3
+	rnd := rand.New(rand.NewPCG(9, 0))
+	c := cells{did: side{all, all}, others: side{all, all / 2}}
+	var sum, squares, says float64
+	for range draws {
+		one := cell{did: side{1e12, 1e12}, sure: enoughOthers} // so many leave nothing to chance
+		for range 400 {
+			reached := rnd.Float64() < share
+			if n := float64(1 + rnd.IntN(200)); float64(rnd.IntN(all)) < c.others.of(reached) {
+				one.others, one.squares = one.others.plus(reached, n), one.squares.plus(reached, n*n)
+			}
+		}
+		c.of = []cell{one}
+		s := c.sides(1, nil)
+		sum, squares, says = sum+s.others/draws, squares+s.others*s.others/draws, says+(s.high-s.low)/2/draws
+	}
+	if math.Abs(sum/share-1) > 0.01 {
+		t.Errorf("%.4f of the others reached it on average, want %.4f", sum, share)
+	}
+	if apart := math.Sqrt(squares - sum*sum); math.Abs(says/apart-1) > 0.05 {
+		t.Errorf("the range goes %.4f to either side, want %.4f, by which the others' share varies", says, apart)
+	}
+}
+
+func TestOnceEach(t *testing.T) {
+	c := cells{of: []cell{{did: side{5, 6}, others: side{40, 30}, squares: side{900, 400}, people: side{3, 4}, sure: 7}}}
+	if got, want := c.onceEach().of[0], (cell{did: side{5, 6}, others: side{3, 4}, squares: side{3, 4}, people: side{3, 4}, sure: 7}); got != want {
+		t.Errorf("%+v, want %+v", got, want)
+	}
+	if c.of[0].others != (side{40, 30}) {
+		t.Errorf("the cells themselves have %+v others now", c.of[0].others)
 	}
 }
 

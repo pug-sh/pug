@@ -189,10 +189,29 @@ func TestTheLastThingOfADay(t *testing.T) {
 	}
 }
 
-// Keen people do more in the same time, so over the whole day those who did anything at all are a little ahead. With enough
-// people that is clear, and it still means nothing.
-func TestAnythingAtAllInABigProject(t *testing.T) {
-	c := keenOnes()
+// One in ten do it as they leave, keen or not, and it means nothing. Keen people take more steps, but nobody leaves twice.
+func TestLeavingIsDoneOnce(t *testing.T) {
+	c := crowd{rates: everybody(1)}
+	for _, of := range []struct{ steps, back int }{{2, 20}, {8, 60}} {
+		c = c.with(200, of.back, "iOS", taken(of.steps, of.steps-1)...).with(1_800, of.back, "iOS", taken(of.steps, of.steps)...)
+	}
+	if got := lookAtIdea(c, 0).everybody; got.verdict != ideasv1.Verdict_VERDICT_NO_DIFFERENCE {
+		t.Errorf("%v, want that it makes no difference, by %v", got.verdict, got.comparison)
+	}
+}
+
+// What people mostly do late in a visit is done by those who stay. So over the whole day they are a little ahead, also beside
+// others who count for each step. With enough people that is clear, and it still means nothing.
+func TestWhatIsDoneLate(t *testing.T) {
+	c := crowd{rates: everybody(1)}
+	for _, of := range []struct{ steps, back int }{{3, 20}, {12, 60}} {
+		rest := 10_000
+		for i := 1; i < of.steps; i++ {
+			c = c.with(20*i, of.back, "iOS", taken(of.steps, i)...)
+			rest -= 20 * i
+		}
+		c = c.with(rest, of.back, "iOS", taken(of.steps, of.steps)...)
+	}
 	if day := c.compare(0, asActiveAllDay).sides(width(1), nil).signs(); !day.ahead || day.far {
 		t.Errorf("over the whole day they aren't clearly ahead by a little: %+v. These people prove nothing", day)
 	}
@@ -205,9 +224,16 @@ func TestTogether(t *testing.T) {
 	// each is so many hundreds who did it and as many others, with how many in 100 of either reached the outcome.
 	each := func(hundreds, did, others float64) cells {
 		part := func(share float64) side { return side{hundreds * share, hundreds * (100 - share)} }
-		return cells{of: []cell{{did: part(did), others: part(others), sure: enoughOthers}}, did: side{all, all}, others: side{all, all}}
+		one := cell{did: part(did), others: part(others), squares: part(others), people: part(others), sure: enoughOthers}
+		return cells{of: []cell{one}, did: side{all, all}, others: side{all, all}}
 	}
 	view := func(did, others float64) cells { return each(100, did, others) }
+	// The others are so many in 100 when each counts for every step, and once when each counts once.
+	apart := func(did, others, once float64) cells {
+		out := view(did, others)
+		out.of[0].people = view(did, once).of[0].people
+		return out
+	}
 	tests := []struct {
 		name  string
 		views []cells // at that moment, and over the whole day
@@ -223,6 +249,9 @@ func TestTogether(t *testing.T) {
 		{"only the moment does", []cells{view(42, 27), view(42, 41)}, signs{enough: true, ruledOut: true}},
 		{"the moment shows a small one, and the whole day isn't clear", []cells{view(42, 37), each(1, 42, 38)}, signs{enough: true}},
 		{"both show that they are behind", []cells{view(30, 41), view(30, 42)}, signs{enough: true, behind: true, ruledOut: true}},
+		{"they do, but not where each of the others counts once", []cells{view(30, 41), apart(30, 42, 31)}, signs{enough: true, ruledOut: true}},
+		{"they do, but only where each of the others counts once", []cells{view(30, 41), apart(30, 31, 42)}, signs{enough: true, ruledOut: true}},
+		{"only the whole day shows that", []cells{view(42, 41), view(30, 42)}, signs{enough: true, ruledOut: true}},
 		{"there is no whole day", []cells{view(42, 41)}, signs{enough: true, ruledOut: true}},
 	}
 	for _, tt := range tests {
@@ -368,7 +397,8 @@ func TestTakes(t *testing.T) {
 	// 10 in 100 of both reached it. The range is 0.0391 wide, and would have to be 0.025.
 	plenty := side{all * all, all * all}
 	one := func(did side) cells {
-		return cells{of: []cell{{did: side{100, 900}, others: side{1_000, 9_000}, sure: enoughOthers}}, did: did, others: plenty}
+		others := side{1_000, 9_000}
+		return cells{of: []cell{{did: side{100, 900}, others: others, squares: others, sure: enoughOthers}}, did: did, others: plenty}
 	}
 	tests := []struct {
 		name  string
@@ -401,7 +431,8 @@ func TestEveryIdeaCanGetAnAnswer(t *testing.T) {
 			for as, others := range map[activity]side{asActiveUntilThen: n.came, asManyOfItsKind: n.ofKind[0]} {
 				at := c.othersAt(0, as)
 				// Only an eighth of the others had been as active.
-				late := cells{of: []cell{{did: n.did[0], others: others.read(at).by(side{0.125, 0.125}), sure: enoughOthers}}, did: c.didAt(0), others: at}
+				few := others.read(at).by(side{0.125, 0.125})
+				late := cells{of: []cell{{did: n.did[0], others: few, squares: few, sure: enoughOthers}}, did: c.didAt(0), others: at}
 				if takes(z, late) == 0 {
 					t.Errorf("the idea number %d for something that %v of all reach never gets an answer beside others who are %v", tries, share, as)
 				}

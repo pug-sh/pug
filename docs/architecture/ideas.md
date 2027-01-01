@@ -66,33 +66,44 @@ Whoever does it later that day is one of the others until then. Those who stay l
 chances to do it later, so without them only the less keen would be left, and anything at all would
 hold up.
 
+**Each of the others counts once for every step they took while they were as active**, since each step
+is a chance to do it. Keen people take more steps. If everybody counted once, those who did it would be
+a little keener than the others, whatever it was, and beside something that works strongly that is
+enough to hold up.
+
 **An idea whose event has filters** is compared within its kind of event. Beside those who opened the
 pricing page are people who had opened as many other pages by then, and beside those who took one
 lesson are people who had taken as many others. Whoever presses anything is keener than whoever reads,
-so beside any other step every button would look good. Some filters leave hardly anybody who did
-something else of the kind, fewer than a tenth of those who did it. The others are then those who had
-been as active in any way, and keen people count again. `others_same_kind` says which others a
-comparison has.
+so beside any other step every button would look good. Each of the others then counts once for
+everything of its kind they did. Some filters leave hardly anybody who did something else of the kind,
+fewer than a tenth of those who did it. The others are then those who had been as active in any way, and
+keen people count again. `others_same_kind` says which others a comparison has.
 
 **Coming back has a second comparison**, over the whole first day. It is with those who never did it
-that day and were active in as many stretches of ten minutes. For those who did it, a stretch that
-holds nothing else doesn't count. An idea has to be ahead in both comparisons, and one of them is
-enough to say no. When they contradict each other, it depends on which one shows a lead:
+that day and were active in as many stretches of ten minutes, each counted once for every step of that
+day. For those who did it, a stretch that holds nothing else doesn't count. An idea has to be ahead in
+both comparisons, and one of them is enough to say no. When they contradict each other, it depends on
+which one shows a lead:
 
 - **Only the whole day does, by a quarter or more.** Pug can't tell. It is so with something that ends
   a visit, such as signing up. Whoever does it does less afterwards than the others at that moment. If
   they were leaving anyway, the whole day is the fair comparison. If they left because of it, the
   moment is. An idea that works in the first case and one that means nothing in the second give the
   same numbers, so more people don't help either. They only help while that lead isn't clear yet. A
-  smaller lead contradicts nothing: keen people do more in the same time, so over the whole day nearly
-  everything is a little ahead.
+  smaller lead contradicts nothing: over the whole day, what people mostly do late in a visit is a
+  little ahead, whatever it is.
 - **Only the moment does.** It only shows who is keen. Whoever does it goes on to do more than the
   others that day, as keen people do. It may be the action that kept them there, but a wrong yes sends
   a team after the wrong goal, and a wrong no costs it one idea.
 
-**A known limit:** of something that about half of all visitors do, pug may say that it can't tell,
-though it means nothing. Those who never did it that day are then the less keen half, and being active
-in as many stretches doesn't make up for all of that.
+To go the other way, an idea has to be behind in both as well, and over the whole day also where each of
+the others counts once. Nobody leaves twice, however many steps they take. So whoever does something as
+they leave would look worse there than they are.
+
+**Two known limits.** Pug sees how keen somebody is only by how much they do. What keen people pick more
+often than others who have done as much looks good, though it means nothing. And of something that more
+than half of all visitors do, pug may say that it can't tell, since hardly anybody keen is left who never
+did it that day.
 
 Each class of a group weighs as much as it holds of those who did it. In one with fewer than five
 others a share would be chance, so those who did it there are left out.

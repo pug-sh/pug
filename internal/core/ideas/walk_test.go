@@ -41,12 +41,13 @@ func (s step) ofKind() step {
 }
 
 func TestWalk(t *testing.T) {
-	// after is the state of a step after n others, in the nth stretch.
-	after := func(steps, stretch int) state { return stateOf(steps, stretch) }
+	// after is one step after so many others, in the nth stretch.
+	after := func(steps, stretch int) phase { return phase{at: stateOf(steps, stretch), steps: 1} }
 	many := []step{page(0)}
-	for i := range uint32(12) {
+	for i := range uint32(14) {
 		many = append(many, click(second*(i+1)))
 	}
+	many[13].matches = 1
 	tests := []struct {
 		name  string
 		until uint32
@@ -55,24 +56,26 @@ func TestWalk(t *testing.T) {
 	}{
 		{"nothing", math.MaxUint32, nil, arrival{}},
 		{"the first time counts", math.MaxUint32, []step{page(0), click(second, 0), click(2*second, 0)},
-			arrival{path: []state{after(0, 1), after(1, 1), after(2, 1)}, deeds: []deed{{idea: 0, at: 1, rest: 1}}, day: 1}},
+			arrival{path: []phase{after(0, 1), after(1, 1), after(2, 1)}, deeds: []deed{{idea: 0, at: 1, rest: 1}}, day: 1}},
 		{"landing on a page isn't opening it, coming back to it isn't either", math.MaxUint32, []step{page(0, 0), page(second), page(2*second, 0)},
-			arrival{path: []state{after(0, 1), after(1, 1), after(2, 1)}, landed: 1, day: 1}},
+			arrival{path: []phase{after(0, 1), after(1, 1), after(2, 1)}, landed: 1, day: 1}},
 		{"an app opens before its first screen", math.MaxUint32, []step{click(0), page(second, 0), page(2*second, 1)},
-			arrival{path: []state{after(0, 1), after(1, 1), after(2, 1)}, landed: 1, deeds: []deed{{idea: 1, at: 2, rest: 1}}, day: 1}},
+			arrival{path: []phase{after(0, 1), after(1, 1), after(2, 1)}, landed: 1, deeds: []deed{{idea: 1, at: 2, rest: 1}}, day: 1}},
 		{"only what comes before the outcome", 2 * second, []step{page(0), click(second), click(2*second, 0), click(3 * second)},
-			arrival{path: []state{after(0, 1), after(1, 1)}, day: 1}},
+			arrival{path: []phase{after(0, 1), after(1, 1)}, day: 1}},
 		{"a stretch with nothing else in it isn't the rest of the day", math.MaxUint32, []step{page(0), click(11*minute, 0), click(12*minute, 0), click(25*minute, 0), click(26 * minute)},
-			arrival{path: []state{after(0, 1), after(1, 2), after(2, 2), after(3, 3), after(4, 3)}, deeds: []deed{{idea: 0, at: 1, rest: 2}}, day: 3}},
+			arrival{path: []phase{after(0, 1), after(1, 2), after(2, 2), after(3, 3), after(4, 3)}, deeds: []deed{{idea: 0, at: 1, rest: 2}}, day: 3}},
 		{"two ideas at once", math.MaxUint32, []step{page(0), click(second, 0, 1)},
-			arrival{path: []state{after(0, 1), after(1, 1)}, deeds: []deed{{idea: 0, at: 1, rest: 1}, {idea: 1, at: 1, rest: 1}}, day: 1}},
+			arrival{path: []phase{after(0, 1), after(1, 1)}, deeds: []deed{{idea: 0, at: 1, rest: 1}, {idea: 1, at: 1, rest: 1}}, day: 1}},
 		{"other pages before it, without the landing", math.MaxUint32,
 			[]step{page(0).ofKind(), page(second).ofKind(), page(2 * second).ofKind(), page(3*second, 0).ofKind(), page(4 * second).ofKind(), click(5 * second)},
-			arrival{path: []state{after(0, 1), after(1, 1), after(2, 1), after(3, 1), after(4, 1), after(5, 1)}, deeds: []deed{{idea: 0, at: 3, rest: 1}}, besides: []uint16{2, 4}, day: 1}},
+			arrival{path: []phase{after(0, 1), after(1, 1), after(2, 1), after(3, 1), after(4, 1), after(5, 1)}, deeds: []deed{{idea: 0, at: 3, rest: 1}}, besides: []uint16{2, 4}, day: 1}},
 		{"whoever landed on it isn't beside it", math.MaxUint32, []step{page(0, 0).ofKind(), page(second).ofKind()},
-			arrival{path: []state{after(0, 1), after(1, 1)}, landed: 1, besides: []uint16{0, 1}, day: 1}},
-		{"from the tenth step on, some are alike", math.MaxUint32, many,
-			arrival{path: []state{after(0, 1), after(1, 1), after(2, 1), after(3, 1), after(4, 1), after(5, 1), after(6, 1), after(7, 1), after(8, 1), after(9, 1), after(10, 1)}, day: 1}},
+			arrival{path: []phase{after(0, 1), after(1, 1)}, landed: 1, besides: []uint16{0, 1}, day: 1}},
+		{"from the tenth step on, some are alike", math.MaxUint32, many[:13],
+			arrival{path: []phase{after(0, 1), after(1, 1), after(2, 1), after(3, 1), after(4, 1), after(5, 1), after(6, 1), after(7, 1), after(8, 1), after(9, 1), {at: stateOf(10, 1), steps: 3}}, day: 1}},
+		{"how many of those came before it", math.MaxUint32, many,
+			arrival{path: []phase{after(0, 1), after(1, 1), after(2, 1), after(3, 1), after(4, 1), after(5, 1), after(6, 1), after(7, 1), after(8, 1), after(9, 1), {at: stateOf(10, 1), steps: 5}}, deeds: []deed{{idea: 0, at: 10, before: 3, rest: 1}}, day: 1}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

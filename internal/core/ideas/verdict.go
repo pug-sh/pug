@@ -25,7 +25,7 @@ const (
 	// ahead is by how much those who did it have to be ahead, of the others' share: less isn't worth a goal.
 	ahead = 0.1
 	// wellAhead is what a no rules out. In between are ideas that need more people. It is also how far ahead over the whole
-	// day contradicts such a no, since keen people do more in the same time, and so nearly everything is a little ahead then.
+	// day contradicts such a no, since what people mostly do late in a visit is a little ahead then, whatever it is.
 	wellAhead = 0.25
 	// nearlyAll is a part so big that what is left of the people is nobody to compare with, and that makes something a
 	// step on the way to an outcome.
@@ -242,7 +242,8 @@ func (s signs) saysNo() bool { return s.ruledOut && !s.ahead }
 // ahead or behind, those who did it have to be so in both, and one is enough for a no. Only a no of the moment doesn't stand
 // while they are a quarter ahead over the whole day: whoever does something as they leave looks worse than the others at
 // that moment, and whoever leaves because of it looks better than those whose day was as short. Once that lead is clear, more
-// people won't tell the two apart.
+// people won't tell the two apart. And to be behind, they have to be so over the whole day also where each of the others
+// counts once: nobody leaves twice, so beside others who count for every step, what people do as they leave looks bad.
 func together(views []cells, z float64, in func(group int) bool) signs {
 	moment := views[0].sides(z, in).signs()
 	if len(views) == 1 {
@@ -253,7 +254,7 @@ func together(views []cells, z float64, in func(group int) bool) signs {
 	return signs{
 		enough:   moment.enough && day.enough,
 		ahead:    moment.ahead && day.ahead,
-		behind:   moment.behind && day.behind,
+		behind:   moment.behind && day.behind && views[1].onceEach().sides(z, in).signs().behind,
 		ruledOut: !doubted && (moment.saysNo() || day.saysNo()),
 		torn:     doubted && day.ahead,
 	}
@@ -386,7 +387,7 @@ func (p pace) likely(n, most float64) cells {
 	share, _ := p.came.share(p.rates)
 	did := side{n * share, n * (1 - share)}
 	return cells{
-		of:     []cell{{did: side{min(most, did.reached), min(most, did.not)}, others: p.came, sure: enoughOthers}},
+		of:     []cell{{did: side{min(most, did.reached), min(most, did.not)}, others: p.came, squares: p.came, sure: enoughOthers}},
 		did:    side{all * most / did.reached, all * most / did.not},
 		others: p.rates,
 	}

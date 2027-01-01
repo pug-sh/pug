@@ -40,11 +40,14 @@ func (s side) of(reached bool) float64 {
 }
 
 // with is a side with one more on it.
-func (s side) with(reached bool) side {
+func (s side) with(reached bool) side { return s.plus(reached, 1) }
+
+// plus is a side with so many more on it.
+func (s side) plus(reached bool, n float64) side {
 	if reached {
-		s.reached++
+		s.reached += n
 	} else {
-		s.not++
+		s.not += n
 	}
 	return s
 }
@@ -223,8 +226,10 @@ type cells struct {
 
 type cell struct {
 	group       int
-	did, others side
-	sure        int // of the others, how many the lower of their two rates reads
+	did, others side // each of the others counts once for every chance they had to do it
+	squares     side // the same with each one's number of chances squared
+	people      side // and with each of them counted once
+	sure        int  // how many others the lower of their two rates reads
 }
 
 func (c crowd) compare(idea int, as activity) cells {
@@ -245,13 +250,13 @@ func (c crowd) compare(idea int, as activity) cells {
 		if !did || a.draw >= out.did.of(a.reached) {
 			continue
 		}
-		at := a.path[d.at]
+		at := a.path[d.at].at
 		switch as {
 		case asActiveUntilThen, howeverActive:
 		case asManyOfItsKind:
 			at = stepClass(a.beside(idea))
 		case asActiveAllDay, itsKindAllDay:
-			at = stretchClass(d.rest)
+			at = stretchClass(int(d.rest))
 		}
 		p := in(a, at)
 		i, known := cellAt[p]
@@ -269,40 +274,66 @@ func (c crowd) compare(idea int, as activity) cells {
 		if a.draw >= out.others.of(a.reached) {
 			continue
 		}
-		for _, at := range a.other(idea, as) {
+		a.other(idea, as, func(at state, chances int) {
 			i, known := cellAt[in(a, at)]
-			if !known {
-				continue
+			if !known || chances == 0 {
+				return
 			}
-			out.of[i].others = out.of[i].others.with(a.reached)
+			n := float64(chances)
+			out.of[i].others = out.of[i].others.plus(a.reached, n)
+			out.of[i].squares = out.of[i].squares.plus(a.reached, n*n)
+			out.of[i].people = out.of[i].people.with(a.reached)
 			if a.draw < min(out.others.reached, out.others.not) {
 				out.of[i].sure++
 			}
-		}
+		})
 	}
 	return out
 }
 
-// other is in which states somebody was one of the others for an idea.
-func (a *arrival) other(idea int, as activity) []state {
+// other calls in with each state in which somebody was one of the others for an idea, and with how many chances they had
+// there to do it. Each step is one. Whoever takes more steps has more of them, and keen people take more, so if each of the
+// others counted once, those who did it would be keener than the others, just because they had more chances.
+func (a *arrival) other(idea int, as activity, in func(at state, chances int)) {
 	d, did := a.deed(idea)
-	n := a.beside(idea)
+	ofItsKind := a.beside(idea)
 	switch {
 	case as == asActiveUntilThen && did:
-		return a.path[:d.at]
+		for _, s := range a.path[:d.at] {
+			in(s.at, int(s.steps))
+		}
+		in(a.path[d.at].at, int(d.before))
 	case as == asActiveUntilThen:
-		return a.path
-	case as == asManyOfItsKind && did:
-		return stepClasses[:stepClass(n)]
-	case as == asManyOfItsKind && n > 0:
-		return stepClasses[:stepClass(n-1)+1]
-	case did, as.ofItsKind() && n == 0:
-		return nil
+		for _, s := range a.path {
+			in(s.at, int(s.steps))
+		}
+	case as == asManyOfItsKind:
+		for class, from := 0, 0; from < ofItsKind; class++ {
+			until := ofItsKind
+			if class < len(stepBounds) {
+				until = min(until, stepBounds[class])
+			}
+			in(state(class), until-from)
+			from = until
+		}
+	case did:
+	case as == asActiveAllDay:
+		in(stretchClass(a.day), a.steps())
+	case as == itsKindAllDay:
+		in(stretchClass(a.day), ofItsKind)
+	case as == howeverActive:
+		in(0, 1)
 	}
-	return []state{stretchClass(a.day)}
 }
 
-var stepClasses = []state{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}
+// onceEach is the same cells with each of the others counted once, however many chances they had.
+func (c cells) onceEach() cells {
+	c.of = slices.Clone(c.of)
+	for i := range c.of {
+		c.of[i].others, c.of[i].squares = c.of[i].people, c.of[i].people
+	}
+	return c
+}
 
 // sides is what a comparison says of those who did something and of the others.
 type sides struct {
@@ -323,7 +354,7 @@ func (c cells) sides(z float64, in func(group int) bool) sides {
 		}
 		did := cell.did.whole(c.did).n()
 		s.did += did
-		s.rest += cell.others.whole(c.others).n()
+		s.rest += cell.people.whole(c.others).n()
 		if cell.sure < enoughOthers {
 			continue
 		}
@@ -331,9 +362,12 @@ func (c cells) sides(z float64, in func(group int) bool) sides {
 		share, spread := cell.did.share(c.did)
 		s.share += did * share
 		variance += did * did * spread
-		share, spread = cell.others.share(c.others)
+		// One who counts for many says less than as many people would.
+		one := cell.others.n() / cell.squares.n()
+		others := cell.others.by(side{one, one})
+		share, spread = others.share(c.others)
 		// Read at two rates, a few come out on one side too often. One more who is like them takes that out.
-		share, _ = side{cell.others.reached + share, cell.others.not + 1 - share}.share(c.others)
+		share, _ = side{others.reached + share, others.not + 1 - share}.share(c.others)
 		s.others += did * share
 		variance += did * did * spread
 	}
@@ -357,7 +391,8 @@ func (c cells) grown(times float64) cells {
 	did, others, room := more(c.did), more(c.others), side{1 / times, 1 / times}
 	out := cells{of: make([]cell, len(c.of)), did: c.did.by(room), others: c.others.by(room)}
 	for i, cell := range c.of {
-		cell.did, cell.others = cell.did.by(did), cell.others.by(others)
+		cell.did = cell.did.by(did)
+		cell.others, cell.squares, cell.people = cell.others.by(others), cell.squares.by(others), cell.people.by(others)
 		out.of[i] = cell
 	}
 	return out

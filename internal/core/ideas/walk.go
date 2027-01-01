@@ -45,18 +45,25 @@ type arrival struct {
 	group   int       // among the crowd's
 	reached bool
 	who     uint32  // a hash of the person, the same on each of their days
-	path    []state // the states in which they took a step, in order
+	path    []phase // the states in which they took a step, in order
 	deeds   []deed
 	besides []uint16 // by idea, how many other things of its kind they did, until they did it
 	landed  uint64   // bit i: the page they landed on is what idea i says
 	day     int      // how many stretches they were active in
 }
 
+// phase is how many steps somebody took in a state.
+type phase struct {
+	at    state
+	steps uint16
+}
+
 // deed is an idea that somebody did.
 type deed struct {
-	idea int
-	at   int // where in the path they did it first
-	rest int // how many of the day's stretches hold anything else
+	idea   uint8
+	at     uint8  // where in the path they did it first
+	before uint16 // how many steps they had taken there by then
+	rest   uint8  // how many of the day's stretches hold anything else
 }
 
 // state says how active somebody had been when they took a step: how many steps before it, and in how many
@@ -65,14 +72,17 @@ type state uint8
 
 func stateOf(steps, stretches int) state { return 6*stepClass(steps) + stretchClass(stretches) }
 
-func stepClass(steps int) state {
-	return class(steps, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 30, 50, 100)
-}
+var (
+	stepBounds    = []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 30, 50, 100}
+	stretchBounds = []int{1, 2, 3, 5, 8}
+)
 
-func stretchClass(stretches int) state { return class(stretches, 1, 2, 3, 5, 8) }
+func stepClass(steps int) state { return class(steps, stepBounds) }
+
+func stretchClass(stretches int) state { return class(stretches, stretchBounds) }
 
 // class is how many of the bounds n has reached.
-func class(n int, bounds ...int) state {
+func class(n int, bounds []int) state {
 	c := 0
 	for c < len(bounds) && n >= bounds[c] {
 		c++
@@ -109,15 +119,17 @@ func (a *arrival) walk(steps []step, until uint32, narrowed []uint64) {
 		} else {
 			onlyThat[len(onlyThat)-1] &= ideas
 		}
-		if at := stateOf(taken, len(onlyThat)); len(a.path) == 0 || at != a.path[len(a.path)-1] {
-			a.path = append(a.path, at)
+		if at := stateOf(taken, len(onlyThat)); len(a.path) == 0 || at != a.path[len(a.path)-1].at {
+			a.path = append(a.path, phase{at: at})
 		}
+		here := &a.path[len(a.path)-1]
+		here.steps++
 		taken++
 		if lands {
 			continue
 		}
 		for first := ideas &^ done; first != 0; first &= first - 1 {
-			a.deeds = append(a.deeds, deed{idea: bits.TrailingZeros64(first), at: len(a.path) - 1})
+			a.deeds = append(a.deeds, deed{idea: uint8(bits.TrailingZeros64(first)), at: uint8(len(a.path) - 1), before: here.steps - 1})
 		}
 		done |= ideas
 		for kind, ideas := range narrowed {
@@ -135,7 +147,7 @@ func (a *arrival) walk(steps []step, until uint32, narrowed []uint64) {
 	}
 	a.day = len(onlyThat)
 	for i := range a.deeds {
-		a.deeds[i].rest = a.day
+		a.deeds[i].rest = uint8(a.day)
 		for _, only := range onlyThat {
 			if only>>a.deeds[i].idea&1 == 1 {
 				a.deeds[i].rest--
@@ -152,6 +164,15 @@ func anyOf(narrowed []uint64) uint64 {
 	return out
 }
 
+// steps is how many steps they took.
+func (a *arrival) steps() int {
+	n := 0
+	for _, s := range a.path {
+		n += int(s.steps)
+	}
+	return n
+}
+
 // beside is how many other things of an idea's kind they did, until they did it.
 func (a *arrival) beside(idea int) int {
 	if idea >= len(a.besides) {
@@ -161,7 +182,7 @@ func (a *arrival) beside(idea int) int {
 }
 
 func (a *arrival) deed(idea int) (deed, bool) {
-	i := slices.IndexFunc(a.deeds, func(d deed) bool { return d.idea == idea })
+	i := slices.IndexFunc(a.deeds, func(d deed) bool { return int(d.idea) == idea })
 	if i < 0 {
 		return deed{}, false
 	}
