@@ -216,6 +216,18 @@ func TestCountIsExplainWithoutTheValues(t *testing.T) {
 	}
 }
 
+// A caller of Count shows no usual range, so the chart's own one isn't read for it: eight more weeks for a count of a week.
+func TestCountReadsNoUsualRange(t *testing.T) {
+	f := &fakeCounter{counts: []int64{1099, 1000, 1000, 1000, 1000}, total: value("", 1099, 1000), rangeErr: errors.New("read the chart's usual range")}
+	got, err := (&Service{counts: f, notes: &fakeNotes{}}).Count(t.Context(), "proj", "", anHour().Build(), longAgo, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := usualOrNot(got.GetObserved()), "usual, 834 to 1200"; got != want {
+		t.Errorf("%s, want %s by the weeks before", got, want)
+	}
+}
+
 func TestHowManyValuesAPropertyLists(t *testing.T) {
 	f := &fakeCounter{counts: []int64{90, 240, 250, 230, 20}, newest: noon}
 	explain(t, f, anHour().Build(), "", longAgo)

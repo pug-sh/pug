@@ -115,6 +115,9 @@ func DayStart(loc *time.Location, y int, m time.Month, d int) time.Time {
 	return t
 }
 
+// SinceMonday returns how many days ago the week of t began, by the calendar of t's zone: 0 on a Monday, 6 on a Sunday.
+func SinceMonday(t time.Time) int { return (int(t.Weekday()) + 6) % 7 }
+
 // OffsetsAligned reports whether every UTC offset loc takes over [from, to) is a
 // whole multiple of step, and every change of offset in the window falls on a
 // step-sized UTC grid. When both hold, and step divides an hour, every local hour

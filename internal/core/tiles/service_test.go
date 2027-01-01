@@ -269,8 +269,8 @@ func TestAStoppedPass(t *testing.T) {
 }
 
 // A tile that became fast, or whose answer is too big to store, is live from then on. Opened on
-// a Tuesday from a timezone where it was still Monday, a chart by week is listed as starting a
-// day earlier than the app's. On Wednesday both start in the same week, and the cron's run has
+// a Wednesday from a timezone where it was still Tuesday, a chart by week is listed as starting a
+// day earlier than the app's. On Thursday both start in the same week, and the cron's run has
 // the app's name.
 func TestALiveTileLeavesTheList(t *testing.T) {
 	for name, outcome := range map[string]coreinsights.Outcome{"fast": coreinsights.OutcomeFast, "too big": coreinsights.OutcomeTooBig} {
@@ -278,10 +278,13 @@ func TestALiveTileLeavesTheList(t *testing.T) {
 			e := newEnv(t)
 			projectID := e.project()
 			_, specs := e.board(projectID, last30, 0, trends("only"))
-			viewed := start.AddDate(0, 0, -1)
-			from, to := tilecache.Range{Days: 30, Shift: 1}.At(viewed, week, mustLoad(t, zone))
-			q, _ := e.asks(projectID, specs[0], from, to, week, viewed)
-			e.view(q, viewed)
+			from, to := tilecache.Range{Days: 30, Shift: 1}.At(start, week, mustLoad(t, zone))
+			q, _ := e.asks(projectID, specs[0], from, to, week, start)
+			if app, _ := e.app(projectID, specs[0], 30, week, start); app.ID() == q.ID() {
+				t.Fatalf("both are listed as %s", q.ID())
+			}
+			e.view(q, start)
+			e.at = start.AddDate(0, 0, 1)
 
 			e.insights.outcomes = map[string]coreinsights.Outcome{"only": outcome}
 			e.pass()

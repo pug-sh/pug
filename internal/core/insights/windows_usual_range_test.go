@@ -36,8 +36,8 @@ func TestWhichWindowsHaveAUsualRange(t *testing.T) {
 		{name: "a day that isn't over", tz: "UTC", from: "Nov 30 00:00", to: "Nov 30 15:00", now: "Nov 30 15:00", want: none},
 		{name: "a day in its last second", tz: "UTC", from: "Nov 30 00:00", to: "Nov 30 23:59:59.5", now: "Nov 30 23:59:59.5", want: none},
 		{name: "two days", tz: "UTC", from: "Nov 30 00:00", to: "Dec 2 00:00", want: none},
-		{name: "a week", tz: "UTC", from: "Nov 29 00:00", to: "Dec 6 00:00", want: byWeek},
-		{name: "seven days from a Monday", tz: "UTC", from: "Nov 30 00:00", to: "Dec 7 00:00", want: none},
+		{name: "a week", tz: "UTC", from: "Nov 30 00:00", to: "Dec 7 00:00", want: byWeek},
+		{name: "seven days from a Sunday", tz: "UTC", from: "Nov 29 00:00", to: "Dec 6 00:00", want: none},
 		{name: "a month", tz: "UTC", from: "Nov 1 00:00", to: "Dec 1 00:00", want: none},
 	} {
 		t.Run(c.name, func(t *testing.T) {

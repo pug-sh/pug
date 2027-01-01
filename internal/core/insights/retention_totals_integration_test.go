@@ -371,7 +371,7 @@ func TestIntegration_RetentionTotals(t *testing.T) {
 			"everybody, 1: 1 1 3 over [1 1 1]", "all, 1: 1 1 3 over [1 1 1]", "all, 1 Jan 10:00, 1: 1 1 3",
 		}},
 		{"by week", months, at(41, 12), []ask{by(insightsv1.Granularity_GRANULARITY_WEEK)}, []string{
-			"everybody, 1: 3 7 7 7 7 15 over [1 1 1 1 1 1]", "all, 1: 3 7 7 7 7 15 over [1 1 1 1 1 1]", "all, 28 Dec 00:00, 1: 3 7 7 7 7 15",
+			"everybody, 1: 3 7 7 7 7 15 over [1 1 1 1 1 1]", "all, 1: 3 7 7 7 7 15 over [1 1 1 1 1 1]", "all, 29 Dec 00:00, 1: 3 7 7 7 7 15",
 		}},
 		{"by month", months, at(65, 12), []ask{by(insightsv1.Granularity_GRANULARITY_MONTH)}, []string{
 			"everybody, 1: 7 15 over [1 1]", "all, 1: 7 15 over [1 1]", "all, 1 Jan 00:00, 1: 7 15",
@@ -547,26 +547,26 @@ func TestIntegration_RetentionTotals(t *testing.T) {
 			at(3, 12), []ask{onDays(1, 1), cameBack, fromUS}, []string{
 				"everybody, 1: 100 over [1]", "all, 1: 100 over [1]", "all, 1 Jan 00:00, 1: 100",
 			}},
-		// The week ends with bob's Saturday, whose third day is Tuesday.
-		{"some days by week", []action{joined("ann", at(1, 9)), paid("ann", at(2, 9), nil), joined("bob", at(3, 23)), paid("bob", at(7, 0), nil)}, at(7, 0), []ask{
+		// The week ends with bob's Sunday, whose third day is Wednesday.
+		{"some days by week", []action{joined("ann", at(1, 9)), paid("ann", at(2, 9), nil), joined("bob", at(4, 23)), paid("bob", at(8, 0), nil)}, at(8, 0), []ask{
 			onDays(1, 3), cameBack, by(insightsv1.Granularity_GRANULARITY_WEEK),
 		}, []string{
-			"everybody, 2: 50 over [2]", "all, 2: 50 over [2]", "all, 28 Dec 00:00, 2: 50",
+			"everybody, 2: 50 over [2]", "all, 2: 50 over [2]", "all, 29 Dec 00:00, 2: 50",
 		}},
-		{"some days by week that aren't over for its Saturday", []action{joined("ann", at(1, 9)), paid("ann", at(2, 9), nil)}, at(7, 0).Add(-time.Millisecond), []ask{
+		{"some days by week that aren't over for its Sunday", []action{joined("ann", at(1, 9)), paid("ann", at(2, 9), nil)}, at(8, 0).Add(-time.Millisecond), []ask{
 			onDays(1, 3), cameBack, by(insightsv1.Granularity_GRANULARITY_WEEK),
 		}, []string{
-			"everybody, 1:", "all, 1:", "all, 28 Dec 00:00, 1:",
+			"everybody, 1:", "all, 1:", "all, 29 Dec 00:00, 1:",
 		}},
 		{"some days by month, for who joined before the end of the picked days", []action{joined("ann", at(1, 9)), paid("ann", at(8, 9), nil), joined("bob", at(4, 9)), paid("bob", at(10, 23), nil)}, at(12, 0), []ask{
 			onDays(7, 7), cameBack, by(insightsv1.Granularity_GRANULARITY_MONTH),
 		}, []string{
 			"everybody, 2: 50 over [2]", "all, 2: 50 over [2]", "all, 1 Jan 00:00, 2: 50",
 		}},
-		{"some 24-hour days by week", []action{joined("ann", at(1, 9)), paid("ann", at(2, 8), nil), joined("bob", at(3, 23)), paid("bob", at(4, 23), nil)}, at(5, 0), []ask{
+		{"some 24-hour days by week", []action{joined("ann", at(1, 9)), paid("ann", at(2, 8), nil), joined("bob", at(4, 23)), paid("bob", at(5, 23), nil)}, at(6, 0), []ask{
 			onDays(0, 0, 1, 1), cameBack, by24Hours, by(insightsv1.Granularity_GRANULARITY_WEEK),
 		}, []string{
-			"everybody, 2: 50 over [2]", "all, 2: 50 over [2]", "all, 28 Dec 00:00, 2: 50",
+			"everybody, 2: 50 over [2]", "all, 2: 50 over [2]", "all, 29 Dec 00:00, 2: 50",
 		}},
 		// 01:30 on January 2, and 22:30 on the same day.
 		{"some days in Kolkata", []action{joined("ann", at(1, 20)), paid("ann", at(2, 17), nil)}, at(4, 0), []ask{onDays(0, 0, 1, 1), cameBack, from(time.Date(2026, 1, 1, 0, 0, 0, 0, kolkata), at(4, 0))}, []string{
@@ -646,10 +646,10 @@ func TestIntegration_RetentionTotals(t *testing.T) {
 		}, []string{
 			"everybody, 1 for 10: 50 over [1] for [10]", "all, 1 for 10: 50 over [1] for [10]", "all, 1 Jan 00:00, 1 for 10: 50",
 		}},
-		{"spend by week", []action{joined("ann", at(1, 9)), paid("ann", at(4, 9), 5.0), paid("ann", at(5, 9), 1.0), spent(at(1, 6), 4.0), spent(at(3, 6), 6.0), spent(at(4, 6), 100.0)}, at(12, 12), []ask{
-			onSpend(), by(insightsv1.Granularity_GRANULARITY_WEEK),
+		{"spend by week", []action{joined("ann", at(1, 9)), paid("ann", at(5, 9), 5.0), paid("ann", at(6, 9), 1.0), spent(at(1, 6), 4.0), spent(at(4, 6), 6.0), spent(at(5, 6), 100.0)}, at(12, 12), []ask{
+			from(at(1, 0), at(6, 0)), onSpend(), by(insightsv1.Granularity_GRANULARITY_WEEK),
 		}, []string{
-			"everybody, 1 for 110: 0 60 over [1 1] for [110 10]", "all, 1 for 110: 0 60 over [1 1] for [110 10]", "all, 28 Dec 00:00, 1 for 10: 0 60", "all, 4 Jan 00:00, 0 for 100: 0",
+			"everybody, 1 for 110: 0 60 over [1 1] for [110 10]", "all, 1 for 110: 0 60 over [1 1] for [110 10]", "all, 29 Dec 00:00, 1 for 10: 0 60", "all, 5 Jan 00:00, 0 for 100: 0",
 		}},
 		// 01:30 on January 2.
 		{"spend in Kolkata", []action{joined("ann", at(1, 20)), paid("ann", at(2, 17), 5.0), spent(at(1, 20), 10.0)}, at(4, 0), []ask{onSpend(), from(time.Date(2026, 1, 1, 0, 0, 0, 0, kolkata), at(4, 0))}, []string{

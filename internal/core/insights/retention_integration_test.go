@@ -63,8 +63,8 @@ func TestIntegration_RetentionKeepsCohortsNobodyCameBackFrom(t *testing.T) {
 			"all, 1 users of 7 Sep: 0% on 7 Sep",
 		}},
 		{"by week", insightsv1.Granularity_GRANULARITY_WEEK, false, []string{
-			"all, 4 users of 30 Aug: 25% on 30 Aug, 25% on 6 Sep",
-			"all, 1 users of 6 Sep: 0% on 6 Sep",
+			"all, 4 users of 31 Aug: 25% on 31 Aug, 25% on 7 Sep",
+			"all, 1 users of 7 Sep: 0% on 7 Sep",
 		}},
 		{"by day and country", insightsv1.Granularity_GRANULARITY_DAY, true, []string{
 			"CL, 2 users of 4 Sep: 50% on 4 Sep, 50% on 5 Sep",

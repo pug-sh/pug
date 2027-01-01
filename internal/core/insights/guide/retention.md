@@ -80,7 +80,7 @@ names.
     "retention_join": "RETENTION_JOIN_FIRST_EVER",
     "breakdowns": [{"property": "$utmCampaign"}]
   },
-  "time_range": {"from": "2026-10-04T00:00:00+02:00", "to": "2026-11-29T00:00:00+01:00"},
+  "time_range": {"from": "2026-10-05T00:00:00+02:00", "to": "2026-11-30T00:00:00+01:00"},
   "granularity": "GRANULARITY_WEEK"
 }
 ```

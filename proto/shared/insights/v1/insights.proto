@@ -46,7 +46,7 @@ service InsightsService {
   // - INSIGHT_TYPE_WEEKDAY_HOUR: in which hours of the week something happens.
   //
   // Call get_insights_filter_schema first for valid event kinds and property keys.
-  // Days, weeks (from Sunday) and months begin at midnight by the project's time_zone,
+  // Days, weeks (from Monday) and months begin at midnight by the project's time_zone,
   // which list_projects has. So give time_range in it, such as from
   // 2026-11-01T00:00:00+01:00 to 2026-12-01T00:00:00+01:00 for all of November. Its end
   // isn't included.

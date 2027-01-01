@@ -68,9 +68,9 @@ func TestIntegration_UsualRangeOfAChart(t *testing.T) {
 		{"days", testutil.SetupClickHouseIST, byDay, "Asia/Kolkata", "2026-02-28 00:00", "2026-04-08 10:20", "2026-01-31 00:00", "2026-02-28 00:00", "2026-04-07 00:00", 37, 1},
 		// New York's clocks skipped 2:00 on 8 March.
 		{"hours", testutil.SetupClickHouseIST, byHour, "America/New_York", "2026-04-01 15:20", "2026-04-02 15:20", "2026-03-04 00:00", "2026-04-01 16:00", "2026-04-02 14:00", 23, 0},
-		// The week of 15 February began before the first visit, so six whole ones come before the last. With the 30-minute
+		// The week of 16 February has the first visit and doesn't count, so six whole ones come before the last. With the 30-minute
 		// rollup off, the daily one answers, whose days are UTC's only on a server in UTC.
-		{"weeks", testutil.SetupClickHouse, byWeek, "UTC", "2026-03-22 00:00", "2026-04-12 08:00", "2026-01-18 00:00", "2026-03-22 00:00", "2026-04-05 00:00", 1, 0},
+		{"weeks", testutil.SetupClickHouse, byWeek, "UTC", "2026-03-23 00:00", "2026-04-13 08:00", "2026-01-19 00:00", "2026-03-23 00:00", "2026-04-06 00:00", 1, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			ch := c.server(t)

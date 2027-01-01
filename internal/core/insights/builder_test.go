@@ -552,8 +552,8 @@ func TestPerUserAvg(t *testing.T) {
 	if !strings.Contains(sql, "toFloat64(count(*)) / toFloat64(uniq(distinct_id))") {
 		t.Errorf("expected toFloat64 division in SQL, got: %s", sql)
 	}
-	if !strings.Contains(sql, "toStartOfWeek") {
-		t.Errorf("expected toStartOfWeek in SQL, got: %s", sql)
+	if !strings.Contains(sql, "toMonday") {
+		t.Errorf("expected toMonday in SQL, got: %s", sql)
 	}
 
 	// args: projectID, from, to, kind
@@ -1192,7 +1192,7 @@ func TestGranularityFunc(t *testing.T) {
 		{name: "minute", granularity: insightsv1.Granularity_GRANULARITY_MINUTE, wantFunc: "toStartOfMinute"},
 		{name: "hour", granularity: insightsv1.Granularity_GRANULARITY_HOUR, wantFunc: "toStartOfHour"},
 		{name: "day", granularity: insightsv1.Granularity_GRANULARITY_DAY, wantFunc: "toStartOfDay"},
-		{name: "week", granularity: insightsv1.Granularity_GRANULARITY_WEEK, wantFunc: "toStartOfWeek"},
+		{name: "week", granularity: insightsv1.Granularity_GRANULARITY_WEEK, wantFunc: "toMonday"},
 		{name: "month", granularity: insightsv1.Granularity_GRANULARITY_MONTH, wantFunc: "toStartOfMonth"},
 		{name: "unspecified_errors", granularity: insightsv1.Granularity_GRANULARITY_UNSPECIFIED, wantErr: true},
 		{name: "undefined_value_errors", granularity: insightsv1.Granularity(999), wantErr: true},
@@ -1240,7 +1240,7 @@ func TestGranularityFunc_Retention(t *testing.T) {
 		{name: "minute", granularity: insightsv1.Granularity_GRANULARITY_MINUTE, wantFunc: "toStartOfMinute"},
 		{name: "hour", granularity: insightsv1.Granularity_GRANULARITY_HOUR, wantFunc: "toStartOfHour"},
 		{name: "day", granularity: insightsv1.Granularity_GRANULARITY_DAY, wantFunc: "toStartOfDay"},
-		{name: "week", granularity: insightsv1.Granularity_GRANULARITY_WEEK, wantFunc: "toStartOfWeek"},
+		{name: "week", granularity: insightsv1.Granularity_GRANULARITY_WEEK, wantFunc: "toMonday"},
 		{name: "month", granularity: insightsv1.Granularity_GRANULARITY_MONTH, wantFunc: "toStartOfMonth"},
 		{name: "unspecified_errors", granularity: insightsv1.Granularity_GRANULARITY_UNSPECIFIED, wantErr: true},
 		{name: "undefined_value_errors", granularity: insightsv1.Granularity(999), wantErr: true},
@@ -2038,8 +2038,8 @@ func TestSingleEventRetention(t *testing.T) {
 	}
 
 	// Granularity should be weekly.
-	if !strings.Contains(sql, "toStartOfWeek") {
-		t.Error("expected toStartOfWeek granularity in SQL")
+	if !strings.Contains(sql, "toMonday") {
+		t.Error("expected toMonday granularity in SQL")
 	}
 
 	// Args: identity CTEs (2 project_ids) + cohorts (projectID, from, to, kind)

@@ -216,9 +216,9 @@ func TestUsualRangeOfATrend(t *testing.T) {
 			lines: []madeUpLine{hourly},
 			want:  slices.Concat(hours("Tue", 16, 23), hours("Wed", 0, 14)),
 		}, {
-			name: "weeks, but for the one that isn't over", by: byWeek, tz: "UTC", from: "Nov 15 00:00", to: "Dec 9 10:00",
+			name: "weeks, but for the one that isn't over", by: byWeek, tz: "UTC", from: "Nov 16 00:00", to: "Dec 9 10:00",
 			lines: []madeUpLine{weekly(700, 700)},
-			want:  rangeOn("699 to 701", "Sun Nov 15", "Sun Nov 22", "Sun Nov 29"),
+			want:  rangeOn("699 to 701", "Mon Nov 16", "Mon Nov 23", "Mon Nov 30"),
 		}, {
 			name: "a new event, from its 15th day on", by: byDay, tz: "UTC", from: "Nov 5 00:00", to: "Nov 27 00:00",
 			lines: []madeUpLine{weekly(100, 100).since(clock(t, "UTC", "Nov 10 00:00"))},
@@ -230,9 +230,9 @@ func TestUsualRangeOfATrend(t *testing.T) {
 			want:  hours("Tue", 0, 2),
 		}, {
 			// It began on a Wednesday, so its first week doesn't count.
-			name: "a new event by week, from its eighth week on", by: byWeek, tz: "UTC", from: "Aug 23 00:00", to: "Oct 25 00:00",
-			lines: []madeUpLine{weekly(700, 700).since(clock(t, "UTC", "Aug 23 00:00"))},
-			want:  rangeOn("699 to 701", "Sun Oct 11", "Sun Oct 18"),
+			name: "a new event by week, from its eighth week on", by: byWeek, tz: "UTC", from: "Aug 24 00:00", to: "Oct 26 00:00",
+			lines: []madeUpLine{weekly(700, 700).since(clock(t, "UTC", "Aug 24 00:00"))},
+			want:  rangeOn("699 to 701", "Mon Oct 12", "Mon Oct 19"),
 		}, {
 			// 14 days with a number are 14 workdays here.
 			name: "an average has none where it has no number, and a day without one doesn't count", by: byDay, tz: "UTC", from: "Nov 2 00:00", to: "Nov 25 00:00",
@@ -255,13 +255,13 @@ func TestUsualRangeOfATrend(t *testing.T) {
 			},
 			want: rangeOn("0.25 to 0.25", "Tue Nov 24", "Wed Nov 25", "Fri Nov 27", "Sat Nov 28"),
 		}, {
-			name: "a formula by week, from the eighth week of its latest event on", by: byWeek, tz: "UTC", from: "Aug 23 00:00", to: "Oct 25 00:00",
+			name: "a formula by week, from the eighth week of its latest event on", by: byWeek, tz: "UTC", from: "Aug 24 00:00", to: "Oct 26 00:00",
 			set: func(s *insightsv1.InsightQuerySpec) {
 				s.SetEvents([]*insightsv1.EventQuery{s.GetEvents()[0], proto.CloneOf(s.GetEvents()[0])})
 				s.SetFormulas([]*insightsv1.Formula{insightsv1.Formula_builder{Expression: proto.String("B / A")}.Build()})
 			},
-			lines: []madeUpLine{weekly(1400, 1400), weekly(700, 700).since(clock(t, "UTC", "Aug 23 00:00"))},
-			want:  rangeOn("0.5 to 0.5", "Sun Oct 11", "Sun Oct 18"),
+			lines: []madeUpLine{weekly(1400, 1400), weekly(700, 700).since(clock(t, "UTC", "Aug 24 00:00"))},
+			want:  rangeOn("0.5 to 0.5", "Mon Oct 12", "Mon Oct 19"),
 		}, {
 			// Refunds are rare, and the first came on 10 November.
 			name: "a formula doesn't wait for a rare event", by: byDay, tz: "UTC", from: "Nov 8 00:00", to: "Nov 13 00:00",
@@ -357,7 +357,7 @@ func TestUsualRangeIsTheSameOnEveryChart(t *testing.T) {
 		{name: "days of a rare event", by: byDay, from: "Apr 1 00:00", to: "Dec 1 00:00", lines: []madeUpLine{rarely}},
 		{name: "days of a formula", by: byDay, from: "Apr 1 00:00", to: "Dec 1 00:00", expression: "A - B", lines: []madeUpLine{often, rarely}},
 		{name: "hours", by: byHour, from: "Aug 14 00:00", to: "Aug 19 00:00", lines: []madeUpLine{often}},
-		{name: "weeks", by: byWeek, from: "Mar 29 00:00", to: "Nov 29 00:00", lines: []madeUpLine{often}},
+		{name: "weeks", by: byWeek, from: "Mar 30 00:00", to: "Nov 30 00:00", lines: []madeUpLine{often}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			req := usualTrend(t, c.by, "UTC", c.from, c.to)
@@ -451,7 +451,7 @@ func TestTheDaysBeforeATrend(t *testing.T) {
 		{byHour, "Dec 8 15:20", "Dec 9 15:20", "Nov 10 00:00", "Dec 8 16:00"},
 		{byHour, "Dec 8 23:20", "Dec 9 15:20", "Nov 11 00:00", "Dec 9 00:00"},
 		// A ninth week tells whether the event began within the other eight.
-		{byWeek, "Nov 15 00:00", "Dec 9 10:00", "Sep 13 00:00", "Nov 15 00:00"},
+		{byWeek, "Nov 16 00:00", "Dec 9 10:00", "Sep 14 00:00", "Nov 16 00:00"},
 	} {
 		req := usualTrend(t, c.by, "UTC", c.from, c.to)
 		u, err := newTrendUsual(req, req.GetTimeRange().GetTo().AsTime())

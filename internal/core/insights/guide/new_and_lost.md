@@ -40,7 +40,7 @@ own name for the event.
     "insight_type": "INSIGHT_TYPE_NEW_AND_LOST",
     "events": [{"event": {"kind": "app_open"}}]
   },
-  "time_range": {"from": "2026-10-04T00:00:00+02:00", "to": "2026-11-29T00:00:00+01:00"},
+  "time_range": {"from": "2026-10-05T00:00:00+02:00", "to": "2026-11-30T00:00:00+01:00"},
   "granularity": "GRANULARITY_WEEK"
 }
 ```

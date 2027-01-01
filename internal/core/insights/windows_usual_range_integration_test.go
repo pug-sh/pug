@@ -32,8 +32,8 @@ func TestIntegration_UsualOfWindow(t *testing.T) {
 		{"days", testutil.SetupClickHouseIST, insightsv1.Granularity_GRANULARITY_DAY, "Asia/Kolkata", "2026-02-27", "2026-03-09", 10, 7, nil},
 		// New York's clocks skipped 2:00 on 8 March.
 		{"hours", testutil.SetupClickHouseIST, insightsv1.Granularity_GRANULARITY_HOUR, "America/New_York", "2026-04-01", "2026-04-02", 24, 24, []int{2, 3, 13}},
-		// The first week is cut short, so six whole ones come before the last.
-		{"weeks", testutil.SetupClickHouse, insightsv1.Granularity_GRANULARITY_WEEK, "UTC", "2026-03-22", "2026-04-12", 3, 1, nil},
+		// The week of the first visit doesn't count, so six whole ones come before the last.
+		{"weeks", testutil.SetupClickHouse, insightsv1.Granularity_GRANULARITY_WEEK, "UTC", "2026-03-23", "2026-04-13", 3, 1, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			ch := c.server(t)
