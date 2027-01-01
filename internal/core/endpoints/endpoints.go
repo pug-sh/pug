@@ -1,5 +1,5 @@
-// Package endpoints keeps where a project's events come in besides pug's own address: proxies on the customer's own site
-// (docs/architecture/own-domain.md).
+// Package endpoints keeps where a project's events come in besides pug's own address: proxies on the customer's own site, and
+// names on their domain that pug runs (docs/architecture/own-domain.md).
 package endpoints
 
 import (
@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -27,6 +28,7 @@ const MaxPerProject = 20
 
 const (
 	kindProxy = "proxy"
+	kindName  = "name"
 	// unlistedKey holds a project that has no proxy and still gets events through one, for a day after the last.
 	unlistedKey = "endpoints:unlisted:"
 	unlistedTTL = 24 * time.Hour
@@ -44,12 +46,14 @@ var (
 	ErrTaken = errors.New("project has an endpoint at this address")
 )
 
-// Endpoint is a proxy on a customer's own site. A time is zero until there is one.
+// Endpoint is a proxy on a customer's own site, or a name on their domain. A time is zero until there is one.
 type Endpoint struct {
 	ID, Address string
-	Proxy       string  // its kind and version as last seen, as cloudflare/1, or ""
-	Problem     Problem // what the last call found
-	ProblemTime time.Time
+	// Target is where a name's DNS record has to lead, and "" for a proxy. FoundTarget is what it held instead, as last seen.
+	Target, FoundTarget string
+	Proxy               string  // a proxy's kind and version as last seen, as cloudflare/1, or ""
+	Problem             Problem // what the last call found
+	ProblemTime         time.Time
 	// ProblemCount is how many calls in a row failed since ProblemTime.
 	ProblemCount                      int
 	AnswerTime, CheckTime, CreateTime time.Time // AnswerTime is that of the last right answer
@@ -66,7 +70,7 @@ type projects interface {
 	Refresh(ctx context.Context, projectID string)
 }
 
-// Service keeps the proxies of projects.
+// Service keeps the endpoints of projects.
 type Service struct {
 	pg       *pgxpool.Pool
 	read     *dbread.Queries
@@ -82,25 +86,26 @@ func NewService(pg *pgxpool.Pool, rdb *redis.Client, projects projects, checker 
 	return &Service{pg: pg, read: dbread.New(pg), write: dbwrite.New(pg), redis: rdb, projects: projects, checker: checker}
 }
 
-// List returns the project's proxies by address, and whether events reach a project without any through one.
+// List returns the project's endpoints by address, and whether events reach a project without a proxy through one.
 func (s *Service) List(ctx context.Context, projectID string) (_ []Endpoint, unlisted bool, err error) {
 	defer func() { recordFailure(ctx, "list", err) }()
 	rows, err := s.read.ListEndpoints(ctx, projectID)
 	if err != nil {
 		return nil, false, fmt.Errorf("list the endpoints of project %s: %w", projectID, err)
 	}
-	if len(rows) == 0 {
-		n, err := s.redis.Exists(ctx, unlistedKey+projectID).Result()
-		if err != nil {
-			return nil, false, fmt.Errorf("look for events through an unlisted proxy: %w", err)
-		}
-		return nil, n > 0, nil
-	}
-	list := make([]Endpoint, len(rows))
+	list, hasProxy := make([]Endpoint, len(rows)), false
 	for i, row := range rows {
 		list[i] = decode(row)
+		hasProxy = hasProxy || row.Kind == kindProxy
 	}
-	return list, false, nil
+	if hasProxy {
+		return list, false, nil
+	}
+	n, err := s.redis.Exists(ctx, unlistedKey+projectID).Result()
+	if err != nil {
+		return nil, false, fmt.Errorf("look for events through an unlisted proxy: %w", err)
+	}
+	return list, n > 0, nil
 }
 
 // Create enters the proxy at address, and from then on pug believes what a proxy says about the project's visitors. It
@@ -134,24 +139,31 @@ func (s *Service) Create(ctx context.Context, projectID, customerID, address str
 	return decode(dbread.Endpoint(row)), nil
 }
 
-// Delete removes a proxy. Without another one, pug stops believing what a proxy says at once. It returns ErrNotFound when
-// the project has no such endpoint.
+// Delete removes a proxy or a name. Without another proxy, pug stops believing what a proxy says at once. A name stops working
+// too, unless another project of the org has it. It returns ErrNotFound when the project has no such endpoint.
 func (s *Service) Delete(ctx context.Context, projectID, id string) (err error) {
 	defer func() { recordFailure(ctx, "delete", err) }()
-	err = s.change(ctx, projectID, func(_ *dbread.Queries, write *dbwrite.Queries) error {
-		deleted, err := write.DeleteEndpoint(ctx, dbwrite.DeleteEndpointParams{ProjectID: projectID, ID: id})
-		if err == nil && deleted == 0 {
+	var deleted dbwrite.Endpoint
+	err = s.change(ctx, projectID, func(_ *dbread.Queries, write *dbwrite.Queries) (err error) {
+		deleted, err = write.DeleteEndpoint(ctx, dbwrite.DeleteEndpointParams{ProjectID: projectID, ID: id})
+		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
-		return err
+		if err != nil || deleted.Kind != kindName {
+			return err
+		}
+		return write.MarkEdgeName(ctx, dbwrite.MarkEdgeNameParams{Name: deleted.Address, Target: deleted.Target})
 	})
 	if err != nil {
 		return fmt.Errorf("delete endpoint: %w", err)
 	}
+	if deleted.Kind == kindName && s.RunsNames() {
+		s.drop(ctx, deleted.Address)
+	}
 	return nil
 }
 
-// change runs do in a transaction that also brings projects.proxies up to date, one at a time for each project.
+// change runs do in a transaction that also brings the project's row up to date, one at a time for each project.
 func (s *Service) change(ctx context.Context, projectID string, do func(*dbread.Queries, *dbwrite.Queries) error) error {
 	// Even after a failed commit, which may still have landed.
 	defer s.projects.Refresh(ctx, projectID)
@@ -163,14 +175,14 @@ func (s *Service) change(ctx context.Context, projectID string, do func(*dbread.
 		if err := do(s.read.WithTx(tx), write); err != nil {
 			return err
 		}
-		return write.SetProjectProxies(ctx, projectID)
+		return write.SetProjectEndpoints(ctx, projectID)
 	})
 }
 
-// EventsCame notes that an event came through the project's proxy at address just now. The event is in whatever becomes of
-// this, so a failure is only logged.
+// EventsCame notes that an event came through the project's proxy at address just now, or by its name that address is. The
+// event is in whatever becomes of this, so a failure is only logged.
 func (s *Service) EventsCame(ctx context.Context, project *dbread.Project, address, proxy string) {
-	// Every change of the list is one of the project too, so a proxy that was deleted and entered again doesn't wait.
+	// Every change of the list is one of the project too, so what was deleted and entered again doesn't wait.
 	if !s.noted.due(project.ID+" "+address, project.UpdateTime.Time, time.Now()) {
 		return
 	}
@@ -179,7 +191,7 @@ func (s *Service) EventsCame(ctx context.Context, project *dbread.Project, addre
 	defer cancel()
 	err := s.write.SetEndpointEvent(ctx, dbwrite.SetEndpointEventParams{Proxy: proxy, ProjectID: project.ID, Address: address})
 	if err != nil {
-		recordFailure(ctx, "event", fmt.Errorf("note an event through a proxy of project %s: %w", project.ID, err))
+		recordFailure(ctx, "event", fmt.Errorf("note an event through an endpoint of project %s: %w", project.ID, err))
 	}
 }
 
@@ -220,16 +232,19 @@ func (t *throttle) due(key string, version, now time.Time) bool {
 
 func decode(row dbread.Endpoint) Endpoint {
 	return Endpoint{
-		ID: row.ID, Address: row.Address, Proxy: row.Proxy,
+		ID: row.ID, Address: row.Address, Target: row.Target, FoundTarget: row.FoundTarget, Proxy: row.Proxy,
 		Problem: Problem(row.Problem), ProblemTime: row.ProblemTime.Time, ProblemCount: int(row.ProblemCount),
 		AnswerTime: row.AnswerTime.Time, CheckTime: row.CheckTime.Time, CreateTime: row.CreateTime.Time, EventTime: row.EventTime.Time,
 		Told: row.Told, Telling: row.Telling, StopToldTime: row.StopToldTime.Time,
 	}
 }
 
+// answers are the errors that only tell the caller something.
+var answers = []error{ErrAddress, ErrNotFound, ErrLimit, ErrTaken, ErrName, ErrNameLimit, ErrNoNames}
+
 // recordFailure logs and records an error that a method returns, but not one that only answers the caller.
 func recordFailure(ctx context.Context, op string, err error) {
-	if err == nil || errors.Is(err, ErrAddress) || errors.Is(err, ErrNotFound) || errors.Is(err, ErrLimit) || errors.Is(err, ErrTaken) {
+	if err == nil || slices.ContainsFunc(answers, func(answer error) bool { return errors.Is(err, answer) }) {
 		return
 	}
 	slog.ErrorContext(ctx, "endpoint "+op+" failed", slogx.Error(err))

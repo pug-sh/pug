@@ -36,6 +36,10 @@ const (
 type Config struct {
 	// For a self-hosted server whose customers' proxies are on an internal network.
 	AllowPrivate bool `env:"PUG_PROXY_ALLOW_PRIVATE"`
+	// For names on customers' own domains, which Cloudflare for SaaS answers in a zone of pug's. All three, or none.
+	NamesDomain string `env:"PUG_NAMES_DOMAIN"`
+	NamesZoneID string `env:"PUG_NAMES_CLOUDFLARE_ZONE_ID"`
+	NamesToken  string `env:"PUG_NAMES_CLOUDFLARE_API_TOKEN"`
 }
 
 // Prover signs a challenge, so that pug knows its own answer from another pug's.
@@ -62,15 +66,20 @@ type Checker struct {
 	prover Prover
 	client *http.Client
 	own    *http.Client // for pug's own address, which an operator chose
+	names  *names       // nil on a server that runs none
 }
 
-// NewChecker returns a Checker that reaches private addresses only with allowPrivate: an address is whatever an admin of
-// some project typed.
-func NewChecker(prover Prover, allowPrivate bool) Checker {
-	client := httpx.NewGuardedClient(checkTimeout, allowPrivate)
+// NewChecker returns a Checker that reaches private addresses only if cfg allows it: an address is whatever an admin of some
+// project typed. It returns an error for settings that don't fit together.
+func NewChecker(prover Prover, cfg Config) (Checker, error) {
+	names, err := newNames(cfg)
+	if err != nil {
+		return Checker{}, err
+	}
+	client := httpx.NewGuardedClient(checkTimeout, cfg.AllowPrivate)
 	// A site that sends the call elsewhere has no proxy at this address.
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return Checker{prover: prover, client: client, own: httpx.NewClient(checkTimeout)}
+	return Checker{prover: prover, client: client, own: httpx.NewClient(checkTimeout), names: names}, nil
 }
 
 // call asks the proxy at address which pug it leads to, and returns what is wrong with it and what kind it is. It returns an
@@ -137,8 +146,15 @@ func judge(resp *http.Response) Problem {
 	return ""
 }
 
-// Check calls a proxy now, and returns how it is doing since. Within a few seconds of the last call it returns only what
-// that one found, so that nobody can make pug call a site many times. Whoever entered the proxy needs no email once
+// outcome is what a check found out about an endpoint.
+type outcome struct {
+	problem     Problem
+	proxy       string // a proxy's kind and version, or ""
+	foundTarget string // what a name's record held instead of its target, or ""
+}
+
+// Check calls an endpoint now, and returns how it is doing since. Within a few seconds of the last call it returns only what
+// that one found, so that nobody can make pug call a site many times. Whoever entered the endpoint needs no email once
 // customerID, who asked, is that person and sees that it works. It returns ErrNotFound when the project has no such endpoint.
 func (s *Service) Check(ctx context.Context, projectID, customerID, id string) (_ Endpoint, err error) {
 	defer func() { recordFailure(ctx, "check", err) }()
@@ -164,14 +180,22 @@ func (s *Service) check(ctx context.Context, projectID, id string) (Endpoint, er
 	if err != nil {
 		return Endpoint{}, fmt.Errorf("start the check of endpoint %s: %w", id, err)
 	}
-	problem, proxy, err := s.checker.call(ctx, due.Address)
+	var out outcome
+	if due.Kind == kindName {
+		if !s.RunsNames() {
+			return decode(dbread.Endpoint(due)), nil
+		}
+		out, err = s.checker.checkName(ctx, s.pg, decode(dbread.Endpoint(due)))
+	} else {
+		out.problem, out.proxy, err = s.checker.call(ctx, due.Address)
+	}
 	if err != nil {
-		return Endpoint{}, fmt.Errorf("call endpoint %s: %w", id, err)
+		return Endpoint{}, fmt.Errorf("check endpoint %s: %w", id, err)
 	}
 	row, err := s.write.SetEndpointCheck(ctx, dbwrite.SetEndpointCheckParams{
-		Problem: string(problem), Proxy: proxy, ProjectID: projectID, ID: id, CheckTime: due.CheckTime,
+		Problem: string(out.problem), Proxy: out.proxy, FoundTarget: out.foundTarget, ProjectID: projectID, ID: id, CheckTime: due.CheckTime,
 	})
-	if errors.Is(err, pgx.ErrNoRows) { // another call has begun since, or the endpoint is gone
+	if errors.Is(err, pgx.ErrNoRows) { // another check has begun since, or the endpoint is gone
 		return s.get(ctx, projectID, id)
 	}
 	if err != nil {

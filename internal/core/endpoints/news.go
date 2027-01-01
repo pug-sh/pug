@@ -30,7 +30,7 @@ const (
 // become of the proxy since.
 func (e Endpoint) News(now time.Time) News {
 	switch e.State(now) {
-	case Waiting:
+	case Waiting, Securing:
 	case Broken:
 		if e.Told == toldStopped && e.Telling {
 			return NewsStopped

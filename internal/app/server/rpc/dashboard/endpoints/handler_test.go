@@ -93,7 +93,11 @@ func open(t *testing.T) *office {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o.service = coreendpoints.NewService(o.pg, redis, coreprojects.NewService(o.pg, o.pg, repo), coreendpoints.NewChecker(prover, false))
+	checker, err := coreendpoints.NewChecker(prover, coreendpoints.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.service = coreendpoints.NewService(o.pg, redis, coreprojects.NewService(o.pg, o.pg, repo), checker)
 	path, handler := endpointsv1connect.NewEndpointsServiceHandler(
 		NewServer(o.service, func(context.Context) (time.Time, error) { return o.lastPass() }), rpc.HandlerOptions(otel, authorizer, coreorgs.NewService(o.pg, o.pg, nil)))
 	mux := http.NewServeMux()

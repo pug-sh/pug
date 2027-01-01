@@ -67,9 +67,19 @@ func newSite(t *testing.T, handler http.HandlerFunc) *site {
 	return s
 }
 
+// newChecker is one of a server that runs no names.
+func newChecker(t *testing.T, allowPrivate bool) Checker {
+	t.Helper()
+	c, err := NewChecker(newProver(t, "secret"), Config{AllowPrivate: allowPrivate})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
 // checker reaches the site, whose certificate only its own client trusts.
 func (s *site) checker(t *testing.T) Checker {
-	c := NewChecker(newProver(t, "secret"), true)
+	c := newChecker(t, true)
 	c.client.Transport = s.server.Client().Transport
 	return c
 }
@@ -217,7 +227,7 @@ func TestCallStaysOutOfPrivateNetworks(t *testing.T) {
 	s := newSite(t, pug(t, "secret", true, ""))
 	for allow, want := range map[bool]bool{false: false, true: true} {
 		s.conns.Store(0)
-		problem, _, err := NewChecker(newProver(t, "secret"), allow).call(t.Context(), s.address)
+		problem, _, err := newChecker(t, allow).call(t.Context(), s.address)
 		if problem != ProblemUnreachable || err != nil { // it doesn't trust the test's certificate
 			t.Errorf("allowed %t: %q, %v; want unreachable", allow, problem, err)
 		}

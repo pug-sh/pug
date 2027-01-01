@@ -19,35 +19,45 @@ const maxPathBytes = 100
 // plainPath is a path of the characters that a URL never encodes.
 var plainPath = regexp.MustCompile(`^(/[A-Za-z0-9._~-]+)+$`)
 
-// ParseAddress returns an address that somebody typed or pasted as host and path: www.example.com/data. It returns
-// ErrAddress for one without a path, since a proxy at / would answer in place of the whole site.
-func ParseAddress(raw string) (string, error) {
+// parseURL reads an address that somebody typed or pasted, with or without https://, and returns its host as a browser names
+// it, without the port.
+func parseURL(raw string) (_ *url.URL, host string, err error) {
 	raw = strings.TrimSpace(raw)
 	if !strings.Contains(raw, "://") {
 		raw = "https://" + raw
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" || u.User != nil || strings.ContainsAny(raw, "?#") {
-		return "", ErrAddress
+		return nil, "", ErrAddress
 	}
-	host, digits, hasPort := strings.Cut(u.Host, ":")
-	port := uint64(443)
-	if hasPort {
-		if port, err = strconv.ParseUint(digits, 10, 16); err != nil || port == 0 {
-			return "", ErrAddress
-		}
-	}
+	host, _, _ = strings.Cut(u.Host, ":")
 	// As a browser names a host such as bücher.example. Its rules for ASCII are stricter than those of browsers.
 	if strings.ContainsFunc(host, func(r rune) bool { return r >= utf8.RuneSelf }) {
 		if host, err = idna.Lookup.ToASCII(host); err != nil {
-			return "", ErrAddress
+			return nil, "", ErrAddress
 		}
 	}
 	if host, err = domainname.Normalize(host); err != nil {
-		return "", ErrAddress
+		return nil, "", ErrAddress
 	}
-	if port != 443 {
-		host += ":" + strconv.FormatUint(port, 10) // without the zeros that it may start with
+	return u, host, nil
+}
+
+// ParseAddress returns an address that somebody typed or pasted as host and path: www.example.com/data. It returns
+// ErrAddress for one without a path, since a proxy at / would answer in place of the whole site.
+func ParseAddress(raw string) (string, error) {
+	u, host, err := parseURL(raw)
+	if err != nil {
+		return "", err
+	}
+	if _, digits, hasPort := strings.Cut(u.Host, ":"); hasPort {
+		port, err := strconv.ParseUint(digits, 10, 16)
+		if err != nil || port == 0 {
+			return "", ErrAddress
+		}
+		if port != 443 {
+			host += ":" + strconv.FormatUint(port, 10) // without the zeros that it may start with
+		}
 	}
 	at := strings.TrimSuffix(u.EscapedPath(), "/")
 	if len(at) > maxPathBytes || !plainPath.MatchString(at) || path.Clean(at) != at {

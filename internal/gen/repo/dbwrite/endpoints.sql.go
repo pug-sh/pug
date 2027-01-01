@@ -12,9 +12,9 @@ import (
 )
 
 const createEndpoint = `-- name: CreateEndpoint :one
-insert into endpoints (id, project_id, kind, address, created_by)
-values ($1, $2, $3, $4, $5)
-returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time
+insert into endpoints (id, project_id, kind, address, target, created_by)
+values ($1, $2, $3, $4, $5, $6)
+returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time, target, found_target
 `
 
 type CreateEndpointParams struct {
@@ -22,6 +22,7 @@ type CreateEndpointParams struct {
 	ProjectID string
 	Kind      string
 	Address   string
+	Target    string
 	CreatedBy pgtype.Text
 }
 
@@ -31,6 +32,7 @@ func (q *Queries) CreateEndpoint(ctx context.Context, arg CreateEndpointParams) 
 		arg.ProjectID,
 		arg.Kind,
 		arg.Address,
+		arg.Target,
 		arg.CreatedBy,
 	)
 	var i Endpoint
@@ -51,13 +53,16 @@ func (q *Queries) CreateEndpoint(ctx context.Context, arg CreateEndpointParams) 
 		&i.Told,
 		&i.Telling,
 		&i.StopToldTime,
+		&i.Target,
+		&i.FoundTarget,
 	)
 	return i, err
 }
 
-const deleteEndpoint = `-- name: DeleteEndpoint :execrows
+const deleteEndpoint = `-- name: DeleteEndpoint :one
 delete from endpoints
 where project_id = $1 and id = $2
+returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time, target, found_target
 `
 
 type DeleteEndpointParams struct {
@@ -65,12 +70,83 @@ type DeleteEndpointParams struct {
 	ID        string
 }
 
-func (q *Queries) DeleteEndpoint(ctx context.Context, arg DeleteEndpointParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteEndpoint, arg.ProjectID, arg.ID)
+func (q *Queries) DeleteEndpoint(ctx context.Context, arg DeleteEndpointParams) (Endpoint, error) {
+	row := q.db.QueryRow(ctx, deleteEndpoint, arg.ProjectID, arg.ID)
+	var i Endpoint
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Kind,
+		&i.Address,
+		&i.Proxy,
+		&i.Problem,
+		&i.ProblemTime,
+		&i.ProblemCount,
+		&i.AnswerTime,
+		&i.CheckTime,
+		&i.EventTime,
+		&i.CreatedBy,
+		&i.CreateTime,
+		&i.Told,
+		&i.Telling,
+		&i.StopToldTime,
+		&i.Target,
+		&i.FoundTarget,
+	)
+	return i, err
+}
+
+const dropEdgeName = `-- name: DropEdgeName :execrows
+delete from edge_names n
+where n.name = $1 and n.drop_time is not null and not exists (
+  select 1 from endpoints e
+  join projects p on p.id = e.project_id
+  where e.kind = 'name' and e.address = n.name and e.target = n.target and p.deletion_time is null
+)
+`
+
+// Forgets a name that somebody deleted, unless a live project has it with the target to which its record led. Until the
+// transaction ends, a check that takes the name again waits.
+func (q *Queries) DropEdgeName(ctx context.Context, name string) (int64, error) {
+	result, err := q.db.Exec(ctx, dropEdgeName, name)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const holdEdgeName = `-- name: HoldEdgeName :execrows
+select 1 from edge_names
+where name = $1 and target = $2
+for update skip locked
+`
+
+type HoldEdgeNameParams struct {
+	Name   string
+	Target string
+}
+
+// Makes whoever drops the name wait for the transaction to end. No row while somebody else holds it, once it is dropped, and
+// when the name's record leads to another target by now.
+func (q *Queries) HoldEdgeName(ctx context.Context, arg HoldEdgeNameParams) (int64, error) {
+	result, err := q.db.Exec(ctx, holdEdgeName, arg.Name, arg.Target)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const lockNames = `-- name: LockNames :exec
+select pg_advisory_xact_lock(hashtext('endpoint_names:' || org_id))
+from projects
+where id = $1
+`
+
+// Makes other creates of a name in the org wait for the transaction to end, so that two of its projects can't both find room
+// for one more. The project has to be locked before.
+func (q *Queries) LockNames(ctx context.Context, projectID string) error {
+	_, err := q.db.Exec(ctx, lockNames, projectID)
+	return err
 }
 
 const lockProjectForEndpoints = `-- name: LockProjectForEndpoints :exec
@@ -80,9 +156,26 @@ for no key update
 `
 
 // Makes the project's other creates and deletes of an endpoint wait for the transaction to end, so that two can't both find
-// room for one more, and projects.proxies has them all.
+// room for one more, and the project's row has them all.
 func (q *Queries) LockProjectForEndpoints(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, lockProjectForEndpoints, id)
+	return err
+}
+
+const markEdgeName = `-- name: MarkEdgeName :exec
+update edge_names
+set drop_time = now()
+where name = $1 and target = $2
+`
+
+type MarkEdgeNameParams struct {
+	Name   string
+	Target string
+}
+
+// Notes that somebody deleted the name, if its record led to target.
+func (q *Queries) MarkEdgeName(ctx context.Context, arg MarkEdgeNameParams) error {
+	_, err := q.db.Exec(ctx, markEdgeName, arg.Name, arg.Target)
 	return err
 }
 
@@ -92,25 +185,28 @@ set problem = $1::text,
   problem_time = case when $1::text <> '' then coalesce(problem_time, now()) end,
   problem_count = case when $1::text <> '' then problem_count + 1 else 0 end,
   answer_time = case when $1::text <> '' then answer_time else now() end,
-  proxy = coalesce(nullif($2::text, ''), proxy)
-where project_id = $3 and id = $4 and check_time = $5
-returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time
+  proxy = coalesce(nullif($2::text, ''), proxy),
+  found_target = $3
+where project_id = $4 and id = $5 and check_time = $6
+returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time, target, found_target
 `
 
 type SetEndpointCheckParams struct {
-	Problem   string
-	Proxy     string
-	ProjectID string
-	ID        string
-	CheckTime pgtype.Timestamptz
+	Problem     string
+	Proxy       string
+	FoundTarget string
+	ProjectID   string
+	ID          string
+	CheckTime   pgtype.Timestamptz
 }
 
-// Notes what the call that began at check_time found: a problem, or ” for the right answer. No row if another has begun
-// since, whose answer is the newer.
+// Notes what the check that began at check_time found: a problem, or an empty one for the right answer. No row if another
+// has begun since, whose answer is the newer.
 func (q *Queries) SetEndpointCheck(ctx context.Context, arg SetEndpointCheckParams) (Endpoint, error) {
 	row := q.db.QueryRow(ctx, setEndpointCheck,
 		arg.Problem,
 		arg.Proxy,
+		arg.FoundTarget,
 		arg.ProjectID,
 		arg.ID,
 		arg.CheckTime,
@@ -133,6 +229,8 @@ func (q *Queries) SetEndpointCheck(ctx context.Context, arg SetEndpointCheckPara
 		&i.Told,
 		&i.Telling,
 		&i.StopToldTime,
+		&i.Target,
+		&i.FoundTarget,
 	)
 	return i, err
 }
@@ -140,7 +238,7 @@ func (q *Queries) SetEndpointCheck(ctx context.Context, arg SetEndpointCheckPara
 const setEndpointEvent = `-- name: SetEndpointEvent :exec
 update endpoints
 set event_time = now(), proxy = coalesce(nullif($1::text, ''), proxy)
-where project_id = $2 and kind = 'proxy' and address = $3
+where project_id = $2 and address = $3
   and (event_time is null or event_time < now() - interval '1 minute')
 `
 
@@ -202,14 +300,15 @@ func (q *Queries) SetEndpointTold(ctx context.Context, arg SetEndpointToldParams
 	return err
 }
 
-const setProjectProxies = `-- name: SetProjectProxies :exec
+const setProjectEndpoints = `-- name: SetProjectEndpoints :exec
 update projects
-set proxies = array(select e.address from endpoints e where e.project_id = projects.id and e.kind = 'proxy' order by e.address)
+set proxies = array(select e.address from endpoints e where e.project_id = projects.id and e.kind = 'proxy' order by e.address),
+  names = array(select e.address from endpoints e where e.project_id = projects.id and e.kind = 'name' order by e.address)
 where projects.id = $1
 `
 
-func (q *Queries) SetProjectProxies(ctx context.Context, id string) error {
-	_, err := q.db.Exec(ctx, setProjectProxies, id)
+func (q *Queries) SetProjectEndpoints(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, setProjectEndpoints, id)
 	return err
 }
 
@@ -217,7 +316,7 @@ const startEndpointCheck = `-- name: StartEndpointCheck :one
 update endpoints
 set check_time = now()
 where project_id = $1 and id = $2 and (check_time is null or check_time < now() - interval '5 seconds')
-returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time
+returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time, target, found_target
 `
 
 type StartEndpointCheckParams struct {
@@ -246,6 +345,27 @@ func (q *Queries) StartEndpointCheck(ctx context.Context, arg StartEndpointCheck
 		&i.Told,
 		&i.Telling,
 		&i.StopToldTime,
+		&i.Target,
+		&i.FoundTarget,
 	)
 	return i, err
+}
+
+const takeEdgeName = `-- name: TakeEdgeName :exec
+insert into edge_names (name, target)
+select e.address, e.target from endpoints e
+where e.id = $1 and not exists (
+  select 1 from edge_names n where n.name = e.address and n.target = e.target and n.drop_time is null
+)
+for key share
+on conflict (name) do update
+set target = excluded.target, drop_time = null
+`
+
+// Notes that the record of an endpoint's name leads to its target, which says whose the name is now, and that the name is
+// needed. It waits while pug drops the name, and does nothing for an endpoint that somebody deletes meanwhile. When all of
+// that is noted already, it waits for nobody.
+func (q *Queries) TakeEdgeName(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, takeEdgeName, id)
+	return err
 }

@@ -2,7 +2,7 @@ package endpoints
 
 import "time"
 
-// Problem is what pug's own call to a proxy found. "" is the right answer.
+// Problem is what pug's own call to a proxy or a name found. "" is the right answer.
 type Problem string
 
 const (
@@ -11,10 +11,22 @@ const (
 	ProblemOtherAnswer Problem = "other_answer" // the site answered, and not the proxy
 	ProblemOtherPug    Problem = "other_pug"    // it leads to another pug
 	ProblemNoVisitor   Problem = "no_visitor"   // it doesn't say who the visitor is
+	// Names have these too.
+	ProblemNoRecord    Problem = "no_record"    // its DNS record isn't there
+	ProblemOtherTarget Problem = "other_target" // the record leads elsewhere
+	ProblemProxied     Problem = "proxied"      // Cloudflare's proxy is on for the record, and hides where it leads
+	ProblemCertificate Problem = "certificate"  // it has no certificate yet
+	ProblemCAA         Problem = "caa"          // the domain's CAA records forbid the certificate
+	ProblemNameRefused Problem = "name_refused" // Cloudflare doesn't take the name
 )
 
 // certain reports whether pug itself said it, so that one call is enough and no event speaks against it.
 func (p Problem) certain() bool { return p == ProblemOtherPug || p == ProblemNoVisitor }
+
+// inDNS reports whether the name's record is what is wrong.
+func (p Problem) inDNS() bool {
+	return p == ProblemNoRecord || p == ProblemOtherTarget || p == ProblemProxied
+}
 
 const (
 	// eventsLast is how long an event proves that a proxy works.
@@ -25,18 +37,19 @@ const (
 	failuresLast   = 8 * time.Minute
 )
 
-// State is how a proxy is doing.
+// State is how an endpoint is doing.
 type State int
 
 const (
-	Waiting State = iota + 1 // neither a call of pug's nor an event has come through it
-	Ready                    // pug's calls come through, and no event has
-	Working                  // an event came through in the last day
-	Quiet                    // events came through, but none for a day
-	Broken                   // it worked, and doesn't since ProblemTime
+	Waiting  State = iota + 1 // neither a call of pug's nor an event has come through it
+	Ready                     // pug's calls come through, and no event has
+	Working                   // an event came through in the last day
+	Quiet                     // events came through, but none for a day
+	Broken                    // it worked, and doesn't since ProblemTime
+	Securing                  // a name whose record is right, and that can't be reached yet
 )
 
-// works reports whether a proxy works as far as pug knows, which Settings then says.
+// works reports whether an endpoint works as far as pug knows, which Settings then says.
 func (e Endpoint) works(now time.Time) bool {
 	state := e.State(now)
 	return state == Ready || state == Working || state == Quiet
@@ -46,14 +59,18 @@ func (e Endpoint) works(now time.Time) bool {
 // through. Before that, the events may be from visitors who still find a site at the place from which it moved.
 func (e Endpoint) callsMislead() bool { return e.EventTime.Sub(e.ProblemTime) >= eventsLast }
 
-// State goes by events before calls: a site can refuse pug's calls and still let every visitor through.
+// State goes by events before calls: a site can refuse pug's calls and still let every visitor through. Only when a name's
+// record has changed do events say little, since visitors who remember the old one go on sending them for a while.
 func (e Endpoint) State(now time.Time) State {
 	if e.AnswerTime.IsZero() && e.EventTime.IsZero() {
+		if e.Target != "" && e.Problem != "" && !e.Problem.inDNS() {
+			return Securing
+		}
 		return Waiting
 	}
 	failing := e.ProblemCount >= failuresInARow && now.Sub(e.ProblemTime) >= failuresLast && !e.AnswerTime.IsZero()
 	switch {
-	case e.Problem.certain() || failing && e.EventTime.Before(e.ProblemTime):
+	case e.Problem.certain() || failing && (e.EventTime.Before(e.ProblemTime) || e.Problem.inDNS() && !e.callsMislead()):
 		return Broken
 	case e.EventTime.IsZero():
 		return Ready

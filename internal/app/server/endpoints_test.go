@@ -44,6 +44,38 @@ func TestNewEndpointCheck(t *testing.T) {
 	}
 }
 
+// Names on customers' domains take three settings. Without them the server starts as it always did, and with only some of them
+// it doesn't, since nobody could tell later why no name works.
+func TestNewEndpointCheckWithNames(t *testing.T) {
+	all := map[string]string{
+		"PUG_NAMES_DOMAIN": "names.example.net", "PUG_NAMES_CLOUDFLARE_ZONE_ID": "zone", "PUG_NAMES_CLOUDFLARE_API_TOKEN": "token",
+	}
+	// start starts with all settings but one. It reports whether names can be entered then.
+	start := func(t *testing.T, missing string) (bool, error) {
+		for name, value := range all {
+			if name != missing {
+				t.Setenv(name, value)
+			}
+		}
+		checker, _, err := newEndpointCheck(t.Context(), []byte("a secret"))
+		return coreendpoints.NewService(nil, nil, nil, checker).RunsNames(), err
+	}
+	checker, _, err := newEndpointCheck(t.Context(), []byte("a secret"))
+	if err != nil || coreendpoints.NewService(nil, nil, nil, checker).RunsNames() {
+		t.Errorf("without the settings: %v, or names can be entered; want neither", err)
+	}
+	for missing := range all {
+		t.Run(missing, func(t *testing.T) {
+			if _, err := start(t, missing); err == nil || !strings.Contains(err.Error(), missing) {
+				t.Errorf("without %s: %v, want an error that names it", missing, err)
+			}
+		})
+	}
+	if runs, err := start(t, ""); err != nil || !runs {
+		t.Errorf("with all three: %v, and names can be entered: %t; want that they can", err, runs)
+	}
+}
+
 // theAPI answers whatever reaches it.
 var theAPI = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "the API") })
 

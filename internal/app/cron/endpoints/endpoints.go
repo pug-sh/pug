@@ -105,6 +105,10 @@ func call(ctx context.Context, cfg config, pgW *pgxpool.Pool, due []coreendpoint
 	if err != nil {
 		return setupFailed(ctx, "secret", err)
 	}
+	checker, err := coreendpoints.NewChecker(prover, cfg.Endpoints)
+	if err != nil {
+		return setupFailed(ctx, "names", err)
+	}
 	nc, err := natsdeps.New(ctx)
 	if err != nil {
 		return setupFailed(ctx, "nats", err)
@@ -117,7 +121,7 @@ func call(ctx context.Context, cfg config, pgW *pgxpool.Pool, due []coreendpoint
 		}
 		return nc.Publish(ctx, natsdeps.MiscEmailJobsSubject, data)
 	}
-	_, err = coreendpoints.NewWatcher(pgW, coreendpoints.NewChecker(prover, cfg.Endpoints.AllowPrivate), cfg.APIBaseURL, queue).Pass(ctx, due, now)
+	_, err = coreendpoints.NewWatcher(pgW, checker, cfg.APIBaseURL, queue).Pass(ctx, due, now)
 	return err
 }
 
