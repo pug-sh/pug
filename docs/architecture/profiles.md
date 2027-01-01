@@ -106,6 +106,12 @@ Reads serve *persons*, not just profile rows. An app that never calls `identify`
 - The list can't have an `event_condition` too, so it can't have the `EVENT` sort either. Limits, the size of a request and page tokens are those of a list by event.
 - A server from before the field ignores it and lists everybody. A client that must not show that checks that the first message has `funnel_counts`.
 
+**Lists by path.**
+
+- `ListRequest.path_condition` keeps the people whom a user flow at an event ([insights.md](insights.md#after-before-and-between-events)) counts at one of its nodes: exactly those. It holds the chart's `InsightQuerySpec` and dates, and the node by its `depth` and its `label` or `role`. A `UserFlowNode.id` is opaque and a list's address outlives a server, so it isn't taken. With `next_node` only those who went on to it are kept, and with `ended` only those whose path ends there. The two go together before an event, for whoever began at a node and went on from it. After one, nobody can have done both.
+- **One query decides for the chart and for the list.** The CTE `walks` (`internal/core/insights/paths.go`) has a row for each person with their path. The chart adds the rows up, and `Executor.PathPeople` hands those with the node in them to the list. The rarer steps that a chart draws as one node can't be asked for, but each of their names can. A step can be called `$others` itself, so a request with that label is only taken with `is_others: false`: whoever leaves it out gets an error and not an empty list.
+- `path_counts` says how many people the chart has there and why the list is shorter, as `funnel_counts` does. Bots, limits, the size of a request, page tokens and an old server are as for a funnel, and it is one condition or the other.
+
 **Profiles filter logic.**
 
 - `ListRequest` filters people with groups only: `filter_groups` plus `filter_groups_operator`.

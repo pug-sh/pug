@@ -205,6 +205,8 @@ linters:
         - github\.com/pug-sh/pug/internal/app/cron/ideas\.setupFailed
         - github\.com/pug-sh/pug/internal/app/cron/recordings\.setupFailed
         - github\.com/pug-sh/pug/internal/app/cron/selfanalytics\.setupFailed
+        - github\.com/pug-sh/pug/internal/app/cron/repairrollups\.setupFailed
+        - github\.com/pug-sh/pug/internal/app/cron/endpoints\.setupFailed
         # recordError is the ClickHouse wrapper's RecordErrorOnSpan, minus cancels.
         - github\.com/pug-sh/pug/internal/deps/clickhouse\.recordError
     gosec:

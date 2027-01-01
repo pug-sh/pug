@@ -95,8 +95,7 @@ func executorQueries(e *Executor) map[string]func(context.Context) error {
 			_, err := e.QueryStringColumn(ctx, "p", "SELECT 1", nil)
 			return err
 		},
-		"QueryFunnel":   func(ctx context.Context) error { _, err := e.QueryFunnel(ctx, "p", FunnelQuery{}); return err },
-		"QueryUserFlow": func(ctx context.Context) error { _, err := e.QueryUserFlow(ctx, "p", UserFlowQuery{}); return err },
+		"QueryFunnel": func(ctx context.Context) error { _, err := e.QueryFunnel(ctx, "p", FunnelQuery{}); return err },
 		"QueryTopK": func(ctx context.Context) error {
 			_, err := e.QueryTopK(ctx, "p", TopKQuery{sql: "SELECT 1"})
 			return err

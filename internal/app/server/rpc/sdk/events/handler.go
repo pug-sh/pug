@@ -38,11 +38,6 @@ import (
 	"github.com/pug-sh/pug/internal/useragent"
 )
 
-const (
-	cfHeaderBotScore    = "CF-Bot-Score"
-	cfHeaderVerifiedBot = "CF-Verified-Bot"
-)
-
 var (
 	cdnHeaderParseFailedCounter      metric.Int64Counter
 	ipStrippedCounter                metric.Int64Counter
@@ -92,7 +87,7 @@ func init() {
 	)
 	acceptedCounter, _ = meter.Int64Counter(
 		"events.accepted_total",
-		metric.WithDescription("Events published to NATS by BatchCreate, after invalid and cookieless drops. auth=pub_key is browser/app SDK traffic, auth=priv_key is server-side."),
+		metric.WithDescription("Events published to NATS by BatchCreate, after invalid and cookieless drops. auth=pub_key is browser/app SDK traffic, auth=priv_key is server-side. duplicate=true counts the events of a batch that NATS dropped, because it had accepted the same one in the 2 minutes before."),
 	)
 	invalidDroppedCounter, _ = meter.Int64Counter(
 		"events.invalid_dropped_total",
@@ -274,13 +269,21 @@ func (s *Server) BatchCreate(
 	s.enrichAttribution(ctx, projectID, events)
 	events = append(events, crawlerEvents...)
 
-	if err := s.publisher.Publish(ctx, principal.Project.ID, events); err != nil {
+	ack, err := s.publisher.Publish(ctx, projectID, events)
+	if err != nil {
 		if errors.Is(err, coreevents.ErrBatchInProcess) {
 			return nil, connect.NewError(connect.CodeAborted, errors.New("an identical batch is still in flight; retry it"))
 		}
 		return nil, connect.NewError(connect.CodeInternal, errors.New("failed to accept events"))
 	}
-	acceptedCounter.Add(ctx, int64(len(events)), metric.WithAttributes(attribute.String("auth", string(principal.AuthType))))
+	if ack.Duplicate {
+		slog.InfoContext(ctx, "NATS dropped a batch that repeats one of the last 2 minutes",
+			slog.String("project_id", projectID), slog.Int("events", len(events)), slog.Uint64("stream_sequence", ack.Sequence))
+	}
+	acceptedCounter.Add(ctx, int64(len(events)), metric.WithAttributes(
+		attribute.String("auth", string(principal.AuthType)),
+		attribute.Bool("duplicate", ack.Duplicate),
+	))
 	countSDKLibs(ctx, projectID, events, renamed)
 	countCrawlerEvents(ctx, crawlerEvents)
 
@@ -455,7 +458,7 @@ func (s *Server) enrichBotScore(ctx context.Context, projectID string, authType 
 		return
 	}
 
-	botScoreStr := h.Get(cfHeaderBotScore)
+	botScoreStr := h.Get(botdetect.HeaderBotScore)
 	if botScoreStr == "" {
 		return
 	}
@@ -469,7 +472,7 @@ func (s *Server) enrichBotScore(ctx context.Context, projectID string, authType 
 			slog.Int("batch_size", len(events)))
 		cdnHeaderParseFailedCounter.Add(ctx, 1, metric.WithAttributes(
 			attribute.String("project_id", projectID),
-			attribute.String("header", cfHeaderBotScore),
+			attribute.String("header", botdetect.HeaderBotScore),
 		))
 		return
 	}
@@ -804,7 +807,7 @@ func (s *Server) enrichVerifiedBot(ctx context.Context, projectID string, authTy
 		return
 	}
 
-	raw := h.Get(cfHeaderVerifiedBot)
+	raw := h.Get(botdetect.HeaderVerifiedBot)
 	if raw == "" {
 		return
 	}
@@ -815,7 +818,7 @@ func (s *Server) enrichVerifiedBot(ctx context.Context, projectID string, authTy
 			slog.Int("batch_size", len(events)))
 		cdnHeaderParseFailedCounter.Add(ctx, 1, metric.WithAttributes(
 			attribute.String("project_id", projectID),
-			attribute.String("header", cfHeaderVerifiedBot),
+			attribute.String("header", botdetect.HeaderVerifiedBot),
 		))
 		return
 	}

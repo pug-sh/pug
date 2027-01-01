@@ -65,6 +65,12 @@ func (p *Processor) ProcessBatch(ctx context.Context, data [][]byte) []error {
 	return errs
 }
 
+// CheckEvent says why the worker refuses e, and with it the whole batch it is in. It is nil
+// for an event the worker sends to ClickHouse.
+func CheckEvent(e *eventsv1.Event) error {
+	return protovalidate.Validate(e)
+}
+
 func decode(ctx context.Context, data []byte) (decoded, error) {
 	batch := &eventsv1.EventBatch{}
 	if err := proto.Unmarshal(data, batch); err != nil {

@@ -12,6 +12,7 @@ import (
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/billing/v1/billingv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/customers/v1/customersv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1/dashboardsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/dashboard/endpoints/v1/endpointsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1/ideasv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/insightshares/v1/insightsharesv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/mcpgrants/v1/mcpgrantsv1connect"
@@ -22,6 +23,7 @@ import (
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/usage/v1/usagev1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/public/auth/v1/authv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/public/dashboards/v1/publicdashboardsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/public/endpoint/v1/endpointv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/public/protocol/v1/protocolv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1/eventsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/sdk/profiles/v1/sdkprofilesv1connect"
@@ -53,6 +55,7 @@ var servedServices = []struct {
 }{
 	{authv1connect.AuthServiceName, reflect.TypeFor[authv1connect.AuthServiceHandler]()},
 	{publicdashboardsv1connect.SharedDashboardsServiceName, reflect.TypeFor[publicdashboardsv1connect.SharedDashboardsServiceHandler]()},
+	{endpointv1connect.EndpointServiceName, reflect.TypeFor[endpointv1connect.EndpointServiceHandler]()},
 	{protocolv1connect.ProtocolServiceName, reflect.TypeFor[protocolv1connect.ProtocolServiceHandler]()},
 	{orgsv1connect.OrgsServiceName, reflect.TypeFor[orgsv1connect.OrgsServiceHandler]()},
 	{projectsv1connect.ProjectsServiceName, reflect.TypeFor[projectsv1connect.ProjectsServiceHandler]()},
@@ -66,6 +69,7 @@ var servedServices = []struct {
 	{billingv1connect.BillingServiceName, reflect.TypeFor[billingv1connect.BillingServiceHandler]()},
 	{recordingsv1connect.RecordingsServiceName, reflect.TypeFor[recordingsv1connect.RecordingsServiceHandler]()},
 	{alertsv1connect.AlertsServiceName, reflect.TypeFor[alertsv1connect.AlertsServiceHandler]()},
+	{endpointsv1connect.EndpointsServiceName, reflect.TypeFor[endpointsv1connect.EndpointsServiceHandler]()},
 	{ideasv1connect.IdeasServiceName, reflect.TypeFor[ideasv1connect.IdeasServiceHandler]()},
 	{insightsharesv1connect.InsightSharesServiceName, reflect.TypeFor[insightsharesv1connect.InsightSharesServiceHandler]()},
 	{trackinghealthv1connect.TrackingHealthServiceName, reflect.TypeFor[trackinghealthv1connect.TrackingHealthServiceHandler]()},

@@ -16,8 +16,6 @@ import (
 )
 
 const (
-	// userAgent names PugBot to the sites it reads, and the page that says what it does and how to turn it away.
-	userAgent = robotName + "/1.0 (+https://docs.pug.sh/reference/pugbot)"
 	// requestTimeout bounds one request, its body included.
 	requestTimeout = 10 * time.Second
 	// visitFor bounds all that a pass asks one site for. Without it, a site that is slow with every answer could hold one of
@@ -208,7 +206,7 @@ func (c *siteClient) get(ctx context.Context, u *url.URL) (siteAnswer, error) {
 	if err != nil {
 		return siteAnswer{}, err
 	}
-	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("User-Agent", httpx.UserAgent)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return siteAnswer{}, err

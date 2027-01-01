@@ -8,12 +8,14 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/pug-sh/pug/internal/core/email/spec"
 	"github.com/pug-sh/pug/internal/core/email/templates"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
+	emailworkerv1 "github.com/pug-sh/pug/internal/gen/proto/workers/email/v1"
 	"github.com/pug-sh/pug/internal/slogx"
 )
 
@@ -202,6 +204,24 @@ func (s *Service) SendWeekSummary(ctx context.Context, emailAddr string, a WeekS
 	msg.TextBody = text
 	msg.HTMLBody = htmlBody
 	msg.UnsubscribeURL = a.UnsubscribeURL
+	return s.send(ctx, msg)
+}
+
+// SendEndpointNews emails one person how a proxy on their project's own site is doing, with times in loc. Nobody unsubscribes
+// from it, as from account email: it is about something that they set up, and tells them only when that changes.
+func (s *Service) SendEndpointNews(ctx context.Context, p *emailworkerv1.EndpointNewsPayload, loc *time.Location, idempotencyKey string) error {
+	n := NewEndpointNews(p, loc, s.baseURL+"/p/"+url.PathEscape(p.GetProjectId())+"/settings/project")
+	htmlBody, text, err := s.renderer.EndpointNews(ctx, n)
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to render email", slogx.Error(err),
+			slog.String("template", "endpoint_news"))
+		telemetry.RecordError(ctx, err)
+		return err
+	}
+	msg := s.baseMessage(idempotencyKey, p.GetEmail())
+	msg.Subject = n.Headline()
+	msg.TextBody = text
+	msg.HTMLBody = htmlBody
 	return s.send(ctx, msg)
 }
 

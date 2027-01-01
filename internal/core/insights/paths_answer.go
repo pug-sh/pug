@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	"github.com/pug-sh/pug/internal/core/profiles"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/slogx"
 )
@@ -38,7 +39,7 @@ func withPathSettings(q *chq.Query) *chq.Query {
 	return q.WithSpillThreshold(insightsSpillThresholdBytes).WithJoinDefaults().WithJoinsAsWritten().WithEagerBranches()
 }
 
-// paths answers a user flow with after or before.
+// paths answers a user flow.
 func (e *Executor) paths(ctx context.Context, projectID string, req *insightsv1.QueryRequest, now time.Time) (*insightsv1.UserFlowResult, error) {
 	ask := func(q *chq.Query, scan func(driver.Rows) error) error {
 		sql, args, err := withPathSettings(q.WithQueryCache(analyticsCacheTTL)).Build()
@@ -107,17 +108,17 @@ func (s pathScan) names(steps []uint64) *chq.Query {
 // moves counts the walks: a row for each pathMove. ClickHouse ranks the names of each column, since pages with an id in
 // their address can have more of them than a server should hold.
 func (s pathScan) moves() (*chq.Query, error) {
-	q, err := s.walks()
+	q := chq.NewQuery()
+	if s.picked != nil {
+		q = profiles.WithIdentityUnion(q, s.projectID)
+	}
+	q, err := s.walks(q)
 	if err != nil {
 		return nil, err
 	}
 	steps := fmt.Sprintf("arrayZip(arrayEnumerate(nodes), nodes, arrayPushBack(arrayPopFront(nodes), if(ended, %d, %d)))", pathEnd.number(), pathGoesOn.number())
 	if s.target != nil {
-		drawn := "arrived"
-		if s.spec.GetUserFlow().GetDidNotArrive() {
-			drawn = "NOT arrived"
-		}
-		steps = "if(" + drawn + ", " + steps + ", [])"
+		steps = "if(" + s.drawn() + ", " + steps + ", [])"
 	}
 	// As many people move on to a name as then go through it, so it has the same rank in both. The frame changes no rank but
 	// lets ClickHouse free each block once numbered (see withTotals).
@@ -148,7 +149,18 @@ func (s pathScan) moves() (*chq.Query, error) {
 		GroupBy("column", "a", "b"), nil
 }
 
-// pathPlace is a node in its column, counted from 0 for the picked event.
+// drawn is SQL for whether a walk is on the chart. With a target it has either those who got there or the others.
+func (s pathScan) drawn() string {
+	switch {
+	case s.target == nil:
+		return "true"
+	case s.spec.GetUserFlow().GetDidNotArrive():
+		return "NOT arrived"
+	}
+	return "arrived"
+}
+
+// pathPlace is a node in its column, counted from 0 for the picked event or the start of a session.
 type pathPlace struct {
 	column uint32
 	pathNode
@@ -201,7 +213,7 @@ func (s pathScan) answer(moves []pathMove, names map[uint64]string) *insightsv1.
 	}
 	var places []pathPlace
 	for place := range through {
-		// A node without a band has nothing to say, but the picked event has how many did nothing else.
+		// A node without a band has nothing to say, but in the first column it has how many did nothing else.
 		if linked[place] || place.column == 0 {
 			places = append(places, place)
 		}
@@ -240,7 +252,7 @@ func (s pathScan) answer(moves []pathMove, names map[uint64]string) *insightsv1.
 	if s.target != nil {
 		result.SetArrived(arrived)
 	}
-	if !s.backward {
+	if s.picked != nil && !s.backward {
 		result.SetPending(pending)
 		if final := finalTime(s.to, s.limit, s.now); !s.visit && !final.IsZero() {
 			result.SetFinalTime(timestamppb.New(final))

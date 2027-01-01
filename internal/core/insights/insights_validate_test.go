@@ -332,6 +332,7 @@ func TestUserFlowAtAnEventValidation(t *testing.T) {
 		"a second":               {insightsv1.UserFlowQuery_builder{After: viewed, Within: within(time.Second)}, ""},
 		"thirty days":            {insightsv1.UserFlowQuery_builder{Before: bought, Within: within(30 * 24 * time.Hour)}, ""},
 		"a step left out":        {insightsv1.UserFlowQuery_builder{Before: bought, LeaveOut: []string{"page_view"}}, ""},
+		"left out of a visit":    {insightsv1.UserFlowQuery_builder{LeaveOut: []string{"page_view"}}, ""},
 		"one move":               {insightsv1.UserFlowQuery_builder{After: viewed, MaxHops: proto.Int32(1)}, ""},
 		"two moves between":      {insightsv1.UserFlowQuery_builder{After: viewed, Before: bought, MaxHops: proto.Int32(2)}, ""},
 		"after nothing":          {insightsv1.UserFlowQuery_builder{After: event("")}, "event_named"},
@@ -341,7 +342,6 @@ func TestUserFlowAtAnEventValidation(t *testing.T) {
 		"half a second":          {insightsv1.UserFlowQuery_builder{After: viewed, Within: within(time.Second / 2)}, "duration.gte"},
 		"a second and a half":    {insightsv1.UserFlowQuery_builder{After: viewed, Within: within(3 * time.Second / 2)}, "within.whole_seconds"},
 		"more than thirty days":  {insightsv1.UserFlowQuery_builder{After: viewed, Within: within(30*24*time.Hour + time.Second)}, "duration.gte_lte"},
-		"left out of a visit":    {insightsv1.UserFlowQuery_builder{LeaveOut: []string{"page_view"}}, "leave_out_with_event"},
 		"no name to leave out":   {insightsv1.UserFlowQuery_builder{After: viewed, LeaveOut: []string{""}}, "string.min_len"},
 		"left out twice":         {insightsv1.UserFlowQuery_builder{After: viewed, LeaveOut: []string{"a", "a"}}, "repeated.unique"},
 		"nowhere to arrive":      {insightsv1.UserFlowQuery_builder{After: viewed, DidNotArrive: proto.Bool(true)}, "did_not_arrive_with_both"},
@@ -1137,6 +1137,23 @@ func TestFunnelSameProperties(t *testing.T) {
 				t.Errorf("got %v, want rule %s", err, tt.wantRule)
 			}
 		})
+	}
+}
+
+// Only a funnel has points of its own to include.
+func TestFunnelIncludePoints(t *testing.T) {
+	for _, insightType := range []insightsv1.InsightType{
+		insightsv1.InsightType_INSIGHT_TYPE_FUNNEL, insightsv1.InsightType_INSIGHT_TYPE_TRENDS, insightsv1.InsightType_INSIGHT_TYPE_RETENTION,
+	} {
+		req := validQueryRequest()
+		req.GetSpec().SetInsightType(insightType)
+		for _, include := range []bool{false, true} {
+			req.GetSpec().SetIncludePoints(include)
+			refused := hasRule(protovalidate.Validate(req), "funnel_only_points")
+			if want := include && insightType != insightsv1.InsightType_INSIGHT_TYPE_FUNNEL; refused != want {
+				t.Errorf("%s with include_points %v is refused: %v, want %v", insightType, include, refused, want)
+			}
+		}
 	}
 }
 

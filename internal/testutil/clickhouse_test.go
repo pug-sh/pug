@@ -50,6 +50,26 @@ func TestReplaySchemaRefusesTemplateReference(t *testing.T) {
 	}
 }
 
+// A server's own settings can have a join give NULL for what it doesn't find. The test server's do, and pug's connection
+// has it give the column's default all the same.
+func TestJoinsGiveDefaults(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := SetupClickHouse(t)
+	const query = "select isNull(b.id) from (select 1 as id) as a left join (select 2 as id) as b on b.id = a.id"
+	var server, pug uint8
+	if err := chContainer.get(t).admin.QueryRowContext(t.Context(), query).Scan(&server); err != nil {
+		t.Fatalf("by the server's settings: %v", err)
+	}
+	if err := ch.Conn.QueryRow(t.Context(), query).Scan(&pug); err != nil {
+		t.Fatalf("on pug's connection: %v", err)
+	}
+	if server != 1 || pug != 0 {
+		t.Errorf("NULL by the server's settings: %d, on pug's connection: %d; want 1 and 0", server, pug)
+	}
+}
+
 // TestSetupClickHouseISTReadsColumnsInServerZone pins what the IST server is for:
 // a zone-less date expression over occur_time runs in the server's zone, which
 // isn't UTC. A session_timezone setting on the UTC server would not do this; it

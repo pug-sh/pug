@@ -207,6 +207,8 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 			must(t, err)
 			timing, err := BuildFunnelTimingQuery(req, "p1", time.Now())
 			must(t, err)
+			points, err := BuildFunnelPointsQuery(req, "p1", time.Now())
+			must(t, err)
 			req.GetSpec().SetSameProperties([]string{"order_id"})
 			timingByTry, err := BuildFunnelTimingQuery(req, "p1", time.Now())
 			must(t, err)
@@ -214,6 +216,7 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 			must(t, err)
 			return []botScan{
 				{"counts", counts.SQL(), botNeedleAliased, 1},
+				{"points", points.SQL(), botNeedleAliased, 1},
 				{"timing", timing.SQL(), botNeedleAliased, 1},
 				{"timing by try", timingByTry.SQL(), botNeedleAliased, 1},
 				{"step events", stepEvents, botNeedleAliased, 1},
@@ -254,11 +257,13 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 				UserFlow:    &insightsv1.UserFlowQuery{},
 				IncludeBots: proto.Bool(include),
 			}.Build())
-			q, err := BuildUserFlowQuery(req, "p1")
+			q, err := newPathScan(req, "p1", time.Now()).moves()
+			must(t, err)
+			sql, _, err := q.Build()
 			must(t, err)
 			// Groups by session, so the predicate is session-level; a row-level
 			// one would leave a straddling session as a truncated path.
-			return []botScan{{"raw", q.SQL(), botSessionNeedle, 1}}
+			return []botScan{{"raw", sql, botSessionNeedle, 1}}
 		},
 
 		insightsv1.InsightType_INSIGHT_TYPE_TOP_K: func(t *testing.T, include bool) []botScan {

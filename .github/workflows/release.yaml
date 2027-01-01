@@ -54,6 +54,8 @@ jobs:
           - { name: cron-tiles,              cmd: cron/tiles,               target: app }
           - { name: cron-recordings,         cmd: cron/recordings,          target: app }
           - { name: cron-self-analytics,     cmd: cron/self-analytics,      target: app }
+          - { name: cron-repair-rollups,     cmd: cron/repair-rollups,      target: app }
+          - { name: cron-endpoints,          cmd: cron/endpoints,           target: app }
           - { name: cron-billing-reconcile,  cmd: cron/billing-reconcile,   target: app }
           - { name: cron-billing-meter,      cmd: cron/billing-meter,       target: app }
           - { name: migrate-postgres,        cmd: migrate/postgres,         target: migrate }

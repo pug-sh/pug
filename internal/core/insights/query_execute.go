@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/deps/telemetry"
@@ -78,8 +79,12 @@ func ExecuteQuery(
 		if err != nil {
 			return nil, err
 		}
-		if final := finalTime(req.GetTimeRange().GetTo().AsTime(), req.GetSpec().GetConversionWindow().AsDuration(), now); !final.IsZero() {
+		limit := conversionLimit(req)
+		if final := finalTime(req.GetTimeRange().GetTo().AsTime(), limit, now); !final.IsZero() {
 			result.SetFinalTime(timestamppb.New(final))
+		}
+		if req.GetSpec().GetIncludePoints() {
+			result.SetConversionWindow(durationpb.New(limit))
 		}
 		resp.SetFunnel(result)
 
@@ -117,26 +122,11 @@ func ExecuteQuery(
 		resp.SetRetention(insightsv1.RetentionResult_builder{Series: retentionSeries}.Build())
 
 	case insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW:
-		if picksEvent(req.GetSpec().GetUserFlow()) {
-			result, err := executor.paths(ctx, projectID, req, now)
-			if err != nil {
-				return nil, err
-			}
-			resp.SetUserFlow(result)
-			break
-		}
-		q, err := BuildUserFlowQuery(req, projectID)
+		result, err := executor.paths(ctx, projectID, req, now)
 		if err != nil {
-			slog.WarnContext(ctx, "failed to build user flow query", slogx.Error(err),
-				slog.String("project_id", projectID))
-			return nil, &InvalidQueryError{Message: err.Error(), err: err}
+			return nil, err
 		}
-		rows, err := executor.QueryUserFlow(ctx, projectID, q)
-		if err != nil {
-			return nil, queryFailed(err)
-		}
-		result := GroupUserFlowResult(ctx, rows, q.MaxNodes(), q.MaxLinks())
-		resp.SetUserFlow(proto.ValueOrDefault(result))
+		resp.SetUserFlow(result)
 
 	case insightsv1.InsightType_INSIGHT_TYPE_TOP_K, insightsv1.InsightType_INSIGHT_TYPE_MAP:
 		// A map is a top K over $country, so it shares the whole path (builders,
@@ -301,10 +291,14 @@ func buildQueryError(ctx context.Context, projectID, insight string, usedRollup 
 // the generic message: the executor preserves its identity via %w, and callers
 // such as dashboards.renderInsightTile rely on errors.Is(err, context.Canceled)
 // to propagate it as a request-level failure instead of masking it as a per-tile
-// error. A *LimitError keeps its message, which is written for whoever asked.
+// error. A *LimitError keeps its message, which is written for whoever asked, and
+// a query that ClickHouse didn't answer stays errStalled too, for OnlyWarned.
 func queryFailed(err error) error {
 	if isContextError(err) {
 		return err
+	}
+	if errors.Is(err, errStalled) {
+		return errStalled
 	}
 	if limit, ok := errors.AsType[*LimitError](err); ok {
 		return limit

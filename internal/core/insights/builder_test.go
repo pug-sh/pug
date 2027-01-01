@@ -1,6 +1,7 @@
 package insights_test
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
@@ -8,14 +9,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/insights/insightstest"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
-
-	"github.com/pug-sh/pug/internal/core/insights"
 )
 
 func mustTime(s string) time.Time {
@@ -207,92 +209,6 @@ func TestFunnel(t *testing.T) {
 	// Event kinds are SQL literals in the CROSS JOIN, not parameterized.
 	if len(args) != 9 {
 		t.Errorf("expected 9 args for 2-step windowFunnel, got %d: %v", len(args), args)
-	}
-}
-
-func TestBuildUserFlowQuery(t *testing.T) {
-	req := insightsv1.QueryRequest_builder{
-		Spec: insightsv1.InsightQuerySpec_builder{
-			InsightType: insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW.Enum(),
-			UserFlow:    &insightsv1.UserFlowQuery{},
-		}.Build(),
-		TimeRange:   timeRange("2024-01-01T00:00:00Z", "2024-01-08T00:00:00Z"),
-		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-	}.Build()
-
-	q, err := insights.BuildUserFlowQuery(req, "proj_123")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	sql, args := q.SQL(), q.Args()
-
-	if !strings.Contains(sql, "WITH session_nodes AS") {
-		t.Errorf("expected session_nodes CTE, got: %s", sql)
-	}
-	if !strings.Contains(sql, "pairs AS") {
-		t.Errorf("expected pairs CTE, got: %s", sql)
-	}
-	if !strings.Contains(sql, "groupArray((occur_time, kind))") {
-		t.Errorf("expected groupArray((occur_time, kind)) in SQL, got: %s", sql)
-	}
-	// A session has one row per step, so counting rows counts sessions, without a set of their ids.
-	if !strings.Contains(sql, "count() AS value") {
-		t.Errorf("expected count() AS value, got: %s", sql)
-	}
-	// Step-indexed model: the 0-based source depth is carried through and grouped
-	// on, so the same label at two positions stays two distinct nodes.
-	if !strings.Contains(sql, "toInt32(idx - 1) AS step") {
-		t.Errorf("expected step column toInt32(idx - 1), got: %s", sql)
-	}
-	if !strings.Contains(sql, "GROUP BY step, source, target") {
-		t.Errorf("expected GROUP BY step, source, target, got: %s", sql)
-	}
-	// Consecutive repeats are valid forward steps (endpoints sit at different
-	// depths), so the old self-loop filter must be gone.
-	if strings.Contains(sql, "source != target") {
-		t.Errorf("did not expect source != target filter in step model, got: %s", sql)
-	}
-	if q.MaxNodes() != 20 || q.MaxLinks() != 250 {
-		t.Errorf("defaults: maxNodes=%d maxLinks=%d", q.MaxNodes(), q.MaxLinks())
-	}
-	// The default max_hops (5) is baked into the SQL as the arraySlice node cap
-	// max_hops+1 = 6; it has no accessor, so pin it via the generated SQL.
-	if !strings.Contains(sql, ", 1, 6)") {
-		t.Errorf("expected arraySlice cap of 6 (default max_hops=5 +1), got: %s", sql)
-	}
-	foundProject := false
-	for _, a := range args {
-		if a == "proj_123" {
-			foundProject = true
-			break
-		}
-	}
-	if !foundProject {
-		t.Errorf("expected proj_123 in args, got: %v", args)
-	}
-}
-
-func TestBuildUserFlowQuery_PropertyNodeAndScope(t *testing.T) {
-	req := insightsv1.QueryRequest_builder{
-		Spec: insightsv1.InsightQuerySpec_builder{
-			InsightType: insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW.Enum(),
-			UserFlow: insightsv1.UserFlowQuery_builder{
-				NodeKind:     insightsv1.UserFlowQuery_NODE_KIND_PROPERTY.Enum(),
-				NodeProperty: proto.String("$url"),
-				Scope:        commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
-			}.Build(),
-		}.Build(),
-		TimeRange:   timeRange("2024-01-01T00:00:00Z", "2024-01-08T00:00:00Z"),
-		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-	}.Build()
-
-	q, err := insights.BuildUserFlowQuery(req, "proj_123")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	sql := q.SQL()
-	if !strings.Contains(sql, "coalesce(url") && !strings.Contains(sql, "auto_properties") {
-		t.Errorf("expected property expression in SQL, got: %s", sql)
 	}
 }
 
@@ -3216,6 +3132,28 @@ func TestPropertyAggregation_MixedEventAggregations(t *testing.T) {
 	}
 }
 
+// sentConn keeps the last query that it is sent, and finds nothing.
+type sentConn struct {
+	insightstest.Empty
+	sql  string
+	args []any
+}
+
+func (c *sentConn) Query(ctx context.Context, sql string, args ...any) (driver.Rows, error) {
+	c.sql, c.args = sql, args
+	return c.Empty.Query(ctx, sql, args...)
+}
+
+// askedFor is what ClickHouse is asked for the answer to req.
+func askedFor(t *testing.T, project string, req *insightsv1.QueryRequest) (string, []any) {
+	t.Helper()
+	conn := &sentConn{}
+	if _, err := insights.ExecuteQuery(t.Context(), insights.NewExecutor(conn), project, req, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	return conn.sql, conn.args
+}
+
 func TestAnalyticsCacheSettings(t *testing.T) {
 	tr := timeRange("2024-01-01T00:00:00Z", "2024-01-07T23:59:59Z")
 	pageView := insightsv1.EventQuery_builder{
@@ -3287,6 +3225,26 @@ func TestAnalyticsCacheSettings(t *testing.T) {
 			},
 		},
 		{
+			name:      "BuildFunnelPointsQuery",
+			structure: "arrayReverseFill(",
+			run: func(t *testing.T) (string, []any) {
+				t.Helper()
+				q, err := insights.BuildFunnelPointsQuery(insightsv1.QueryRequest_builder{
+					Spec: insightsv1.InsightQuerySpec_builder{
+						InsightType:   insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(),
+						Events:        []*insightsv1.EventQuery{pageView, pageView},
+						IncludePoints: proto.Bool(true),
+					}.Build(),
+					TimeRange:   tr,
+					Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
+				}.Build(), "proj_test", time.Now())
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return q.SQL(), q.Args()
+			},
+		},
+		{
 			name:      "BuildFunnelTimingQuery",
 			structure: "groupArrayArray(",
 			run: func(t *testing.T) (string, []any) {
@@ -3324,22 +3282,18 @@ func TestAnalyticsCacheSettings(t *testing.T) {
 			},
 		},
 		{
-			name:      "BuildUserFlowQuery",
-			structure: "WITH session_nodes AS",
+			name:      "a user flow",
+			structure: "WITH walks AS",
 			run: func(t *testing.T) (string, []any) {
 				t.Helper()
-				q, err := insights.BuildUserFlowQuery(insightsv1.QueryRequest_builder{
+				return askedFor(t, "proj_test", insightsv1.QueryRequest_builder{
 					Spec: insightsv1.InsightQuerySpec_builder{
 						InsightType: insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW.Enum(),
 						UserFlow:    &insightsv1.UserFlowQuery{},
 					}.Build(),
 					TimeRange:   tr,
 					Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-				}.Build(), "proj_test")
-				if err != nil {
-					t.Fatalf("unexpected error: %v", err)
-				}
-				return q.SQL(), q.Args()
+				}.Build())
 			},
 		},
 	}

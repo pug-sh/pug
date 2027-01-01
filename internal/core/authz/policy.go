@@ -108,6 +108,7 @@ func buildPolicyRules() [][]string {
 		ResourceMember,
 		ResourceProject,
 		ResourceAPIKey,
+		ResourceEndpoint,
 		ResourceUsage,
 		ResourceBilling,
 		ResourceTrackingHealth,
@@ -135,6 +136,7 @@ func buildPolicyRules() [][]string {
 		ResourceInvitation,
 		ResourceProject,
 		ResourceDomain,
+		ResourceEndpoint,
 	)...)
 
 	// Store app claims are administered through the dashboard.

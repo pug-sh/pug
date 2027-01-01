@@ -164,6 +164,7 @@ func TestCheckOfAProjectWithNoEvents(t *testing.T) {
 		healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_BEFORE_PROJECT,
 		healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_STOPPED_EVENTS,
 		healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_NONSTANDARD_NAMES,
+		healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_REPEATED_PAGE_VIEWS,
 	}
 	if len(resp.GetChecks()) != len(want) {
 		t.Fatalf("%d checks, want %d", len(resp.GetChecks()), len(want))
@@ -644,7 +645,7 @@ func TestAProjectZoneThatDoesNotLoadFailsOnlyTheChecksByDay(t *testing.T) {
 	}
 	for _, c := range resp.GetChecks() {
 		want := ok
-		if k := c.GetKind(); k == healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_CLOCKS_AHEAD || k == stoppedEvents {
+		if k := c.GetKind(); k == healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_CLOCKS_AHEAD || k == stoppedEvents || k == repeatedPageViews {
 			want = unknown
 		}
 		if c.GetState() != want {

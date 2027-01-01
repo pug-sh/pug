@@ -59,16 +59,6 @@ type StepTiming struct {
 	SampleSeconds []float64
 }
 
-// UserFlowRow is a single step-scoped source-to-target edge aggregate from
-// QueryUserFlow. Step is the 0-based depth of Source (the Sankey column); the
-// edge connects depth Step to Step+1, so Target lives at depth Step+1.
-type UserFlowRow struct {
-	Step   int32
-	Source string
-	Target string
-	Value  int64
-}
-
 // RetentionRow is a single retention aggregate for one cohort bucket, time bucket, and breakdown combination.
 // A cohort nobody came back from has one, 0 in its own bucket.
 type RetentionRow struct {
@@ -354,29 +344,6 @@ func (e *Executor) QueryFunnel(ctx context.Context, projectID string, q FunnelQu
 		}
 		return cmp.Compare(a.StepIndex, b.StepIndex)
 	})
-	return result, nil
-}
-
-// QueryUserFlow executes a user-flow query and returns rows of (source, target, value).
-func (e *Executor) QueryUserFlow(ctx context.Context, projectID string, q UserFlowQuery) ([]UserFlowRow, error) {
-	var result []UserFlowRow
-	if err := e.ch.eachRow(ctx, "query user flow", projectID, q.SQL(), q.Args(), func(rows driver.Rows) error {
-		var row UserFlowRow
-		// step is emitted as Int32 (toInt32(idx-1)); count() is UInt64 in ClickHouse,
-		// so scan into uint64 then narrow to int64. A session count for a single edge
-		// cannot approach math.MaxInt64, so the conversion never wraps;
-		// UserFlowLink.value is int64 (proto, gte=1) and GroupUserFlowResult drops
-		// value<=0 as a backstop.
-		var value uint64
-		if err := rows.Scan(&row.Step, &row.Source, &row.Target, &value); err != nil {
-			return err
-		}
-		row.Value = int64(value)
-		result = append(result, row)
-		return nil
-	}); err != nil {
-		return nil, fmt.Errorf("QueryUserFlow: %w", err)
-	}
 	return result, nil
 }
 

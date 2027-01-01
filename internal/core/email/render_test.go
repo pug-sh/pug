@@ -314,9 +314,13 @@ func renderAll(t *testing.T) map[string]string {
 	if err != nil {
 		t.Fatalf("WeekSummary: %v", err)
 	}
+	proxy, _, err := r.EndpointNews(t.Context(), coreemail.NewEndpointNews(stoppedBy("unreachable"), time.UTC, "https://app.example/x"))
+	if err != nil {
+		t.Fatalf("EndpointNews: %v", err)
+	}
 	return map[string]string{
 		"magic_link": magicLink, "invite": invite, "traffic_gap": trafficGap, "traffic_source": trafficSource,
-		"week_summary": week, "week_summary_fewer": fewer,
+		"week_summary": week, "week_summary_fewer": fewer, "proxy_stopped": proxy,
 	}
 }
 

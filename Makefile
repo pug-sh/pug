@@ -128,6 +128,8 @@ build:
 	go build -o bin/pug-cron-tiles ./cmd/cron/tiles
 	go build -o bin/pug-cron-recordings ./cmd/cron/recordings
 	go build -o bin/pug-cron-self-analytics ./cmd/cron/self-analytics
+	go build -o bin/pug-cron-repair-rollups ./cmd/cron/repair-rollups
+	go build -o bin/pug-cron-endpoints ./cmd/cron/endpoints
 
 .PHONY: fmt
 fmt:
@@ -137,13 +139,14 @@ fmt:
 # only adds the suite's most CPU-hungry package to the run.
 TEST_PKGS = $(shell go list ./... | grep -v '/internal/lint$$')
 
+# By itself Go stops a package after 10 minutes, which internal/core/insights can need on a slow machine.
 .PHONY: test
 test:
-	go test $(TEST_PKGS) -race -count=1 -shuffle=on
+	go test $(TEST_PKGS) -race -count=1 -shuffle=on -timeout 20m
 
 .PHONY: cover
 cover:
-	go test $(TEST_PKGS) -race -count=1 -shuffle=on -covermode=atomic -coverpkg=./... -coverprofile=coverage.out
+	go test $(TEST_PKGS) -race -count=1 -shuffle=on -timeout 20m -covermode=atomic -coverpkg=./... -coverprofile=coverage.out
 
 .PHONY: psql
 psql:

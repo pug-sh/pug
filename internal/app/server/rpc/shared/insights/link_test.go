@@ -99,27 +99,6 @@ func TestQuery_LeavesOutTheLink(t *testing.T) {
 	}
 }
 
-func TestQuery_LeavesOutTheLinkOfAUserFlowAtAnEvent(t *testing.T) {
-	signup := commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build()
-	for name, flow := range map[string]*insightsv1.UserFlowQuery{
-		"after":  insightsv1.UserFlowQuery_builder{After: signup}.Build(),
-		"before": insightsv1.UserFlowQuery_builder{Before: signup}.Build(),
-	} {
-		t.Run(name, func(t *testing.T) {
-			req := lastDay(insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW, "")
-			req.GetSpec().SetEvents(nil)
-			req.GetSpec().SetUserFlow(flow)
-			resp := answerTo(t, dashboardBaseURL, rpc.AuthTypeMCPToken, req)
-			if !resp.GetUserFlow().HasTotal() {
-				t.Fatal("no answer")
-			}
-			if resp.HasChartUrl() {
-				t.Errorf("chart_url = %q, want none", resp.GetChartUrl())
-			}
-		})
-	}
-}
-
 // A kind that isn't UTF-8 can't be packed. Connect lets none through, so it stands for whatever else goes wrong.
 func TestQuery_AnswersWithoutALinkItCannotMake(t *testing.T) {
 	resp := answerTo(t, dashboardBaseURL, rpc.AuthTypeMCPToken, lastDay(insightsv1.InsightType_INSIGHT_TYPE_TRENDS, "\xff"))

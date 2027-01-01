@@ -79,6 +79,11 @@ var appRPCs = map[string]reach{
 	"/dashboard.dashboards.v1.DashboardsService/Update":         partly("upsert_dashboard", "turn sharing by link on or off, set the link's password, or edit a shared dashboard"),
 	"/dashboard.dashboards.v1.DashboardsService/Upsert":         partly("upsert_dashboard", "set "+tileLooks+", or edit a shared dashboard"),
 
+	"/dashboard.endpoints.v1.EndpointsService/Check":  later("call a proxy on the customer's own site to see whether it works"),
+	"/dashboard.endpoints.v1.EndpointsService/Create": later("enter a proxy on the customer's own site"),
+	"/dashboard.endpoints.v1.EndpointsService/Delete": later("remove a proxy on the customer's own site"),
+	"/dashboard.endpoints.v1.EndpointsService/List":   later("say which proxies a project has, and how they are doing"),
+
 	"/dashboard.ideas.v1.IdeasService/Create": later("write down an idea"),
 	"/dashboard.ideas.v1.IdeasService/Delete": later("delete an idea"),
 	"/dashboard.ideas.v1.IdeasService/List":   partly("list_ideas", "read an idea's months, systems and first sight"),

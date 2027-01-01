@@ -128,6 +128,9 @@ insert into self_analytics_subscriptions (subscription_id) values (@subscription
 
 -- name: SaveSelfAnalyticsRoles :exec
 insert into self_analytics_members (customer_id) values (@customer_id);
+
+-- name: CreateEndpoint :one
+insert into endpoints (id) values (@id) returning *;
 `
 
 const fixtureGoMod = "module fixture\n\ngo 1.27\n"

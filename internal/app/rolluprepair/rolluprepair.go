@@ -1,4 +1,4 @@
-// Package rolluprepair is the operator CLI behind `pug clickhouse repair-rollups`. ClickHouse only.
+// Package rolluprepair is the operator CLI behind `pug clickhouse repair-rollups`.
 package rolluprepair
 
 import (
@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/pug-sh/pug/internal/app/cron"
 	corerepair "github.com/pug-sh/pug/internal/core/insights/rolluprepair"
 )
 
@@ -25,8 +27,20 @@ type Options struct {
 }
 
 // Repair lists where an event rollup counts otherwise than events does, by project, event and day, and with Apply corrects it.
-// A rollup that it can't correct now doesn't keep it from the other one.
-func Repair(ctx context.Context, ch driver.Conn, out io.Writer, opts Options) error {
+// A rollup that it can't correct now doesn't keep it from the other one. To correct, it takes the lock of `pug cron repair-rollups`,
+// and only then it uses Postgres.
+func Repair(ctx context.Context, ch driver.Conn, pgW *pgxpool.Pool, out io.Writer, opts Options) error {
+	if !opts.Apply {
+		return repair(ctx, ch, out, opts)
+	}
+	err := cron.WithLock(ctx, pgW, cron.JobRepairRollups, func(ctx context.Context) error { return repair(ctx, ch, out, opts) })
+	if errors.Is(err, cron.ErrLockHeld) {
+		return errors.New("another repair is running, so run this again in a few minutes")
+	}
+	return err
+}
+
+func repair(ctx context.Context, ch driver.Conn, out io.Writer, opts Options) error {
 	c := &command{repairer: corerepair.New(ch), out: tabwriter.NewWriter(out, 0, 0, 2, ' ', 0), opts: opts}
 	var errs []error
 	for _, r := range []struct {

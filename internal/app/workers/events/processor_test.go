@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	natsworker "github.com/pug-sh/pug/internal/deps/nats"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
 )
 
@@ -125,6 +126,50 @@ func TestProcessBatch_BadMessagesArePermanentAlone(t *testing.T) {
 	}
 	if want := [][]string{{eventID(2)}}; !slices.EqualFunc(conn.sent, want, slices.Equal) {
 		t.Fatalf("sent %v, want %v", conn.sent, want)
+	}
+}
+
+// `pug events restore` splits a refused batch by asking about each event, so the two must agree.
+func TestCheckEvent_RefusesWhatFailsABatch(t *testing.T) {
+	valid := func() *eventsv1.Event {
+		return eventsv1.Event_builder{
+			EventId:    proto.String(eventID(1)),
+			DistinctId: proto.String("user-1"),
+			Kind:       proto.String("page_view"),
+			OccurTime:  timestamppb.Now(),
+			SessionId:  proto.String(eventID(2)),
+		}.Build()
+	}
+	for _, tc := range []struct {
+		name  string
+		spoil func(*eventsv1.Event)
+		ok    bool
+	}{
+		{"valid", func(*eventsv1.Event) {}, true},
+		{"no id", func(e *eventsv1.Event) { e.ClearEventId() }, false},
+		{"id that is no UUID", func(e *eventsv1.Event) { e.SetEventId("48211") }, false},
+		{"no person", func(e *eventsv1.Event) { e.ClearDistinctId() }, false},
+		{"no name", func(e *eventsv1.Event) { e.ClearKind() }, false},
+		{"no time", func(e *eventsv1.Event) { e.ClearOccurTime() }, false},
+		{"session that is no UUID", func(e *eventsv1.Event) { e.SetSessionId("s-1") }, false},
+		{"property without a value", func(e *eventsv1.Event) {
+			e.SetCustomProperties(map[string]*commonv1.PropertyValue{"plan": {}})
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := valid()
+			tc.spoil(e)
+			data, err := proto.Marshal(eventsv1.EventBatch_builder{
+				ProjectId: proto.String("proj-1"), Events: []*eventsv1.Event{valid(), e},
+			}.Build())
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, batchErr := decode(t.Context(), data)
+			if err := CheckEvent(e); (err == nil) != tc.ok || (batchErr == nil) != tc.ok {
+				t.Errorf("CheckEvent = %v, the batch = %v, want ok=%v of both", err, batchErr, tc.ok)
+			}
+		})
 	}
 }
 

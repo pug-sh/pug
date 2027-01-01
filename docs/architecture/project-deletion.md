@@ -53,6 +53,7 @@ Phase 1 fixed the second and third. The first and fourth wait for phase 2.
 | `annotations` | chart notes | job, last step | cascade from `projects` |
 | `goals` | what the project wants visitors to do | job, last step | cascade from `projects` |
 | `saved_events` | names for events that mean the same | job, last step | cascade from `projects` |
+| `endpoints` | its proxies on the customer's own site | job, last step | cascade from `projects` |
 | `ideas` | why the project's people think visitors do it, and what the tests found | job, last step | cascade from `projects` |
 | `week_summaries` | how its weeks went, with copies of its notes | job, last step | cascade from `projects` |
 | `alert_emails` | alert emails about its notes and weeks, sent or waiting | job, last step | cascade from `annotations` or `week_summaries` |
@@ -285,7 +286,8 @@ Three things cover this, with no change to the ingest path.
    `deliver_policy: all`, could replay the project's messages. After it, none is
    left for a worker to read, and only a worker that has waited for its database
    since before then can still hold one. A dead letter is kept for 30 days of its
-   own, so whatever sends one back to its stream must skip deleted projects.
+   own, so whatever sends one back to its stream must skip deleted projects, as
+   `pug events restore` does.
 
 ## Usage and billing
 

@@ -11,12 +11,14 @@ import (
 	"time"
 
 	_ "github.com/ClickHouse/clickhouse-go/v2"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/sethvargo/go-envconfig"
 	"github.com/spf13/cobra"
 
 	"github.com/pug-sh/pug/internal/app/rolluprepair"
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	chdep "github.com/pug-sh/pug/internal/deps/clickhouse"
+	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/dotenv"
 )
 
@@ -86,7 +88,11 @@ func newRepairRollupsCmd() *cobra.Command {
 			"rollups yet, so what it counts in waits for a later run. A rollup is left alone while\n" +
 			"it is rebuilt, or while ClickHouse deletes from it or from events.\n\n" +
 			"It runs one query at a time, on a quarter of ClickHouse's cores and with at most\n" +
-			"4 GiB of memory. Run it again after it was cut off: it takes up what is left.",
+			"4 GiB of memory. Run it again after it was cut off: it takes up what is left.\n\n" +
+			"With PUG_ROLLUP_REPAIR_ENABLED on, `pug cron repair-rollups` does this every hour for\n" +
+			"what got events since its last run, at most 30 days back, and never for the first of\n" +
+			"the previous month or before it. Only one of the two corrects at a time, by a lock in\n" +
+			"Postgres, which --apply needs for that.",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -109,7 +115,18 @@ func newRepairRollupsCmd() *cobra.Command {
 				return fmt.Errorf("clickhouse: %w", err)
 			}
 			defer func() { _ = ch.Close() }()
-			return rolluprepair.Repair(ctx, ch, cmd.OutOrStdout(), opts)
+			var pgW *pgxpool.Pool
+			if opts.Apply {
+				var cfg postgres.Config
+				if err := envconfig.Process(ctx, &cfg); err != nil {
+					return fmt.Errorf("postgres config: %w", err)
+				}
+				if pgW, err = postgres.NewWriterPool(ctx, &cfg); err != nil {
+					return fmt.Errorf("postgres: %w", err)
+				}
+				defer pgW.Close()
+			}
+			return rolluprepair.Repair(ctx, ch, pgW, cmd.OutOrStdout(), opts)
 		},
 	}
 	cmd.Flags().String("project", "", "only this project, by its id")

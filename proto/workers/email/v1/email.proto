@@ -2,6 +2,7 @@ edition = "2024";
 package workers.email.v1;
 
 import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
 import option "google/protobuf/cpp_features.proto";
 
 option features.default_symbol_visibility = STRICT;
@@ -21,10 +22,12 @@ export message EmailJob {
     option (buf.validate.oneof).required = true;
     OrgMemberInvitePayload org_member_invite = 3;
     MagicLinkPayload magic_link = 5;
+    EndpointNewsPayload endpoint_news = 7;
   }
 
-  // Identifies one send attempt (the email_action_tokens row id) and is the
-  // provider idempotency key: fresh per issuance, stable across NATS retries.
+  // Identifies one send attempt (the email_action_tokens row id, or an endpoint's
+  // piece of news and who gets it) and is the provider idempotency key: fresh per
+  // issuance, stable across NATS retries.
   string dispatch_id = 6 [
     (buf.validate.field).required = true,
     (buf.validate.field).string.min_len = 1
@@ -51,4 +54,56 @@ export message MagicLinkPayload {
   string token = 2 [(buf.validate.field).required = true];
   // As on OrgMemberInvitePayload.
   string language = 3;
+}
+
+// Tells one person how a proxy on their own site is doing
+// (docs/architecture/own-domain.md).
+export message EndpointNewsPayload {
+  option (buf.validate.message).cel = {
+    id: "endpoint_news_payload.stop_time"
+    message: "stop_time is required unless news is READY"
+    expression:
+      "this.news == workers.email.v1.EndpointNews.ENDPOINT_NEWS_READY"
+      "|| has(this.stop_time)"
+  };
+
+  string email = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.email = true
+  ];
+  string project_id = 2 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  string project_name = 3;
+  // The project's, as Europe/Berlin. Empty means UTC.
+  string time_zone = 4;
+  // Host and path, as www.example.com/data.
+  string address = 5 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  EndpointNews news = 6 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).enum.defined_only = true
+  ];
+  // When it was news. A job that waited for a day isn't sent any more.
+  google.protobuf.Timestamp news_time = 7 [(buf.validate.field).required = true];
+  // With READY: whether events come through it already.
+  bool has_events = 8;
+  // With STOPPED: what is wrong, by the names in the endpoints table.
+  string problem = 9;
+  // With STOPPED: since when it fails. With WORKS_AGAIN: when people heard that
+  // it had stopped.
+  google.protobuf.Timestamp stop_time = 10;
+}
+
+export enum EndpointNews {
+  ENDPOINT_NEWS_UNSPECIFIED = 0;
+  // It works for the first time.
+  ENDPOINT_NEWS_READY = 1;
+  // It worked, and doesn't any more.
+  ENDPOINT_NEWS_STOPPED = 2;
+  // It works since people heard that it had stopped.
+  ENDPOINT_NEWS_WORKS_AGAIN = 3;
 }

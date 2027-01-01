@@ -139,12 +139,6 @@ message InsightTileContent {
       id: "insight_tile.no_usual_range"
       message: "a dashboard tile can't show INSIGHT_TYPE_USUAL_RANGE; use trends with include_usual_range"
       expression: "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE"
-    },
-    // The page would show it as a plain user flow, and save it as one.
-    (buf.validate.field).cel = {
-      id: "insight_tile.user_flow_drawable"
-      message: "dashboards can't show a user flow with after or before yet"
-      expression: "!has(this.user_flow.after) && !has(this.user_flow.before)"
     }
   ];
 }

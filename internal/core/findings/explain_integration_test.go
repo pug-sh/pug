@@ -648,6 +648,62 @@ func TestIntegration_CompareAgreesWithExplain(t *testing.T) {
 			}
 		})
 	}
+
+	// On a note over one day the comparison and Explain go by the range that the chart draws there. Over two days it draws none.
+	day := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
+	sessions := proto.CloneOf(bounceRate)
+	sessions.SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION) // as one number, which goes by the same range
+	sessions.GetSession().SetMetric(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS)
+	for days := 1; days <= 2; days++ {
+		fair, err := notes.Create(ctx, project, author, annotations.PersonNote{
+			Text: "Fair", Start: day, End: day.AddDate(0, 0, days), Category: commonannotationsv1.Category_CATEGORY_OTHER,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, on := range []bool{true, false} {
+			for name, chart := range map[string]*insightsv1.InsightQuerySpec{"visitors": visitors, "sessions": sessions} {
+				t.Run(fmt.Sprintf("days=%d/rollup=%v/%s", days, on, name), func(t *testing.T) {
+					x := insights.NewExecutor(ch.Conn, insights.WithRollup30m(on))
+					service := findings.NewService(x, notes, nil)
+					resp, err := service.Compare(ctx, project, "", annotationsv1.CompareRequest_builder{Id: proto.String(fair.GetId()), ChartQuery: chart}.Build(), now)
+					if err != nil {
+						t.Fatalf("compare: %v", err)
+					}
+					got := resp.GetComparison()
+					if !got.HasUsual() || got.HasUsualLow() != (days == 1) || got.HasUsualHigh() != (days == 1) {
+						t.Fatalf("usual %t, from %v to %v", got.GetUsual(), got.GetUsualLow(), got.GetUsualHigh())
+					}
+					if name == "visitors" {
+						explained, err := service.Explain(ctx, project, "", findingsv1.ExplainRequest_builder{AnnotationId: proto.String(fair.GetId()), Spec: chart}.Build(), now)
+						if err != nil {
+							t.Fatalf("explain: %v", err)
+						}
+						if o := explained.GetObserved(); got.GetUsual() != o.GetUsual() || days == 1 && (int64(got.GetUsualLow()) != o.GetUsualLow() || int64(got.GetUsualHigh()) != o.GetUsualHigh()) {
+							t.Errorf("usual %t, from %v to %v; Explain says %t, from %d to %d", got.GetUsual(), got.GetUsualLow(), got.GetUsualHigh(), o.GetUsual(), o.GetUsualLow(), o.GetUsualHigh())
+						}
+					}
+					if days == 2 {
+						return
+					}
+					drawn := proto.CloneOf(chart)
+					drawn.SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_TRENDS)
+					drawn.SetIncludeUsualRange(true)
+					week, err := insights.ExecuteQuery(ctx, x, project, insightsv1.QueryRequest_builder{
+						Spec: drawn, Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
+						TimeRange: commonv1.TimeRange_builder{From: timestamppb.New(day.AddDate(0, 0, -6)), To: timestamppb.New(day.AddDate(0, 0, 1))}.Build(),
+					}.Build(), now)
+					if err != nil {
+						t.Fatalf("query: %v", err)
+					}
+					points := week.GetTrends().GetUsualRange().GetPoints()
+					if len(points) != 7 || got.GetUsualLow() != points[6].GetLow() || got.GetUsualHigh() != points[6].GetHigh() {
+						t.Errorf("usual from %v to %v, and the chart draws %v", got.GetUsualLow(), got.GetUsualHigh(), points)
+					}
+				})
+			}
+		}
+	}
 }
 
 // The versions come from the reader's table, and their notes by the key that the notes pass writes them under, whose date

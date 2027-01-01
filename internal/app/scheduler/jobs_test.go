@@ -50,7 +50,7 @@ func TestEveryJobHasOneRow(t *testing.T) {
 }
 
 func TestSettingsTurnJobsOnAndOff(t *testing.T) {
-	byDefault := []string{"purge", "erasure", "expired-tokens", "tiles", "usage", "ideas"}
+	byDefault := []string{"purge", "erasure", "expired-tokens", "tiles", "usage", "ideas", "endpoints"}
 	storage := map[string]string{
 		"PUG_RECORDINGS_S3_ENDPOINT":          "http://localhost:9100",
 		"PUG_RECORDINGS_S3_BUCKET":            "pug-recordings",
@@ -83,6 +83,7 @@ func TestSettingsTurnJobsOnAndOff(t *testing.T) {
 		{name: "replay storage", env: storage, more: []string{"retention", "recordings"}},
 		{name: "affiliate program", env: map[string]string{"PUG_ENDORSELY_API_SECRET": "s", "PUG_ENDORSELY_ORG_ID": "o"}, more: []string{"affiliates"}},
 		{name: "self analytics", env: map[string]string{"PUG_SELF_ANALYTICS_PROJECT_ID": "p"}, more: []string{"self-analytics"}},
+		{name: "rollup repairs", env: map[string]string{"PUG_ROLLUP_REPAIR_ENABLED": "true"}, more: []string{"repair-rollups"}},
 		{name: "billing", env: map[string]string{"PUG_BILLING_ENABLED": "true"}, more: []string{"billing-reconcile", "billing-meter"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

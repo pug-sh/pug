@@ -427,6 +427,12 @@ gap for rows sent before the request: more of them land before the delete is
 queued. The gap after queueing is the same as today. Completion ignores rows
 inserted after the cut, so they can't hold a request open.
 
+`pug events restore`, which sends failed batches to the worker again, adds none
+if it runs to its end. It leaves out the events of a person whose erasure is open,
+or was completed after the batch was accepted, and it holds this job's lock until
+the worker is done with what it sent. If it is stopped before that, the lock is
+free again, and what it sent is a NATS backlog like any other.
+
 A person who keeps sending events comes back as a person in reads, and a repeat
 call erases them again, as today.
 
@@ -485,6 +491,9 @@ arbitrary SQL, so this is defence in depth, not an exposed surface.
 Their counts keep an erased person's events until a repair corrects the half hours
 and days that these were in (**Repairs** in [clickhouse.md](clickhouse.md)), since it
 makes the rollups count what `events` holds. It takes nobody out of a `uniq_state`.
+The hourly job looks only where events have arrived since its last pass, so elsewhere
+that takes the command. Neither corrects a half hour or day in which the project has no
+event of the same kind left: its count stays.
 
 `distinct_id_activity_states` is filled by a view on inserts into `events`, so a
 delete from `events` doesn't reach it. Erasure deletes from it as a table of its

@@ -750,14 +750,23 @@ export message Comparison {
   // The 4 windows like it before the note, nearest first, with the ones that
   // don't count and why.
   repeated ComparedWindow earlier = 2;
-  // Whether after's value is within the usual range of the earlier ones that
-  // count. Unset when none does, and for a figure that isn't a count, such as a
-  // bounce rate.
+  // Whether after's value is usual: from usual_low to usual_high or, where those
+  // are unset, within the range of the earlier ones that count, widened for
+  // ordinary noise. Unset when none counts, and for a figure that isn't a count,
+  // such as a bounce rate. On a chart of the project's visitors it is false
+  // whatever the range where pug wrote a note that they stayed far below usual,
+  // for a day or longer of which it covers at least half, if they are fewer than
+  // the earlier ones had on average.
   bool usual = 3;
   // The other notes that start up to 24 hours before after's time_range or
   // overlap it, the nearest to its start first. At most 20: when more are near,
   // notes people wrote are kept before those pug wrote.
   repeated Annotation annotations = 4;
+  // The lowest and the highest value that is usual for after: the range that the
+  // chart draws there with include_usual_range. Set with usual where after is
+  // exactly one hour, day or week that is over, and the chart has a range for it.
+  double usual_low = 5;
+  double usual_high = 6;
 }
 
 // A chart's figure over one span.

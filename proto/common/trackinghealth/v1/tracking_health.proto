@@ -56,3 +56,34 @@ export message NonstandardPropertyName {
   // When an event last came with it.
   google.protobuf.Timestamp last_event_time = 4;
 }
+
+// What TRACKING_CHECK_KIND_REPEATED_PAGE_VIEWS found.
+export message RepeatedPageViewDetails {
+  // The sites where one page view in ten or more repeats the one before it, at most 20: the largest share first.
+  repeated RepeatedPageViewSite sites = 1;
+  // How many sites had enough page views to be judged, among the 100 with the most. Zero while page_view_count isn't
+  // means that Pug can't tell yet, and OK then says nothing about the project's sites.
+  int64 judged_site_count = 2;
+  // How many page views people sent from sites in the window. Zero for a project that sends none, such as an app's.
+  int64 page_view_count = 3;
+  // The first browser SDK release that sends a page view only when the page changed.
+  string first_fixed_version = 4;
+}
+
+// A site whose page views repeat.
+export message RepeatedPageViewSite {
+  // The host of its pages, such as shop.example.com.
+  string hostname = 1;
+  // How many of its page views were judged, and how many of those repeat the one before.
+  int64 page_view_count = 2;
+  int64 repeat_count = 3;
+  // When the first day that was judged started.
+  google.protobuf.Timestamp start_time = 4;
+  // The browser SDK's release behind the repeats. If before_fixed_version is true, it is the one from before
+  // first_fixed_version that sent the most of them. If that is false, it never is one of those, however many they sent: it
+  // is what sent the most of the other repeats, and empty when that was no browser SDK.
+  string browser_sdk_version = 5;
+  // Whether at least half of the repeats come from releases before first_fixed_version, which repeat page views by
+  // themselves.
+  bool before_fixed_version = 6;
+}

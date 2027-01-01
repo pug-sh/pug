@@ -14,8 +14,8 @@ How many people go from one event to the next, and where they stop.
   step at most.
 - `conversion_window` is how long somebody has from the first step to the last, in seconds, such as
   "604800s" for 7 days. The later steps can then be after `time_range`, so everybody gets the same
-  time. Without it, every step has to be in `time_range`, and whoever starts shortly before its end
-  has less time than the others.
+  time. Without it and without `include_points`, every step has to be in `time_range`, and whoever
+  starts shortly before its end has less time than the others.
 - `spec.breakdowns` compares people by the value of their first step, such as `$os`. The 10 largest
   values are kept, or `breakdown_limit` of them, and the rest are together under "$others".
 - `spec.breakdown_step` takes these values from a later step, counted from 1. Set it if the first
@@ -26,10 +26,15 @@ How many people go from one event to the next, and where they stop.
 - `filter_groups` hold for every step. What only the first one has, such as `$referrerDomain` or
   `$utmCampaign`, goes into that step's `event.filters`.
 - `include_step_timing` adds how long people took from each step to the next.
-- A funnel counts people. To count each try, order or ad request instead, set `same_properties` to
-  the property that names it, such as "attempt_id": all steps then need the same value of it.
-- `granularity` only limits how long `time_range` can be. Send `GRANULARITY_DAY`, or
-  `GRANULARITY_MONTH` for more than a year.
+- `include_points` adds the conversion rate over time, to see whether it gets better: how many
+  people started in each bucket of `granularity`, and how many of those finished. Without a
+  `conversion_window`, the whole answer goes by one that fits `time_range`, and
+  `funnel.conversion_window` says which.
+- A funnel counts people. To count each try, order or ad request instead, in `points` too, set
+  `same_properties` to the property that names it, such as "attempt_id": all steps then need the
+  same value of it.
+- Without `include_points`, `granularity` only limits how long `time_range` can be. Send
+  `GRANULARITY_DAY`, or `GRANULARITY_MONTH` for more than a year.
 
 ## How to read the answer
 
@@ -46,9 +51,15 @@ How many people go from one event to the next, and where they stop.
   `time_range` can still get further. It is absent once they are, and also for a `time_range` up to
   now, whose counts can still rise.
 - `timing` has the `avg`, the `median` and the `p95` of the time since the step before.
-- With `same_properties`, `total` counts tries, and `step_events` says how many events of each step
-  have no value of the property and are left out (`skipped_event_count`). If those are all of them,
-  `funnel.series` is empty too.
+- `points` are the buckets of `include_points`, without those nobody started in. A point's rate is
+  `converted_count` divided by `started_count`. Leave points with `still_counting` out when you
+  compare: whoever started then still has time, so they look worse than they will be. With fewer
+  than 100 in a bucket the rate jumps by itself, so take a coarser `granularity`. Whoever starts in
+  several buckets counts in each, so the points don't add up to `total`. With `breakdown_step`, a
+  point only has those who then got to that step.
+- With `same_properties`, `total` and both counts of a point are tries, not people. `step_events`
+  says how many events of each step have no value of the property and are left out
+  (`skipped_event_count`). If those are all of them, `funnel.series` is empty too.
 
 ## A request that works
 

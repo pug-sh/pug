@@ -427,9 +427,10 @@ func TestIntegration_NestedTotalsOfSessions(t *testing.T) {
 		// Only the scope's events count, and the first of them has the values.
 		{"with a purchase", of(25, scope("purchase")), []string{"all: 1", "Direct: 1", "Direct > : 1"}, 1},
 		{"with nothing of the kind", of(25, scope("read")), nil, 0},
+		// It takes the sessions that the campaign began, and not one that came back through its ad later.
 		{"the chart's filter", of(25, func(s *insightsv1.InsightQuerySpec) {
 			s.SetFilterGroups([]*insightsv1.FilterGroup{insightsv1.FilterGroup_builder{Filters: []*commonv1.PropertyFilter{equals("$utmCampaign", "spring")}}.Build()})
-		}), []string{"all: 3", "Paid Search: 3", "Paid Search > spring: 3"}, 3},
+		}), []string{"all: 2", "Paid Search: 2", "Paid Search > spring: 2"}, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			checkRows(t, nestedTotals(t, e, tc.req), tc.want)

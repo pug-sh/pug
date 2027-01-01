@@ -1,0 +1,66 @@
+package endpoints
+
+import "time"
+
+// Problem is what pug's own call to a proxy found. "" is the right answer.
+type Problem string
+
+const (
+	ProblemUnreachable Problem = "unreachable"  // nobody answered
+	ProblemRefused     Problem = "refused"      // the site refused the call, as its bot protection may
+	ProblemOtherAnswer Problem = "other_answer" // the site answered, and not the proxy
+	ProblemOtherPug    Problem = "other_pug"    // it leads to another pug
+	ProblemNoVisitor   Problem = "no_visitor"   // it doesn't say who the visitor is
+)
+
+// certain reports whether pug itself said it, so that one call is enough and no event speaks against it.
+func (p Problem) certain() bool { return p == ProblemOtherPug || p == ProblemNoVisitor }
+
+const (
+	// eventsLast is how long an event proves that a proxy works.
+	eventsLast = 24 * time.Hour
+	// failuresInARow is how many calls have to fail before a proxy that worked counts as broken, and failuresLast how long
+	// they have to go on, or somebody who asks for a call again and again would break it within seconds.
+	failuresInARow = 3
+	failuresLast   = 8 * time.Minute
+)
+
+// State is how a proxy is doing.
+type State int
+
+const (
+	Waiting State = iota + 1 // neither a call of pug's nor an event has come through it
+	Ready                    // pug's calls come through, and no event has
+	Working                  // an event came through in the last day
+	Quiet                    // events came through, but none for a day
+	Broken                   // it worked, and doesn't since ProblemTime
+)
+
+// works reports whether a proxy works as far as pug knows, which Settings then says.
+func (e Endpoint) works(now time.Time) bool {
+	state := e.State(now)
+	return state == Ready || state == Working || state == Quiet
+}
+
+// callsMislead reports whether events still came a day after pug's calls began to fail, so that only the calls don't get
+// through. Before that, the events may be from visitors who still find a site at the place from which it moved.
+func (e Endpoint) callsMislead() bool { return e.EventTime.Sub(e.ProblemTime) >= eventsLast }
+
+// State goes by events before calls: a site can refuse pug's calls and still let every visitor through.
+func (e Endpoint) State(now time.Time) State {
+	if e.AnswerTime.IsZero() && e.EventTime.IsZero() {
+		return Waiting
+	}
+	failing := e.ProblemCount >= failuresInARow && now.Sub(e.ProblemTime) >= failuresLast && !e.AnswerTime.IsZero()
+	switch {
+	case e.Problem.certain() || failing && e.EventTime.Before(e.ProblemTime):
+		return Broken
+	case e.EventTime.IsZero():
+		return Ready
+	case now.Sub(e.EventTime) < eventsLast:
+		return Working
+	case failing && !e.callsMislead():
+		return Broken
+	}
+	return Quiet
+}

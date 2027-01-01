@@ -16,12 +16,15 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/nats-io/nats.go/jetstream"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/attribution"
 	"github.com/pug-sh/pug/internal/autoprop"
+	"github.com/pug-sh/pug/internal/botdetect"
 	"github.com/pug-sh/pug/internal/cookieless"
 	coreevents "github.com/pug-sh/pug/internal/core/events"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
@@ -299,8 +302,8 @@ func TestBatchCreateWiresAuthTypedEnrichers(t *testing.T) {
 				}.Build()},
 			}.Build())
 			req.Header().Set("User-Agent", chromeWindowsUA)
-			req.Header().Set(cfHeaderBotScore, "5")
-			req.Header().Set(cfHeaderVerifiedBot, "false")
+			req.Header().Set(botdetect.HeaderBotScore, "5")
+			req.Header().Set(botdetect.HeaderVerifiedBot, "false")
 			ctx := authn.SetInfo(context.Background(), &rpc.Principal{
 				AuthType: tt.authType,
 				Project:  &dbread.Project{ID: "test-project"},
@@ -650,7 +653,7 @@ func TestEnrichBotScore(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			h := http.Header{}
 			if tt.header != "" {
-				h.Set(cfHeaderBotScore, tt.header)
+				h.Set(botdetect.HeaderBotScore, tt.header)
 			}
 			s.enrichBotScore(context.Background(), "test-project", rpc.AuthTypePublicKey, h, tt.events)
 			for _, event := range tt.events {
@@ -670,7 +673,7 @@ func TestEnrichBotScore(t *testing.T) {
 
 	t.Run("private key: header ignored, client value still stripped", func(t *testing.T) {
 		h := http.Header{}
-		h.Set(cfHeaderBotScore, "5")
+		h.Set(botdetect.HeaderBotScore, "5")
 		events := []*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{"$bot_score": "99"})}.Build()}
 		s.enrichBotScore(context.Background(), "test-project", rpc.AuthTypePrivateKey, h, events)
 		assertProps(t, events[0], nil)
@@ -740,7 +743,7 @@ func TestEnrichVerifiedBot(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			h := http.Header{}
 			if tt.header != "" {
-				h.Set(cfHeaderVerifiedBot, tt.header)
+				h.Set(botdetect.HeaderVerifiedBot, tt.header)
 			}
 			s.enrichVerifiedBot(context.Background(), "test-project", rpc.AuthTypePublicKey, h, tt.events)
 			for _, event := range tt.events {
@@ -760,7 +763,7 @@ func TestEnrichVerifiedBot(t *testing.T) {
 
 	t.Run("private key: header ignored, client value still stripped", func(t *testing.T) {
 		h := http.Header{}
-		h.Set(cfHeaderVerifiedBot, "true")
+		h.Set(botdetect.HeaderVerifiedBot, "true")
 		events := []*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{"$verified_bot": "true"})}.Build()}
 		s.enrichVerifiedBot(context.Background(), "test-project", rpc.AuthTypePrivateKey, h, events)
 		assertProps(t, events[0], nil)
@@ -782,8 +785,8 @@ func TestEnrichGeoAndUserAgentAndBotScore(t *testing.T) {
 
 	h := http.Header{}
 	h.Set("User-Agent", chromeWindowsUA)
-	h.Set(cfHeaderBotScore, "5")
-	h.Set(cfHeaderVerifiedBot, "false")
+	h.Set(botdetect.HeaderBotScore, "5")
+	h.Set(botdetect.HeaderVerifiedBot, "false")
 
 	// Same order as BatchCreate: geo, UA, bot score, verified bot.
 	s.enrichGeo(context.Background(), "test-project", rpc.AuthTypePublicKey, h, events)
@@ -970,7 +973,7 @@ func TestEnrichBotAndVerified_TypedSlots(t *testing.T) {
 	t.Run("bot_score is IntValue", func(t *testing.T) {
 		events := []*eventsv1.Event{{}}
 		h := http.Header{}
-		h.Set(cfHeaderBotScore, "42")
+		h.Set(botdetect.HeaderBotScore, "42")
 		s.enrichBotScore(context.Background(), "test-project", rpc.AuthTypePublicKey, h, events)
 
 		got := events[0].GetAutoProperties()["$bot_score"]
@@ -985,7 +988,7 @@ func TestEnrichBotAndVerified_TypedSlots(t *testing.T) {
 	t.Run("verified_bot is BoolValue", func(t *testing.T) {
 		events := []*eventsv1.Event{{}}
 		h := http.Header{}
-		h.Set(cfHeaderVerifiedBot, "true")
+		h.Set(botdetect.HeaderVerifiedBot, "true")
 		s.enrichVerifiedBot(context.Background(), "test-project", rpc.AuthTypePublicKey, h, events)
 
 		got := events[0].GetAutoProperties()["$verified_bot"]
@@ -1561,6 +1564,75 @@ type apiErrorJetStream struct {
 
 func (s apiErrorJetStream) Publish(context.Context, string, []byte, ...jetstream.PublishOpt) (*jetstream.PubAck, error) {
 	return nil, fmt.Errorf("nats: %w", s.err)
+}
+
+type repeatJetStream struct{ jetstream.JetStream }
+
+func (repeatJetStream) Publish(context.Context, string, []byte, ...jetstream.PublishOpt) (*jetstream.PubAck, error) {
+	return &jetstream.PubAck{Stream: "events", Sequence: 48211, Duplicate: true}, nil
+}
+
+// NATS drops a batch it accepted a moment ago, which the client can't tell from the answer.
+func TestBatchCreateCountsARepeatedBatchApart(t *testing.T) {
+	reader := metricReader(t)
+	req := connect.NewRequest(eventsv1.BatchCreateRequest_builder{
+		Events: []*eventsv1.Event{testConsentedEvent("u1"), testConsentedEvent("u2")},
+	}.Build())
+
+	for _, tt := range []struct {
+		name      string
+		js        jetstream.JetStream
+		duplicate bool
+		logged    int
+	}{
+		{"new batch", &stubJetStream{}, false, 0},
+		{"repeated batch", repeatJetStream{}, true, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			prev := slog.Default()
+			t.Cleanup(func() { slog.SetDefault(prev) })
+			slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+
+			before := acceptedCount(t, reader, tt.duplicate)
+			s := &Server{publisher: coreevents.NewPublisher(tt.js), geoProvider: stubProvider{}}
+			resp, err := s.BatchCreate(ctxWithProject(context.Background()), req)
+			if err != nil {
+				t.Fatalf("BatchCreate: %v", err)
+			}
+			if got := resp.Msg.GetAccepted(); got != 2 {
+				t.Errorf("accepted = %d, want 2", got)
+			}
+			if got := acceptedCount(t, reader, tt.duplicate) - before; got != 2 {
+				t.Errorf("events.accepted_total{duplicate=%v} grew by %d, want 2", tt.duplicate, got)
+			}
+			if got := strings.Count(logs.String(), "events=2 stream_sequence=48211"); got != tt.logged {
+				t.Errorf("logged the first batch's number %d times, want %d:\n%s", got, tt.logged, logs.String())
+			}
+		})
+	}
+}
+
+func acceptedCount(t *testing.T, reader *sdkmetric.ManualReader, duplicate bool) int64 {
+	t.Helper()
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatal(err)
+	}
+	var n int64
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "events.accepted_total" {
+				continue
+			}
+			for _, dp := range m.Data.(metricdata.Sum[int64]).DataPoints {
+				if v, ok := dp.Attributes.Value("duplicate"); ok && v.AsBool() == duplicate {
+					n += dp.Value
+				}
+			}
+		}
+	}
+	return n
 }
 
 func TestBatchCreatePublishErrors(t *testing.T) {

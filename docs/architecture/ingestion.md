@@ -57,3 +57,39 @@ Every pug SDK sets two auto-properties on every event, so an event says which SD
 - Both stay in the `auto_properties` map; neither is a promoted column.
 - A `crawler_request` keeps both. `asCrawlerEvent` rebuilds its auto-properties from the crawler it names and carries these two over, so the SDK that reported the request stays apart from the crawler.
 - `events.sdk_lib_total{project_id, lib, legacy}` splits what `events.accepted_total` counts by `$lib`: a published SDK's name, `other` for any other value, `none` for an event without one. `legacy` is true for an event whose `$lib` arrived under an old name, so the counter shows when old releases stop sending them.
+
+## Batches that fail
+
+The API answers once NATS has a batch, and the events worker stores it in ClickHouse later. So a batch can still fail after the customer got a 200. The worker gives up on one after five tries, or at once when it can never be stored. An outage uses up no tries ([clickhouse.md](clickhouse.md)).
+
+| Where a batch is, for 30 days | What is in there |
+|---|---|
+| Stream `events` | Every accepted batch, stored or not. A batch's number is its place here, which log lines call `stream_sequence` |
+| Stream `dlq-events`, the DLQ | A copy of each batch the worker gave up on, with its number and the reason. It holds 1 GB and then refuses more |
+
+**Sending a batch again may not help.** NATS drops a batch that has the same event ids, in the same order, as one it took in the last 2 minutes, and the API answers 200 to both. If the first one failed, its events are still missing. The attribute `duplicate` of `events.accepted_total` tells the two apart, and the server logs each repeat with the number of the first batch.
+
+**What an operator does** (`pug events`, in `internal/app/events`)
+
+1. `pug events failed` lists the DLQ and says why each batch failed. With a batch's number it describes that one. It reads only NATS, so it works while ClickHouse is down.
+2. Fix the cause. If a bug in pug refused the batch, update the worker first.
+3. `pug events restore --dry-run` says which servers it uses and what a restore would do, and `pug events restore` does it.
+4. Sometimes the DLQ has no copy of a batch, and the batch is only in `events`. This happens when the DLQ is full or NATS didn't take the copy. The worker then logs `DLQ publish failed` with the batch's number as `stream_sequence`, and `nats.dlq_messages_total` counts it as `outcome=dropped`. It also happens when the worker is killed during the last try. Do step 3 first, which makes room in a full DLQ. Then `pug events restore <number>` restores that one batch, and `pug events restore --since <time>` everything accepted since then, so pick a time a few minutes before the trouble began.
+5. The same command with `--dry-run` checks the result: `0 to store`.
+
+**What a restore does**
+
+- It sends only the events that ClickHouse doesn't have. It compares what the `events` table itself tells a repeat by: project, minute, name and id. The rollups add up whatever arrives, so an event that is stored twice counts twice in charts.
+- It first waits until the worker is done with everything accepted so far, since a batch on its way looks like a missing one. After it has sent some, it waits again and looks them up.
+- It leaves out the events of deleted projects, and those of people whose erasure is open or was completed after the batch was accepted. It holds the lock of `pug cron erasure` until the worker is done with what it sent, so no erasure misses that. If it is stopped before then, an erasure can miss what is still on its way, as with any other batch.
+- What it sends goes to `events` as new batches, for the worker to store. They have message ids of their own, or NATS could take them for repeats.
+- It sends 10 batches first, and no more if none of them arrives, since the cause isn't fixed then.
+- A batch leaves the DLQ once each of its events is stored or left out. One that fails again is in the DLQ under a new number, in place of the old one.
+- It can be stopped at any moment. The next run finds what this one stored.
+- It prints no property's value and no person's id.
+
+**What it can't know**
+
+- An event counts as stored once `events` has it. A rollup can have missed it, or counted it once for each of the worker's tries or each time a customer sent it. `pug clickhouse repair-rollups` lists where the rollups are off, and `--apply` corrects them (**Repairs** in [clickhouse.md](clickhouse.md)).
+- An event that retention deleted looks like a missing one. `--since` sends it again, and the next pass of `pug cron retention` deletes it again.
+- If a customer sends a batch again while a restore is sending the same events, charts can count them twice.

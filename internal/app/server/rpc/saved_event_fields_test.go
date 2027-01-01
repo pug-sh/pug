@@ -19,6 +19,7 @@ import (
 var chartsInRequests = map[string]string{
 	"shared.insights.v1.QueryRequest.spec":                "filled in",
 	"shared.profiles.v1.ProfileListFunnelCondition.spec":  "filled in",
+	"shared.profiles.v1.ProfileListPathCondition.spec":    "none in a user flow",
 	"dashboard.annotations.v1.CreateRequest.chart_query":  "kept",
 	"dashboard.annotations.v1.UpdateRequest.chart_query":  "kept",
 	"dashboard.dashboards.v1.InsightTileContent.spec":     "kept",

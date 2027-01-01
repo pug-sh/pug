@@ -274,6 +274,12 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
     number in its property, such as in the weeks before the property was first sent.
   - Only a count is called `usual` or not, and only a week of counts is ever left out as an odd
     one. Both rules allow for the noise of a count, which is no measure of a rate's or a sum's.
+  - `usual` follows `Explain`'s rules too ([findings.md](findings.md#whether-it-is-unusual-at-all)).
+    Over exactly one hour, day or week of the chart that is the range the chart draws there, and
+    `usual_low` and `usual_high` say from where to where it reaches. So it is for most notes over
+    one day, and for the 7 days after a note on a Sunday without a time. Where they are unset, it is
+    the range of the weeks that count, widened, and a client shows those weeks' own figures. A figure
+    that is not usual though it lies among either is in a fall that pug noted.
   - With nothing to compare, `comparison` is unset and nothing fails: that is most notes pug
     writes, a range that goes on or lasted over 35 days, and the first day after a moment or a
     surge. A range that is over doesn't wait that day.
