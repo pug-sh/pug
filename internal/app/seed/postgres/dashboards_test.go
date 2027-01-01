@@ -283,6 +283,8 @@ func TestDemoTilesReadGeneratedData(t *testing.T) {
 			sources = sources[1:]
 		case srcProfile:
 			return false
+		case commonv1.PropertySource_PROPERTY_SOURCE_SESSION_ENTRY, commonv1.PropertySource_PROPERTY_SOURCE_SESSION_EXIT:
+			return false // no chart of the demo goes by where sessions began or ended
 		}
 		for _, k := range kinds {
 			for _, s := range sources {
