@@ -74,6 +74,19 @@ func (c Checker) RunsNames() bool { return c.names != nil }
 // RunsNames reports whether the service's server runs names on customers' domains.
 func (s *Service) RunsNames() bool { return s.checker.RunsNames() }
 
+// OrgHasNames reports whether a live project of the org has a name. A server that runs none has none, whatever the table holds.
+func (s *Service) OrgHasNames(ctx context.Context, orgID string) (_ bool, err error) {
+	if !s.RunsNames() {
+		return false, nil
+	}
+	defer func() { recordFailure(ctx, "names", err) }()
+	has, err := s.read.OrgHasNames(ctx, orgID)
+	if err != nil {
+		return false, fmt.Errorf("look for names of org %s: %w", orgID, err)
+	}
+	return has, nil
+}
+
 // ParseName returns a name that somebody typed or pasted, as data.example.com. It returns ErrName for one that can't lead to
 // pug, and for one at www., where a site is that would be gone. domain is pug's own, where the names lead.
 func ParseName(raw, domain string) (string, error) {

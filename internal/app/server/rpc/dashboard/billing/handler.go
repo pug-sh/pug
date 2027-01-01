@@ -20,12 +20,18 @@ import (
 	billingv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/billing/v1"
 )
 
+// orgNames knows which orgs have names on their own domains, as *endpoints.Service does.
+type orgNames interface {
+	OrgHasNames(ctx context.Context, orgID string) (bool, error)
+}
+
 // Role gating is enforced by rpc.AuthzInterceptor before any handler runs. Not that
 // the org still exists: it can be deleted between the two reads.
 type Server struct {
 	entitlements  *entitlement.Service
 	subscriptions *subscription.Service
 	meters        *meter.Reader
+	names         orgNames
 	// Nil is the affiliate program off.
 	affiliates *affiliates.Service
 }
@@ -33,14 +39,17 @@ type Server struct {
 // NewServer reads the entitlement service off subscriptions rather than taking one
 // beside it. GetBillingStatus reports billing_enabled from one and purchasable from
 // the other, so a pair wired apart would contradict itself in a single response.
-func NewServer(subscriptions *subscription.Service, meters *meter.Reader, affiliateProgram *affiliates.Service) *Server {
+func NewServer(subscriptions *subscription.Service, meters *meter.Reader, names orgNames, affiliateProgram *affiliates.Service) *Server {
 	if subscriptions == nil {
 		panic("billing: subscription service is nil")
 	}
 	if meters == nil {
 		panic("billing: meter reader is nil")
 	}
-	return &Server{entitlements: subscriptions.Entitlements(), subscriptions: subscriptions, meters: meters, affiliates: affiliateProgram}
+	if names == nil {
+		panic("billing: names are nil")
+	}
+	return &Server{entitlements: subscriptions.Entitlements(), subscriptions: subscriptions, meters: meters, names: names, affiliates: affiliateProgram}
 }
 
 func (s *Server) GetBillingStatus(
@@ -96,6 +105,15 @@ func (s *Server) GetBillingStatus(
 	resp.SetCurrentPeriodEnd(timestamp(ent.SubPeriodEnd))
 	resp.SetGracePeriodEndsAt(timestamp(ent.SubGracePeriodEndsAt))
 	resp.SetContractEndsAt(timestamp(ent.ContractEndsAt))
+	// Looked for only where the entitlement doesn't answer it: the dashboard makes this
+	// call on every page.
+	withoutPlan := false
+	if !ent.DomainNames {
+		if withoutPlan, err = s.names.OrgHasNames(ctx, orgID); err != nil {
+			return nil, internalErr()
+		}
+	}
+	resp.SetNamesWithoutPlan(withoutPlan)
 	// Each tier's count as last stated to the provider, priced where the rates are known.
 	if ent.SubStatus.Live() && !ent.SubPeriodStart.IsZero() {
 		stated, ok, err := s.meters.Stated(ctx, orgID, ent.SubPeriodStart)

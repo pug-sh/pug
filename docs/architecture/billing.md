@@ -202,7 +202,8 @@ own domains** ([`own-domain.md`](own-domain.md)). With billing on, an org can ad
 while it has a live subscription, to any plan or deal, or an operator's yes on its row
 (`domain_names`). With billing off every org can. `Entitlement.DomainNames` is the
 answer. Only adding a name asks for it: a customer's site may load pug by the names that
-are there, so they stay when the subscription ends. Plans don't differ in this, so the
+are there, so they stay when the subscription ends, and `GetBillingStatus` reports
+`names_without_plan` for a bar in the dashboard. Plans don't differ in this, so the
 catalog doesn't mention it. Any other feature that is to depend on paying is a new
 decision, not one more column.
 

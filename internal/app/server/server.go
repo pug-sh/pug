@@ -258,7 +258,7 @@ func start(ctx context.Context, d *deps) error {
 	slog.InfoContext(ctx, "billing", slog.Bool("enabled", d.billing.Enabled), slog.String("provider", provider),
 		slog.Int64("retention_days", d.billing.RetentionDays))
 	billingPath, billingHandler := billingv1connect.NewBillingServiceHandler(
-		billingrpc.NewServer(subscriptionSvc, meter.NewReader(dbread.New(d.pgW)), affiliateProgram), handlerOpts)
+		billingrpc.NewServer(subscriptionSvc, meter.NewReader(dbread.New(d.pgW)), endpointsSvc, affiliateProgram), handlerOpts)
 
 	// Session replay for the dashboard. Mounted with or without file storage: without
 	// it, the status says so and only the chunk reads fail.

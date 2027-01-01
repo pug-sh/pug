@@ -2,6 +2,7 @@ package endpoints
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -254,6 +255,36 @@ func TestCreateNameWithoutTheSettings(t *testing.T) {
 	if list := s.list(t, s.project); len(list) != 0 {
 		t.Errorf("the project has %v", list)
 	}
+}
+
+// An org has the names of its live projects, and no others.
+func TestOrgHasNames(t *testing.T) {
+	s := newNameStore(t)
+	org := s.of(t, s.project).OrgID
+	want := func(what string, want bool) {
+		t.Helper()
+		if got, err := s.OrgHasNames(t.Context(), org); err != nil || got != want {
+			t.Errorf("%s: the org has names = %t, %v; want %t", what, got, err, want)
+		}
+	}
+	s.create(t, s.project, "www.example.com/data")
+	s.createName(t, s.anotherOrg(t), "data.example.com")
+	want("with a proxy, beside another org's name", false)
+	s.createName(t, s.other, "data.example.com")
+	want("with a name", true)
+
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := s.OrgHasNames(gone, org); !errors.Is(err, context.Canceled) {
+		t.Errorf("for a caller who is gone: %v, want context.Canceled", err)
+	}
+
+	runs := s.checker.names
+	s.checker.names = nil
+	want("on a server that runs none", false)
+	s.checker.names = runs
+	s.exec(t, "update projects set deletion_time = now() where id = $1", s.other)
+	want("once its project is deleted", false)
 }
 
 func TestEventsCameByName(t *testing.T) {
