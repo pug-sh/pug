@@ -44,6 +44,12 @@ invitation, or connected an assistant. A new role is told of the member who has 
 gave it to them. The rest belongs to an organization, and is told of its first admin, the one who has been in
 it the longest.
 
+**Some of it reaches somebody who may be away**, and says nothing about when they were last active. Those
+events are passive ([ingestion.md](ingestion.md#passive-events)): `subscription_renewed`,
+`payment_succeeded` and `payment_failed` by their kind, and `project_went_quiet`, `first_event_received`,
+`free_events_used_up` and `workspace_role_changed` with a `$passive` of their own, since only pug knows that
+its server noticed them.
+
 No event holds a personal detail, only ids, categories and counts. A deal's name can be the customer's
 own, so its plan is just called Custom. And no event names anybody but the person it is told of, so
 whoever has their events deleted isn't left in somebody else's.
@@ -147,8 +153,9 @@ pass every time until it is deleted or pug can read it, and the other payments g
 
 ## What to know when reading the charts
 
-- **Sessions.** Every event needs a session, and these come from no visit. All events of one person on one
-  day in UTC share a made-up one, and a Sessions chart over all events counts it.
+- **Sessions.** Every event needs a session, and the job's come from no visit. All that it tells of one
+  person on one day in UTC share a made-up one. A Sessions chart over all events counts it, unless each of
+  them is passive. What an assistant does is in [sessions of its own](#live-events).
 - **First events and retention.** Where older events were deleted already ([data-retention.md](data-retention.md)),
   a project's first event is the oldest that is left.
 - **An account that is deleted** takes its rows along, those that wait included. What was told of it for an
@@ -177,6 +184,17 @@ Both have `serverName`, which is `pug`, and the assistant's `clientName` and `cl
 `workspaceId`. The name is what the assistant calls itself in the request. An assistant that speaks a version of
 MCP from before 2026-07-28 doesn't say it there. It goes by the name that the person approved, without a
 version, or by none if it uses a private key.
+
+**What an assistant does for somebody is a session**, which is over once it has been quiet for half an hour.
+Each assistant has its own, and a person's list of sessions shows its name
+([profiles.md](profiles.md#profiles-read-api)). `mcp_tools_listed` is passive, since an assistant asks for
+the tools by itself. So it starts no session and makes none longer: it goes into the one that runs, or has
+an id of its own.
+
+- Redis knows which session runs, as it does for visitors without cookies (`cookieless.Resolver`). It keeps the
+  customer's id, the assistant's name and the time for 24 hours at most.
+- When Redis doesn't answer, the events go out all the same, after a second at most for a whole batch. An
+  assistant then has one session a day for each person.
 
 They are about the person whose assistant it is, or with a private key about the organization's first admin. What
 an assistant sends to a tool, what it gets back, an error's message and the name of a tool that doesn't exist

@@ -35,7 +35,7 @@ func (r report) build(customerID string) (kind string, content []byte, err error
 		}
 	}
 	maps.Copy(properties, r.extra)
-	e, err := newEvent(eventID(kind, r.key), customerID, kind, r.at, properties)
+	e, err := newEvent(eventID(kind, r.key), customerID, sessionID(customerID, r.at), kind, r.at, properties)
 	if err != nil {
 		return "", nil, err
 	}
