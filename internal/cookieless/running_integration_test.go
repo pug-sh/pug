@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/redis/go-redis/v9"
+
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
@@ -63,10 +65,11 @@ func TestRunningSession_Degraded(t *testing.T) {
 		t.Errorf("a value that is no session: got %q (degraded: %q), want none and %q", got, reason, DegradeCorruptState)
 	}
 
-	if err := rd.Client.Close(); err != nil {
+	gone := redis.NewClient(rd.Client.Options()) // a client of its own, since the test's empties the database afterwards
+	if err := gone.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if got, reason := r.RunningSession(t.Context(), "p1", visitor, at); got != "" || reason != DegradeGetFailed {
+	if got, reason := New(gone).RunningSession(t.Context(), "p1", visitor, at); got != "" || reason != DegradeGetFailed {
 		t.Errorf("without Redis: got %q (degraded: %q), want none and %q", got, reason, DegradeGetFailed)
 	}
 }

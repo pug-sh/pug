@@ -186,7 +186,10 @@ func TestSenderWithoutRedis(t *testing.T) {
 			properties: props{"clientName": text([]string{"ChatGPT", "Cursor"}[i%2])},
 		}
 	}
-	s.waiting <- call{about: subject{customerID: ada}, kind: "mcp_tools_listed", properties: props{"clientName": text("ChatGPT")}, at: day(5)}
+	s.waiting <- call{
+		about: subject{customerID: ada}, kind: "mcp_tools_listed", at: day(5).Add(calls * time.Hour), // after all of them
+		properties: props{"clientName": text("ChatGPT")},
+	}
 	s.Close(t.Context())
 
 	events := f.queued()
