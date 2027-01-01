@@ -121,12 +121,18 @@ func (c Checker) checkName(ctx context.Context, pg *pgxpool.Pool, e Endpoint) (o
 		}
 		return outcome{problem: problem}, nil
 	}
-	problem, _, err = c.call(ctx, e.Address)
-	// Nobody has to pass the visitor on, since the calls come from Cloudflare.
-	if err != nil || problem == "" || problem == ProblemNoVisitor {
+	out, err := c.call(ctx, e.Address)
+	if err != nil {
 		return outcome{}, err
 	}
-	known := outcome{problem: e.lastKnown(problem)}
+	// Nobody has to pass the visitor on, since the calls come from Cloudflare.
+	if out.problem == "" || out.problem == ProblemNoVisitor {
+		if out.setsCookie && recordRight { // otherwise it may be the customer's own proxy that does
+			recordFailure(ctx, "check", fmt.Errorf("an answer by the name of endpoint %s sets a cookie, and pug promises that none does", e.ID))
+		}
+		return outcome{}, nil
+	}
+	known := outcome{problem: e.lastKnown(out.problem)}
 	if recordRight {
 		known.problem = e.lastKnown(ProblemCertificate)
 	}
@@ -138,13 +144,15 @@ func (c Checker) checkName(ctx context.Context, pg *pgxpool.Pool, e Endpoint) (o
 		return known, nil
 	}
 	missing, err := c.names.zone.setUp(ctx, e.Address, recordRight)
-	if err != nil {
+	switch {
+	case err != nil:
 		return known, fmt.Errorf("set up a name: %w", err)
+	case missing != "":
+		return outcome{problem: missing}, nil
+	case recordRight:
+		return outcome{problem: ProblemInternal}, nil
 	}
-	if missing != "" {
-		problem = missing
-	}
-	return outcome{problem: problem}, nil
+	return outcome{problem: out.problem}, nil
 }
 
 // lastKnown returns what is wrong with a name that doesn't answer, as far as pug knows without asking Cloudflare: the same as

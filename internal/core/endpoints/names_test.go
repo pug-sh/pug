@@ -446,6 +446,73 @@ func TestCheckNameOfAnotherOrg(t *testing.T) {
 	}
 }
 
+// With the right record and a certificate, nobody but pug is at fault when a name doesn't lead there. Behind a Cloudflare proxy
+// of the customer's own, that one may be.
+func TestCheckNameWhoseFaultItIs(t *testing.T) {
+	i := newInternet(t)
+	e := i.createName(t, i.project, theName)
+	i.dns.has(theName + " CNAME " + e.Target)
+	i.check(t, e)
+	i.cloudflare.has(theName, "active", "active")
+	for _, tc := range []struct {
+		name   string
+		answer http.HandlerFunc
+		hidden Problem
+	}{
+		{"nobody answers", with(522, ""), ProblemUnreachable},
+		{"a firewall", with(403, ""), ProblemRefused},
+		{"a route is missing", with(404, "404 page not found"), ProblemOtherAnswer},
+		{"another pug", func(w http.ResponseWriter, r *http.Request) {
+			r.URL.Path = "/data" + r.URL.Path
+			pug(t, "another", false, "")(w, r)
+		}, ProblemOtherPug},
+	} {
+		i.site.answers(tc.answer)
+		i.dns.has(theName + " CNAME " + e.Target)
+		if got := i.check(t, e); got.Problem != ProblemInternal {
+			t.Errorf("%s: %q, want %q", tc.name, got.Problem, ProblemInternal)
+		}
+		i.dns.has(theName + " A 104.16.1.1")
+		if got := i.check(t, e); got.Problem != tc.hidden {
+			t.Errorf("%s, behind a proxy of their own: %q, want %q", tc.name, got.Problem, tc.hidden)
+		}
+	}
+}
+
+// Pug promises its customers that it sets no cookies on their domain, and what is in front of pug might.
+func TestCheckNameReportsCookies(t *testing.T) {
+	i := newInternet(t)
+	e := i.createName(t, i.project, theName)
+	right, hidden := theName+" CNAME "+e.Target, theName+" A 104.16.1.1"
+	i.dns.has(right)
+	i.check(t, e)
+	i.cloudflare.has(theName, "active", "active")
+	plain := *i.site.handler.Load()
+	cookie := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Set-Cookie", "id=1")
+		plain(w, r)
+	}
+	for _, tc := range []struct {
+		name, record string
+		answer       http.HandlerFunc
+		reported     bool
+	}{
+		{"no cookie", right, plain, false},
+		{"a cookie", right, cookie, true},
+		{"a cookie, which may be the customer's own", hidden, cookie, false},
+	} {
+		logs := captureLogs(t)
+		i.site.answers(tc.answer)
+		i.dns.has(tc.record)
+		if got := i.check(t, e); got.Problem != "" {
+			t.Errorf("%s: %q, want no problem", tc.name, got.Problem)
+		}
+		if said := logs.String(); strings.Contains(said, "level=ERROR") != tc.reported || strings.Contains(said, e.ID) != tc.reported {
+			t.Errorf("%s: an error is logged: %t, want %t: %s", tc.name, !tc.reported, tc.reported, said)
+		}
+	}
+}
+
 // While Cloudflare fails, a check still says what pug finds out by itself, or what Cloudflare said before.
 func TestCheckNameWithoutCloudflare(t *testing.T) {
 	i := newInternet(t)

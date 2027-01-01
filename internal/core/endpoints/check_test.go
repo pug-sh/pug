@@ -178,9 +178,9 @@ func TestCall(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newSite(t, tc.site)
-			problem, proxy, err := s.checker(t).call(t.Context(), s.address)
-			if problem != tc.problem || proxy != tc.proxy || err != nil {
-				t.Errorf("call = %q, %q, %v; want %q, %q", problem, proxy, err, tc.problem, tc.proxy)
+			got, err := s.checker(t).call(t.Context(), s.address)
+			if want := (outcome{problem: tc.problem, proxy: tc.proxy}); got != want || err != nil {
+				t.Errorf("call = %+v, %v; want %+v", got, err, want)
 			}
 		})
 	}
@@ -190,8 +190,8 @@ func TestCall(t *testing.T) {
 func TestCallFollowsNoRedirect(t *testing.T) {
 	right := newSite(t, pug(t, "secret", true, "cloudflare/1"))
 	elsewhere := newSite(t, with(307, "", "Location", "https://"+right.address+checkPath))
-	if problem, _, err := elsewhere.checker(t).call(t.Context(), elsewhere.address); problem != ProblemOtherAnswer || err != nil || right.calls.Load() != 0 {
-		t.Errorf("call = %q, %v, and %d calls at the other end; want other_answer and none", problem, err, right.calls.Load())
+	if got, err := elsewhere.checker(t).call(t.Context(), elsewhere.address); got.problem != ProblemOtherAnswer || err != nil || right.calls.Load() != 0 {
+		t.Errorf("call = %+v, %v, and %d calls at the other end; want other_answer and none", got, err, right.calls.Load())
 	}
 }
 
@@ -204,21 +204,21 @@ func TestCallGivesUp(t *testing.T) {
 		t.Errorf("a site has %s to answer, want 10 seconds", c.client.Timeout)
 	}
 	c.client.Timeout = 50 * time.Millisecond
-	if problem, _, err := c.call(t.Context(), s.address); problem != ProblemUnreachable || err != nil {
-		t.Errorf("a site that takes too long: %q, %v; want unreachable", problem, err)
+	if got, err := c.call(t.Context(), s.address); got.problem != ProblemUnreachable || err != nil {
+		t.Errorf("a site that takes too long: %+v, %v; want unreachable", got, err)
 	}
 	// Whoever asked is gone, which says nothing about the site.
 	gone, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
 	c.client.Timeout = 0
-	if _, _, err := c.call(gone, s.address); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := c.call(gone, s.address); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("nobody waits any more: %v, want the context's error", err)
 	}
 
 	closed := newSite(t, pug(t, "secret", true, ""))
 	closed.server.Close()
-	if problem, _, err := closed.checker(t).call(t.Context(), closed.address); problem != ProblemUnreachable || err != nil {
-		t.Errorf("nobody there: %q, %v; want unreachable", problem, err)
+	if got, err := closed.checker(t).call(t.Context(), closed.address); got.problem != ProblemUnreachable || err != nil {
+		t.Errorf("nobody there: %+v, %v; want unreachable", got, err)
 	}
 }
 
@@ -227,9 +227,9 @@ func TestCallStaysOutOfPrivateNetworks(t *testing.T) {
 	s := newSite(t, pug(t, "secret", true, ""))
 	for allow, want := range map[bool]bool{false: false, true: true} {
 		s.conns.Store(0)
-		problem, _, err := newChecker(t, allow).call(t.Context(), s.address)
-		if problem != ProblemUnreachable || err != nil { // it doesn't trust the test's certificate
-			t.Errorf("allowed %t: %q, %v; want unreachable", allow, problem, err)
+		got, err := newChecker(t, allow).call(t.Context(), s.address)
+		if got.problem != ProblemUnreachable || err != nil { // it doesn't trust the test's certificate
+			t.Errorf("allowed %t: %+v, %v; want unreachable", allow, got, err)
 		}
 		if reached := s.conns.Load() > 0; reached != want {
 			t.Errorf("allowed %t: reached the server: %t, want %t", allow, reached, want)

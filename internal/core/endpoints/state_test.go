@@ -77,7 +77,7 @@ func TestState(t *testing.T) {
 		{"a name that can't get one", Endpoint{Target: theTarget, Problem: ProblemCAA, ProblemTime: ago(time.Hour), ProblemCount: 12}, Securing},
 		{"a name that Cloudflare refuses", Endpoint{Target: theTarget, Problem: ProblemNameRefused, ProblemTime: ago(time.Hour), ProblemCount: 12}, Securing},
 		{"a name that has its certificate and doesn't answer yet", Endpoint{
-			Target: theTarget, Problem: ProblemUnreachable, ProblemTime: ago(time.Minute), ProblemCount: 1,
+			Target: theTarget, Problem: ProblemInternal, ProblemTime: ago(time.Minute), ProblemCount: 1,
 		}, Securing},
 		{"a name that answers", Endpoint{Target: theTarget, AnswerTime: ago(time.Minute)}, Ready},
 		{"a name whose certificate is in trouble, and events come", Endpoint{

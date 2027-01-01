@@ -65,6 +65,9 @@ type Endpoint struct {
 	StopToldTime time.Time
 }
 
+// isName reports whether it is a name, and not a proxy.
+func (e Endpoint) isName() bool { return e.Target != "" }
+
 // projects drops a project's cached rows, as *projects.Service does.
 type projects interface {
 	Refresh(ctx context.Context, projectID string)

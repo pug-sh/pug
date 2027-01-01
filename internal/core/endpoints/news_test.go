@@ -48,6 +48,10 @@ func TestNews(t *testing.T) {
 		{"no event for a day, and they know that it works", Endpoint{AnswerTime: ago(0), EventTime: ago(2 * day), Told: "works"}, ""},
 
 		{"two failed calls", twice(stopped(ProblemUnreachable, 20*time.Minute, time.Hour, "works")), ""},
+		// Of these, only pug can mend anything.
+		{"a name has lost its certificate", stopped(ProblemCertificate, 20*time.Minute, time.Hour, "works"), ""},
+		{"nobody answers by a name, and its record is right", stopped(ProblemInternal, 20*time.Minute, time.Hour, "works"), ""},
+		{"a name's record is gone", stopped(ProblemNoRecord, 20*time.Minute, time.Hour, "works"), NewsStopped},
 		{"it stopped", stopped(ProblemUnreachable, 20*time.Minute, time.Hour, "works"), NewsStopped},
 		{"another answer in its place", stopped(ProblemOtherAnswer, 20*time.Minute, time.Hour, "works"), NewsStopped},
 		{"it stopped passing on the visitor, and events go on", stopped(ProblemNoVisitor, 20*time.Minute, time.Minute, "works"), NewsStopped},

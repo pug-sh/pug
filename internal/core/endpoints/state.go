@@ -18,6 +18,7 @@ const (
 	ProblemCertificate Problem = "certificate"  // it has no certificate yet
 	ProblemCAA         Problem = "caa"          // the domain's CAA records forbid the certificate
 	ProblemNameRefused Problem = "name_refused" // Cloudflare doesn't take the name
+	ProblemInternal    Problem = "internal"     // the record is right, Cloudflare has the name, and pug still doesn't answer there
 )
 
 // certain reports whether pug itself said it, so that one call is enough and no event speaks against it.
@@ -27,6 +28,9 @@ func (p Problem) certain() bool { return p == ProblemOtherPug || p == ProblemNoV
 func (p Problem) inDNS() bool {
 	return p == ProblemNoRecord || p == ProblemOtherTarget || p == ProblemProxied
 }
+
+// ours reports whether nobody but pug, or Cloudflare for it, can do anything about a name.
+func (p Problem) ours() bool { return p == ProblemInternal || p == ProblemCertificate }
 
 const (
 	// eventsLast is how long an event proves that a proxy works.
@@ -75,7 +79,7 @@ func (e Endpoint) failsAnew(found Problem, now time.Time) bool {
 // State goes by events before calls: a site can refuse pug's calls and still let every visitor through.
 func (e Endpoint) State(now time.Time) State {
 	if e.AnswerTime.IsZero() && e.EventTime.IsZero() {
-		if e.Target != "" && e.Problem != "" && !e.Problem.inDNS() {
+		if e.isName() && e.Problem != "" && !e.Problem.inDNS() {
 			return Securing
 		}
 		return Waiting

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/proto"
 
 	endpointv1 "github.com/pug-sh/pug/internal/gen/proto/public/endpoint/v1"
@@ -32,7 +33,7 @@ const (
 	maxAnswerBytes = 4 << 10
 )
 
-// Config is what the server and the job that calls the proxies have to agree on.
+// Config is what the server and the job that checks endpoints have to agree on.
 type Config struct {
 	// For a self-hosted server whose customers' proxies are on an internal network.
 	AllowPrivate bool `env:"PUG_PROXY_ALLOW_PRIVATE"`
@@ -82,52 +83,61 @@ func NewChecker(prover Prover, cfg Config) (Checker, error) {
 	return Checker{prover: prover, client: client, own: httpx.NewClient(checkTimeout), names: names}, nil
 }
 
-// call asks the proxy at address which pug it leads to, and returns what is wrong with it and what kind it is. It returns an
-// error only when the call itself couldn't be made or was given up, which says nothing about the proxy.
-func (c Checker) call(ctx context.Context, address string) (problem Problem, proxy string, err error) {
+// outcome is what a check found out about an endpoint.
+type outcome struct {
+	problem     Problem
+	proxy       string // a proxy's kind and version, or ""
+	setsCookie  bool   // whether the answer does
+	foundTarget string // what a name's record held instead of its target, or ""
+}
+
+// call asks the proxy at address which pug it leads to. It returns an error only when the call itself couldn't be made or was
+// given up, which says nothing about the proxy.
+func (c Checker) call(ctx context.Context, address string) (outcome, error) {
 	return c.ask(ctx, c.client, "https://"+address)
 }
 
-func (c Checker) ask(ctx context.Context, client *http.Client, url string) (problem Problem, proxy string, err error) {
+func (c Checker) ask(ctx context.Context, client *http.Client, url string) (outcome, error) {
 	challenge := make([]byte, 32)
 	_, _ = rand.Read(challenge) // it never fails
 	body, err := proto.Marshal(endpointv1.CheckRequest_builder{Challenge: challenge}.Build())
 	if err != nil {
-		return "", "", err
+		return outcome{}, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url+checkPath, bytes.NewReader(body))
 	if err != nil {
-		return "", "", err
+		return outcome{}, err
 	}
 	req.Header.Set("Content-Type", "application/proto")
 	req.Header.Set("Connect-Protocol-Version", "1")
 	req.Header.Set("User-Agent", httpx.UserAgent)
 	resp, err := client.Do(req)
 	if err != nil {
-		return ProblemUnreachable, "", ctx.Err()
+		return outcome{problem: ProblemUnreachable}, ctx.Err()
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if problem = judge(resp); problem != "" {
-		return problem, "", nil
+	if problem := judge(resp); problem != "" {
+		return outcome{problem: problem}, nil
 	}
 	body, err = io.ReadAll(io.LimitReader(resp.Body, maxAnswerBytes))
 	if err != nil {
-		return ProblemUnreachable, "", ctx.Err()
+		return outcome{problem: ProblemUnreachable}, ctx.Err()
 	}
 	var answer endpointv1.CheckResponse
 	if proto.Unmarshal(body, &answer) != nil || len(answer.GetProof()) == 0 {
-		return ProblemOtherAnswer, "", nil
+		return outcome{problem: ProblemOtherAnswer}, nil
 	}
 	if !hmac.Equal(answer.GetProof(), c.prover.Prove(challenge)) {
-		return ProblemOtherPug, "", nil
+		return outcome{problem: ProblemOtherPug}, nil
 	}
+	out := outcome{setsCookie: resp.Header.Get("Set-Cookie") != ""}
 	if !answer.GetVisitorPassedOn() {
-		problem = ProblemNoVisitor
+		out.problem = ProblemNoVisitor
 	}
-	if proxy = answer.GetProxy(); !visitor.IsProxy(proxy) { // the proof doesn't cover it
-		proxy = ""
+	if proxy := answer.GetProxy(); visitor.IsProxy(proxy) { // the proof doesn't cover it
+		out.proxy = proxy
 	}
-	return problem, proxy, nil
+	return out, nil
 }
 
 // judge says what is wrong with an answer before its body is read.
@@ -146,11 +156,13 @@ func judge(resp *http.Response) Problem {
 	return ""
 }
 
-// outcome is what a check found out about an endpoint.
-type outcome struct {
-	problem     Problem
-	proxy       string // a proxy's kind and version, or ""
-	foundTarget string // what a name's record held instead of its target, or ""
+// check finds out how e is doing. It returns an error when it couldn't, which says nothing about e. With errCloudflare there is
+// an outcome all the same. names has to be set for a name.
+func (c Checker) check(ctx context.Context, pg *pgxpool.Pool, e Endpoint) (outcome, error) {
+	if e.isName() {
+		return c.checkName(ctx, pg, e)
+	}
+	return c.call(ctx, e.Address)
 }
 
 // Check calls an endpoint now, and returns how it is doing since. Within a few seconds of the last call it returns only what
@@ -181,18 +193,13 @@ func (s *Service) check(ctx context.Context, projectID, id string) (Endpoint, er
 		return Endpoint{}, fmt.Errorf("start the check of endpoint %s: %w", id, err)
 	}
 	e := decode(dbread.Endpoint(due))
-	var out outcome
-	if due.Kind == kindName {
-		if !s.RunsNames() {
-			return e, nil
-		}
-		out, err = s.checker.checkName(ctx, s.pg, e)
-		if errors.Is(err, errCloudflare) { // nobody else can do anything about that
-			recordFailure(ctx, "check", err)
-			err = nil
-		}
-	} else {
-		out.problem, out.proxy, err = s.checker.call(ctx, due.Address)
+	if e.isName() && !s.RunsNames() {
+		return e, nil
+	}
+	out, err := s.checker.check(ctx, s.pg, e)
+	if errors.Is(err, errCloudflare) { // nobody else can do anything about that
+		recordFailure(ctx, "check", err)
+		err = nil
 	}
 	if err != nil {
 		return Endpoint{}, fmt.Errorf("check endpoint %s: %w", id, err)

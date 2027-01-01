@@ -158,4 +158,6 @@ export enum EndpointProblem {
   ENDPOINT_PROBLEM_CAA = 10;
   // The record is right, and Cloudflare, which answers for Pug's names, doesn't take this one.
   ENDPOINT_PROBLEM_NAME_REFUSED = 11;
+  // The record is right, Cloudflare has the name, and Pug still can't be reached by it. Only Pug can do anything about that.
+  ENDPOINT_PROBLEM_INTERNAL = 12;
 }

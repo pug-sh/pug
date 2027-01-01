@@ -193,9 +193,11 @@ func (w *Watcher) callOne(ctx context.Context, d Due) (*finding, error) {
 		return nil, fmt.Errorf("start the call of endpoint %s: %w", d.ID, err)
 	}
 	f := finding{orgID: d.OrgID, projectID: d.ProjectID, before: decode(dbread.Endpoint(row))}
-	if f.problem, f.proxy, err = w.checker.call(ctx, row.Address); err != nil {
+	out, err := w.checker.call(ctx, row.Address)
+	if err != nil {
 		return nil, fmt.Errorf("call endpoint %s: %w", d.ID, err)
 	}
+	f.problem, f.proxy = out.problem, out.proxy
 	return &f, nil
 }
 
@@ -205,16 +207,16 @@ func (w *Watcher) answersItself(ctx context.Context) (bool, error) {
 	if w.ownURL == "" {
 		return true, nil
 	}
-	problem, _, err := w.checker.ask(ctx, w.checker.own, w.ownURL)
+	out, err := w.checker.ask(ctx, w.checker.own, w.ownURL)
 	switch {
 	case err != nil:
 		return false, fmt.Errorf("call pug's own address: %w", err)
-	case problem == ProblemOtherPug:
+	case out.problem == ProblemOtherPug:
 		return false, fmt.Errorf("the server at %s has another PUG_JWT_SECRET_KEY than this job, to which each proxy would seem to lead to another pug", w.ownURL)
-	case problem == "", problem == ProblemNoVisitor: // no proxy is in between to say who the visitor is
+	case out.problem == "", out.problem == ProblemNoVisitor: // no proxy is in between to say who the visitor is
 		return true, nil
 	}
-	slog.WarnContext(ctx, "pug doesn't give the right answer at its own address", slog.String("url", w.ownURL), slog.String("problem", string(problem)))
+	slog.WarnContext(ctx, "pug doesn't give the right answer at its own address", slog.String("url", w.ownURL), slog.String("problem", string(out.problem)))
 	return false, nil
 }
 
