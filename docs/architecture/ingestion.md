@@ -40,7 +40,7 @@ Every pug SDK sets two auto-properties on every event, so an event says which SD
 **Protection from app overrides**
 
 - The SDK writes both keys after merging everything the app can supply: registered or super properties, per-call properties, and any hook that can edit an event before it is queued. The app's value never wins, and the app can't remove either key.
-- Custom property keys can't start with `$`. pug drops an event that has one (`event.custom_properties_no_dollar_prefix`), so an SDK must never send one.
+- Custom property keys can't start with `$`. pug leaves such a property out ([below](#reserved-names)), so an SDK must never send one.
 
 **The tests each SDK adds**
 
@@ -57,6 +57,54 @@ Every pug SDK sets two auto-properties on every event, so an event says which SD
 - Both stay in the `auto_properties` map; neither is a promoted column.
 - A `crawler_request` keeps both. `asCrawlerEvent` rebuilds its auto-properties from the crawler it names and carries these two over, so the SDK that reported the request stays apart from the crawler.
 - `events.sdk_lib_total{project_id, lib, legacy}` splits what `events.accepted_total` counts by `$lib`: a published SDK's name, `other` for any other value, `none` for an event without one. `legacy` is true for an event whose `$lib` arrived under an old name, so the counter shows when old releases stop sending them.
+
+## Passive events
+
+A passive event can come while the person isn't there: a push arrives, a subscription is renewed, an assistant asks at night which tools there are. So it doesn't say that somebody was active.
+
+**What makes an event passive**
+
+1. What the event says itself: `$passive` in its `auto_properties`, true or false. The sender can know more than the event's name tells. A page that saw a payment fail can send `payment_failed` with false, and a server that finished an export overnight `export_completed` with true.
+2. Without that, its kind. The option `passive` in `proto/common/events/v1` marks those of pug's own events that are passive, and `wellknown.Passive` reads it. Every other kind is active.
+
+`chq.SplitPromotedAutoProperties` stores the answer in the column `events.passive` ([clickhouse.md](clickhouse.md#clickhouse-events-table)). Reads give it back as `$passive`, so charts and filters take it like any other property.
+
+| Passive by its kind | Why |
+|---|---|
+| `notification_received` | the phone gets a push, whoever holds it |
+| `chat_message_received` | somebody else wrote |
+| `support_ticket_resolved` | the team closes it |
+| `mcp_tools_listed` | an assistant asks by itself |
+| `app_update` | the new version can start once in the background |
+| `subscription_renewed` | the billing provider does it |
+| `subscription_trial_will_end` | a reminder before the date |
+| `trial_converted` | the trial ends and the card is charged |
+| `invoice_paid`, `invoice_failed`, `payment_succeeded`, `payment_failed` | the billing provider charges by itself, for renewals too |
+| `order_refunded`, `refund_failed` | the shop or the bank does it, often days later |
+| `ad_spend` | what ads cost, sent by a server, about nobody |
+
+- Somebody who pays during a visit sends `purchase` or `checkout_step_completed` as well, which are active.
+- The kind stays active when it can't tell who did it: the other `subscription_*`, `export_completed`, `error_occurred`, `chat_message_failed`, `chat_member_*`, `workspace_role_changed`, `integration_disconnected` and `mcp_resource_read`.
+- `crawler_request` has no option, since a crawler never counts as a person.
+- A kind that becomes passive later needs a migration too ([clickhouse.md](clickhouse.md#clickhouse-events-table)).
+
+**Who tells them apart**
+
+| Read | Passive events |
+|---|---|
+| A person's `activity` ([profiles.md](profiles.md#profiles-read-api)) | `last_seen` goes by active events alone, and `last_passive_event_time` by passive ones. All other numbers count both |
+| `GetProfileStats` | `last_seen` and its days with events go by active events alone, `total_events` counts both |
+| `GetActivityHeatmap` | left out |
+| `GetActivityFeed`, `GetEventExplorer` | marked, as `ActivityEvent.passive`. The explorer leaves them out with `exclude_passive` |
+| Everything else: sessions, charts, flows, goals, alerts | counted like any other event |
+
+### Reserved names
+
+Names that start with `$` are pug's own, and the rule `event.custom_properties_no_dollar_prefix` refuses an event that has one in `custom_properties`. `settleReserved` sees to them before `BatchCreate` checks the events, so that none is lost for a name:
+
+- A `$passive` that is true or false moves to `auto_properties`, where an SDK puts it. So an HTTP call and an SDK that knows nothing of it can send it as well. If both maps have one, the one in `auto_properties` counts.
+- Every other such property is left out. So is a `$passive` in either map that isn't true or false, text such as `"true"` included.
+- `events.reserved_name_left_out_total` counts for each project what was left out, never by name. The answer doesn't mention it: `invalid_events` lists dropped events only.
 
 ## Batches that fail
 
