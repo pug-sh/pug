@@ -360,6 +360,8 @@ Dry run: nothing is sent or removed.
 The worker is done with everything accepted before 10:03:09 UTC.
 
 2 batches, 20 events: 0 to store, 20 stored already, 0 left out, 0 can't be stored.
+An event counts once for each batch it is in, including retries and restores.
+This looks only for missing events. `+"`pug clickhouse repair-rollups`"+` lists where charts count wrong.
 `)
 }
 
@@ -703,7 +705,7 @@ func TestRestore_WaitsForTheWorker(t *testing.T) {
 	}()
 	time.Sleep(300 * time.Millisecond)
 	s.work(t)
-	contains(t, <-done, "3 batches, 6 events: 0 to store, 6 stored already, 0 left out, 0 can't be stored.\n<nil>")
+	contains(t, <-done, "3 batches, 6 events: 0 to store, 6 stored already, 0 left out, 0 can't be stored.\n", "\n<nil>")
 	s.wantStored(t, 6)
 }
 

@@ -51,8 +51,8 @@ func newEventsCmd() *cobra.Command {
 		Short: "Send the events that ClickHouse doesn't have back to the events worker",
 		Long: "Looks each event up in ClickHouse, sends the missing ones back to the events worker,\n" +
 			"waits for it, and removes a batch from the DLQ once none of its events is missing.\n" +
-			"An event that ClickHouse has is never sent, so no chart counts it twice. Events of\n" +
-			"deleted projects and of erased people are left out.\n\n" +
+			"An event that ClickHouse has is never sent, since charts would count it twice. Events\n" +
+			"of deleted projects and of erased people are left out.\n\n" +
 			"It looks at every batch in the DLQ. With numbers it looks at those batches instead,\n" +
 			"and with --since at every batch accepted since then, whether they are in the DLQ or\n" +
 			"not. NATS keeps each for 30 days.\n\n" +

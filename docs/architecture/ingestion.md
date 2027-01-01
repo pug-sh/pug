@@ -90,6 +90,6 @@ The API answers once NATS has a batch, and the events worker stores it in ClickH
 
 **What it can't know**
 
-- An event counts as stored once `events` has it. A rollup can have missed it, or counted it once for each of the worker's tries. `pug clickhouse repair-rollups --apply` corrects both event rollups (**Repairs** in [clickhouse.md](clickhouse.md)).
+- An event counts as stored once `events` has it. A rollup can have missed it, or counted it once for each of the worker's tries or each time a customer sent it. `pug clickhouse repair-rollups` lists where the rollups are off, and `--apply` corrects them (**Repairs** in [clickhouse.md](clickhouse.md)).
 - An event that retention deleted looks like a missing one. `--since` sends it again, and the next pass of `pug cron retention` deletes it again.
 - If a customer sends a batch again while a restore is sending the same events, charts can count them twice.

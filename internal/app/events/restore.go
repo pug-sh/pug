@@ -233,6 +233,10 @@ func (r *restore) survey(ctx context.Context) (plan, error) {
 	r.print("%s, %s: %s to store, %s stored already, %s left out, %s can't be stored.\n", batchCount(batches),
 		eventCount(total[toStore]+total[stored]+total[leftOut]+total[cantStore]),
 		num(total[toStore]), num(total[stored]), num(total[leftOut]), num(total[cantStore]))
+	if total[stored] > 0 {
+		r.print("An event counts once for each batch it is in, including retries and restores.\n" +
+			"This looks only for missing events. `pug clickhouse repair-rollups` lists where charts count wrong.\n")
+	}
 	if len(r.Batches) == 0 && r.Since.IsZero() && r.full() {
 		r.print(noRoom)
 	}
