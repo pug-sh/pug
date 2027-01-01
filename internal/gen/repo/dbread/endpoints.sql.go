@@ -10,7 +10,7 @@ import (
 )
 
 const getEndpoint = `-- name: GetEndpoint :one
-select id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time from endpoints
+select id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time, target, found_target from endpoints
 where project_id = $1 and id = $2
 `
 
@@ -39,6 +39,8 @@ func (q *Queries) GetEndpoint(ctx context.Context, arg GetEndpointParams) (Endpo
 		&i.Told,
 		&i.Telling,
 		&i.StopToldTime,
+		&i.Target,
+		&i.FoundTarget,
 	)
 	return i, err
 }
@@ -134,7 +136,7 @@ func (q *Queries) ListEndpointRecipients(ctx context.Context, id string) ([]List
 }
 
 const listEndpoints = `-- name: ListEndpoints :many
-select id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time from endpoints
+select id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time, target, found_target from endpoints
 where project_id = $1
 order by address, id
 `
@@ -165,6 +167,8 @@ func (q *Queries) ListEndpoints(ctx context.Context, projectID string) ([]Endpoi
 			&i.Told,
 			&i.Telling,
 			&i.StopToldTime,
+			&i.Target,
+			&i.FoundTarget,
 		); err != nil {
 			return nil, err
 		}
@@ -197,6 +201,34 @@ type RoomForEndpointRow struct {
 func (q *Queries) RoomForEndpoint(ctx context.Context, arg RoomForEndpointParams) (RoomForEndpointRow, error) {
 	row := q.db.QueryRow(ctx, roomForEndpoint, arg.Address, arg.ProjectID, arg.Kind)
 	var i RoomForEndpointRow
+	err := row.Scan(&i.Entered, &i.Taken)
+	return i, err
+}
+
+const roomForName = `-- name: RoomForName :one
+select count(distinct e.address) filter (where e.address <> $1::text) as entered,
+  count(*) filter (where e.address = $1::text and e.project_id = $2) > 0 as taken
+from endpoints e
+join projects p on p.id = e.project_id
+where e.kind = 'name' and p.org_id = $3 and p.deletion_time is null
+`
+
+type RoomForNameParams struct {
+	Name      string
+	ProjectID string
+	OrgID     string
+}
+
+type RoomForNameRow struct {
+	Entered int64
+	Taken   bool
+}
+
+// Whether the project has the name already, and how many other names the live projects of its org have. One that two of them
+// have counts once.
+func (q *Queries) RoomForName(ctx context.Context, arg RoomForNameParams) (RoomForNameRow, error) {
+	row := q.db.QueryRow(ctx, roomForName, arg.Name, arg.ProjectID, arg.OrgID)
+	var i RoomForNameRow
 	err := row.Scan(&i.Entered, &i.Taken)
 	return i, err
 }

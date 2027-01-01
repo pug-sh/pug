@@ -570,6 +570,7 @@ func TestListDue(t *testing.T) {
 	add(-1, g.project, "3 minutes", "")
 	add(-1, g.project, "3 minutes", "23 hours")
 	add(-1, gone, "", "")
+	g.exec(t, "insert into endpoints (id, project_id, kind, address, target) values ('a name', $1, 'name', 'data.example.com', 'x.names.example.net')", g.project)
 	due, err := ListDue(t.Context(), g.pg)
 	if err != nil {
 		t.Fatal(err)

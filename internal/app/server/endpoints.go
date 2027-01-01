@@ -28,7 +28,11 @@ func newEndpointCheck(ctx context.Context, secret []byte) (coreendpoints.Checker
 	if err != nil {
 		return coreendpoints.Checker{}, nil, err
 	}
-	return coreendpoints.NewChecker(prover, cfg.AllowPrivate), endpointrpc.NewServer(prover, cfg.AllowPrivate), nil
+	checker, err := coreendpoints.NewChecker(prover, cfg)
+	if err != nil {
+		return coreendpoints.Checker{}, nil, err
+	}
+	return checker, endpointrpc.NewServer(prover, cfg.AllowPrivate), nil
 }
 
 type sdkFilesConfig struct {

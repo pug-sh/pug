@@ -108,6 +108,25 @@ func TestRun(t *testing.T) {
 	}
 }
 
+// The server's settings for names are the job's too. Only some of them stop it, as they stop the server, and with all of them it
+// calls proxies as before.
+func TestRunWithNames(t *testing.T) {
+	s, queue := setupStack(t), testutil.SetupNATS(t)
+	t.Setenv("NATS_URL", queue.URL)
+	s.enter(t)
+	t.Setenv("PUG_NAMES_DOMAIN", "names.example.net")
+	if err := Run(t.Context()); err == nil || !strings.Contains(err.Error(), "PUG_NAMES_CLOUDFLARE_ZONE_ID") {
+		t.Errorf("Run = %v, want an error that names the missing setting", err)
+	}
+	s.want(t, 2, "works", false)
+	t.Setenv("PUG_NAMES_CLOUDFLARE_ZONE_ID", "zone")
+	t.Setenv("PUG_NAMES_CLOUDFLARE_API_TOKEN", "token")
+	if err := Run(t.Context()); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	s.want(t, 3, "stopped", true)
+}
+
 // Most servers have no proxy. The job then needs nothing but Postgres, and Settings may say that it runs.
 func TestRunWithoutProxies(t *testing.T) {
 	s := setupStack(t)

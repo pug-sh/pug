@@ -27,8 +27,8 @@ func init() {
 // pugsProxies are the kinds and versions that pug offers. Anybody can send another name, so the counter calls those other.
 var pugsProxies = map[string]bool{"cloudflare/1": true, "cloudfront/1": true, "google-cloud/1": true}
 
-// proxyNotes is told of events that come in through proxies, as *endpoints.Service is.
-type proxyNotes interface {
+// endpointNotes is told of events that come in through proxies or by names, as *endpoints.Service is.
+type endpointNotes interface {
 	EventsCame(ctx context.Context, project *dbread.Project, address, proxy string)
 	UnlistedCame(ctx context.Context, projectID string)
 }
@@ -37,7 +37,7 @@ type proxyNotes interface {
 // the proxy names in a header, instead of the proxy. Anybody can send that header, so it counts only for a project that has
 // a proxy entered, and only with its public key. That key opens the SDK's services alone, so whatever else goes by an
 // address, as the attempts at a shared page's password do, keeps seeing the one that a request really comes from.
-func ProxiedInterceptor(notes proxyNotes) connect.UnaryInterceptorFunc {
+func ProxiedInterceptor(notes endpointNotes) connect.UnaryInterceptorFunc {
 	return func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 			v, badHeader := visitor.FromHeader(req.Header())

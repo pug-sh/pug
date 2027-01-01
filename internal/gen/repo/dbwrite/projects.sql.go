@@ -34,7 +34,7 @@ func (q *Queries) CreateOrphanProjectDeletion(ctx context.Context, arg CreateOrp
 const createProject = `-- name: CreateProject :one
 insert into projects (display_name, id, org_id, reporting_timezone)
 values ($1, $2, $3, $4)
-returning create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme, recording_enabled, recording_share, recording_min_duration_ms, recording_monthly_cap, recording_mask_all_text, recording_triggers, recording_capped, proxies
+returning create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme, recording_enabled, recording_share, recording_min_duration_ms, recording_monthly_cap, recording_mask_all_text, recording_triggers, recording_capped, proxies, names
 `
 
 type CreateProjectParams struct {
@@ -74,6 +74,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		&i.RecordingTriggers,
 		&i.RecordingCapped,
 		&i.Proxies,
+		&i.Names,
 	)
 	return i, err
 }
@@ -86,7 +87,7 @@ with check_admin as (
 insert into projects (display_name, id, org_id, reporting_timezone)
 select $1, $2, $3, $4
 where exists (select 1 from check_admin)
-returning create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme, recording_enabled, recording_share, recording_min_duration_ms, recording_monthly_cap, recording_mask_all_text, recording_triggers, recording_capped, proxies
+returning create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme, recording_enabled, recording_share, recording_min_duration_ms, recording_monthly_cap, recording_mask_all_text, recording_triggers, recording_capped, proxies, names
 `
 
 type CreateProjectAsAdminParams struct {
@@ -127,6 +128,7 @@ func (q *Queries) CreateProjectAsAdmin(ctx context.Context, arg CreateProjectAsA
 		&i.RecordingTriggers,
 		&i.RecordingCapped,
 		&i.Proxies,
+		&i.Names,
 	)
 	return i, err
 }
@@ -205,7 +207,7 @@ func (q *Queries) DeleteInsightSharesByProjectID(ctx context.Context, projectID 
 }
 
 const getAnyProjectByIDForUpdate = `-- name: GetAnyProjectByIDForUpdate :one
-select create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme, recording_enabled, recording_share, recording_min_duration_ms, recording_monthly_cap, recording_mask_all_text, recording_triggers, recording_capped, proxies from projects
+select create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme, recording_enabled, recording_share, recording_min_duration_ms, recording_monthly_cap, recording_mask_all_text, recording_triggers, recording_capped, proxies, names from projects
 where id = $1
 for update
 `
@@ -232,12 +234,13 @@ func (q *Queries) GetAnyProjectByIDForUpdate(ctx context.Context, id string) (Pr
 		&i.RecordingTriggers,
 		&i.RecordingCapped,
 		&i.Proxies,
+		&i.Names,
 	)
 	return i, err
 }
 
 const getProjectByIDForUpdate = `-- name: GetProjectByIDForUpdate :one
-select create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme, recording_enabled, recording_share, recording_min_duration_ms, recording_monthly_cap, recording_mask_all_text, recording_triggers, recording_capped, proxies from projects
+select create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme, recording_enabled, recording_share, recording_min_duration_ms, recording_monthly_cap, recording_mask_all_text, recording_triggers, recording_capped, proxies, names from projects
 where org_id = $1 and id = $2 and deletion_time is null
 for update
 `
@@ -270,6 +273,7 @@ func (q *Queries) GetProjectByIDForUpdate(ctx context.Context, arg GetProjectByI
 		&i.RecordingTriggers,
 		&i.RecordingCapped,
 		&i.Proxies,
+		&i.Names,
 	)
 	return i, err
 }
@@ -289,7 +293,7 @@ const updateFCMServiceJSON = `-- name: UpdateFCMServiceJSON :one
 update projects
 set fcm_service_json = $1
 where org_id = $2 and id = $3 and deletion_time is null
-returning create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme, recording_enabled, recording_share, recording_min_duration_ms, recording_monthly_cap, recording_mask_all_text, recording_triggers, recording_capped, proxies
+returning create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme, recording_enabled, recording_share, recording_min_duration_ms, recording_monthly_cap, recording_mask_all_text, recording_triggers, recording_capped, proxies, names
 `
 
 type UpdateFCMServiceJSONParams struct {
@@ -319,6 +323,7 @@ func (q *Queries) UpdateFCMServiceJSON(ctx context.Context, arg UpdateFCMService
 		&i.RecordingTriggers,
 		&i.RecordingCapped,
 		&i.Proxies,
+		&i.Names,
 	)
 	return i, err
 }
@@ -336,7 +341,7 @@ set display_name              = coalesce($1, display_name),
     recording_mask_all_text   = coalesce($9, recording_mask_all_text),
     recording_triggers        = coalesce($10, recording_triggers)
 where org_id = $11 and id = $12 and deletion_time is null
-returning create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme, recording_enabled, recording_share, recording_min_duration_ms, recording_monthly_cap, recording_mask_all_text, recording_triggers, recording_capped, proxies
+returning create_time, display_name, fcm_service_json, id, org_id, reporting_timezone, update_time, deletion_time, default_theme, recording_enabled, recording_share, recording_min_duration_ms, recording_monthly_cap, recording_mask_all_text, recording_triggers, recording_capped, proxies, names
 `
 
 type UpdateProjectMetaParams struct {
@@ -396,6 +401,7 @@ func (q *Queries) UpdateProjectMeta(ctx context.Context, arg UpdateProjectMetaPa
 		&i.RecordingTriggers,
 		&i.RecordingCapped,
 		&i.Proxies,
+		&i.Names,
 	)
 	return i, err
 }

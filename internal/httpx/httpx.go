@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"context"
 	"net"
 	"net/http"
 	"time"
@@ -21,8 +22,12 @@ const (
 	maxGuardedHeaderBytes = 64 << 10
 )
 
-// Company servers often listen on 8443.
-var guard = ssrf.New(ssrf.WithAnyPort())
+var (
+	// Company servers often listen on 8443.
+	guard = ssrf.New(ssrf.WithAnyPort())
+	// Name servers are asked over UDP, and over TCP when an answer is long.
+	nameServerGuard = ssrf.New(ssrf.WithPorts(53), ssrf.WithNetworks("udp4", "udp6", "tcp4", "tcp6"))
+)
 
 // NewClient returns a client for calling a third party. Its requests carry a
 // span, without which a slow dependency shows up only as an unexplained gap in
@@ -48,6 +53,13 @@ func NewGuardedClient(timeout time.Duration, allowPrivate bool) *http.Client {
 		Timeout:   timeout,
 		Transport: otelhttp.NewTransport(cappedTransport{base: guardedTransport(timeout, allowPrivate)}),
 	}
+}
+
+// DialNameServer connects to a name server that someone outside pug chose. It refuses private, loopback and metadata addresses,
+// and every port but 53.
+func DialNameServer(ctx context.Context, network, address string) (net.Conn, error) {
+	dialer := net.Dialer{Control: nameServerGuard.Safe}
+	return dialer.DialContext(ctx, network, address)
 }
 
 func guardedTransport(timeout time.Duration, allowPrivate bool) *http.Transport {

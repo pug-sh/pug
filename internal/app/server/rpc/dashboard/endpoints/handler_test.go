@@ -43,16 +43,19 @@ type office struct {
 	project, other string            // the shop, and another project of its org
 	tokens         map[string]string // by person
 	lastPass       func() (time.Time, error)
+	names          bool // whether names can be entered
 }
 
-func open(t *testing.T) *office {
+func open(t *testing.T) *office { return openWith(t, coreendpoints.Config{}) }
+
+func openWith(t *testing.T, cfg coreendpoints.Config) *office {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("requires Postgres and Redis")
 	}
 	o := &office{
 		pg: testutil.SetupPostgres(t).PgW, project: xid.New().String(), other: xid.New().String(), tokens: map[string]string{},
-		lastPass: func() (time.Time, error) { return time.Time{}, nil },
+		lastPass: func() (time.Time, error) { return time.Time{}, nil }, names: cfg.NamesDomain != "",
 	}
 	org, key := xid.New().String(), []byte("test key")
 	o.exec(t, "insert into orgs (id, display_name) values ($1, 'Acme')", org)
@@ -93,7 +96,11 @@ func open(t *testing.T) *office {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o.service = coreendpoints.NewService(o.pg, redis, coreprojects.NewService(o.pg, o.pg, repo), coreendpoints.NewChecker(prover, false))
+	checker, err := coreendpoints.NewChecker(prover, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.service = coreendpoints.NewService(o.pg, redis, coreprojects.NewService(o.pg, o.pg, repo), checker)
 	path, handler := endpointsv1connect.NewEndpointsServiceHandler(
 		NewServer(o.service, func(context.Context) (time.Time, error) { return o.lastPass() }), rpc.HandlerOptions(otel, authorizer, coreorgs.NewService(o.pg, o.pg, nil)))
 	mux := http.NewServeMux()
@@ -130,6 +137,13 @@ func (o *office) create(t *testing.T, person, address string) (*endpointsv1.Endp
 	return resp.GetEndpoint(), err
 }
 
+func (o *office) createName(t *testing.T, person, name string) (*endpointsv1.Endpoint, error) {
+	resp, err := ask(t, o, person, o.project, o.client.Create, endpointsv1.CreateRequest_builder{
+		Address: proto.String(name), Kind: endpointsv1.EndpointKind_ENDPOINT_KIND_NAME.Enum(),
+	}.Build())
+	return resp.GetEndpoint(), err
+}
+
 func (o *office) delete(t *testing.T, person, project, id string) error {
 	_, err := ask(t, o, person, project, o.client.Delete, endpointsv1.DeleteRequest_builder{Id: proto.String(id)}.Build())
 	return err
@@ -144,7 +158,9 @@ func (o *office) check(t *testing.T, person, project, id string) (*endpointsv1.E
 func (o *office) wantList(t *testing.T, person string, unlisted bool, want ...*endpointsv1.Endpoint) {
 	t.Helper()
 	got, err := ask(t, o, person, o.project, o.client.List, &endpointsv1.ListRequest{})
-	wanted := endpointsv1.ListResponse_builder{Endpoints: want, UnlistedProxy: proto.Bool(unlisted), RegularChecks: proto.Bool(false)}.Build()
+	wanted := endpointsv1.ListResponse_builder{
+		Endpoints: want, UnlistedProxy: proto.Bool(unlisted), RegularChecks: proto.Bool(false), NamesEnabled: proto.Bool(o.names),
+	}.Build()
 	if err != nil || !proto.Equal(got, wanted) {
 		t.Errorf("the %s lists %v, %v; want %v", person, got, err, wanted)
 	}
@@ -201,7 +217,7 @@ func TestAProxyFromStartToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := endpointsv1.Endpoint_builder{
-		Id: proto.String(created.GetId()), Address: proto.String("www.example.com/data"),
+		Id: proto.String(created.GetId()), Address: proto.String("www.example.com/data"), Kind: endpointsv1.EndpointKind_ENDPOINT_KIND_PROXY.Enum(),
 		State: endpointsv1.EndpointState_ENDPOINT_STATE_WAITING.Enum(), CreateTime: created.GetCreateTime(),
 	}.Build()
 	if created.GetId() == "" || time.Since(created.GetCreateTime().AsTime()).Abs() > time.Minute || !proto.Equal(created, want) {
@@ -223,6 +239,66 @@ func TestAProxyFromStartToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	o.wantList(t, "viewer", false)
+}
+
+// None of this asks Cloudflare, which would be the real one: it hears of a name only from a check.
+func TestANameFromStartToEnd(t *testing.T) {
+	o := openWith(t, coreendpoints.Config{NamesDomain: "names.example.net", NamesZoneID: "zone", NamesToken: "token"})
+	o.wantList(t, "viewer", false)
+	created, err := o.createName(t, "admin", " https://Data.Example.com/ ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := endpointsv1.Endpoint_builder{
+		Id: proto.String(created.GetId()), Address: proto.String("data.example.com"), Kind: endpointsv1.EndpointKind_ENDPOINT_KIND_NAME.Enum(),
+		Target: proto.String(created.GetTarget()), State: endpointsv1.EndpointState_ENDPOINT_STATE_WAITING.Enum(), CreateTime: created.GetCreateTime(),
+	}.Build()
+	if !strings.HasSuffix(created.GetTarget(), ".names.example.net") || !proto.Equal(created, want) {
+		t.Errorf("Create = %v, want %v with a target below names.example.net", created, want)
+	}
+	o.wantList(t, "viewer", false, want)
+
+	failed := time.Now().Add(-time.Minute).Truncate(time.Second)
+	found := func(problem, target string) {
+		o.exec(t, "update endpoints set problem = $2, found_target = $3, problem_time = $4, problem_count = 1 where id = $1", created.GetId(), problem, target, failed)
+	}
+	found("other_target", "shops.example.net")
+	want.SetProblem(endpointsv1.EndpointProblem_ENDPOINT_PROBLEM_OTHER_TARGET)
+	want.SetFoundTarget("shops.example.net")
+	want.SetProblemTime(timestamppb.New(failed))
+	o.wantList(t, "viewer", false, want)
+
+	found("certificate", "")
+	want.SetState(endpointsv1.EndpointState_ENDPOINT_STATE_SECURING)
+	want.SetProblem(endpointsv1.EndpointProblem_ENDPOINT_PROBLEM_CERTIFICATE)
+	want.ClearFoundTarget()
+	o.wantList(t, "viewer", false, want)
+
+	if err := o.delete(t, "admin", o.project, created.GetId()); err != nil {
+		t.Fatal(err)
+	}
+	o.wantList(t, "viewer", false)
+}
+
+func TestNameErrors(t *testing.T) {
+	_, err := open(t).createName(t, "admin", "data.example.com")
+	wantRefusal(t, "a name on a server without them", err, connect.CodeInvalidArgument, "ENDPOINT_ADDRESS_INVALID",
+		"This server runs no names on your domain. Enter the address of a proxy instead, such as www.example.com/data.")
+
+	o := openWith(t, coreendpoints.Config{NamesDomain: "names.example.net", NamesZoneID: "zone", NamesToken: "token"})
+	_, err = o.createName(t, "admin", "example.com")
+	wantRefusal(t, "the domain itself", err, connect.CodeInvalidArgument, "ENDPOINT_ADDRESS_INVALID",
+		"Enter a name below your domain, without a path, such as data.example.com. It can't be one where your site is, such as www.example.com.")
+	o.exec(t, `insert into endpoints (id, project_id, kind, address, target)
+		select lpad(i::text, 20, '0'), $1, 'name', 'n' || i || '.example.com', i || '.names.example.net' from generate_series(1, 10) i`, o.other)
+	_, err = o.createName(t, "admin", "data.example.com")
+	wantRefusal(t, "an 11th", err, connect.CodeFailedPrecondition, "ENDPOINT_LIMIT_REACHED",
+		"Your organization already has 10 names, the most it can have. Delete one to make room.")
+	if _, err = o.createName(t, "admin", "n1.example.com"); err != nil {
+		t.Errorf("a name that another project has: %v", err)
+	}
+	_, err = o.createName(t, "admin", "n1.example.com")
+	wantRefusal(t, "the same again", err, connect.CodeAlreadyExists, "ENDPOINT_TAKEN", "This project already has an endpoint at this address.")
 }
 
 func TestUnlistedProxy(t *testing.T) {
@@ -277,7 +353,7 @@ func TestEndpointErrors(t *testing.T) {
 		select lpad(i::text, 20, '0'), $1, 'proxy', 'www.example.com/' || i from generate_series(2, 20) i`, o.project)
 	_, err = o.create(t, "admin", "shop.example.com/data")
 	wantRefusal(t, "a 21st", err, connect.CodeFailedPrecondition, "ENDPOINT_LIMIT_REACHED",
-		"This project already has 20 endpoints, the most it can have. Delete one to make room.")
+		"This project already has 20 proxies, the most it can have. Delete one to make room.")
 	o.wantUnchanged(t, created)
 }
 
@@ -303,7 +379,8 @@ func TestCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := endpointsv1.Endpoint_builder{
-		Id: proto.String(id), Address: proto.String("127.0.0.1:1/data"), State: endpointsv1.EndpointState_ENDPOINT_STATE_WAITING.Enum(),
+		Id: proto.String(id), Address: proto.String("127.0.0.1:1/data"), Kind: endpointsv1.EndpointKind_ENDPOINT_KIND_PROXY.Enum(),
+		State:   endpointsv1.EndpointState_ENDPOINT_STATE_WAITING.Enum(),
 		Problem: endpointsv1.EndpointProblem_ENDPOINT_PROBLEM_UNREACHABLE.Enum(), ProblemTime: got.GetProblemTime(), CreateTime: got.GetCreateTime(),
 	}.Build()
 	if time.Since(got.GetProblemTime().AsTime()).Abs() > time.Minute || !proto.Equal(got, want) {
@@ -321,6 +398,7 @@ func TestEncode(t *testing.T) {
 	}, now)
 	want := endpointsv1.Endpoint_builder{
 		Id: proto.String("an ID"), Address: proto.String("www.example.com/data"), Proxy: proto.String("cloudflare/1"),
+		Kind:        endpointsv1.EndpointKind_ENDPOINT_KIND_PROXY.Enum(),
 		State:       endpointsv1.EndpointState_ENDPOINT_STATE_BROKEN.Enum(),
 		Problem:     endpointsv1.EndpointProblem_ENDPOINT_PROBLEM_OTHER_ANSWER.Enum(),
 		ProblemTime: timestamppb.New(failed), EventTime: timestamppb.New(event), CreateTime: timestamppb.New(created),
@@ -332,7 +410,7 @@ func TestEncode(t *testing.T) {
 
 // Each state and problem that the contract names has one of ours, and each of ours has a name.
 func TestStatesAndProblemsHaveNames(t *testing.T) {
-	for state := coreendpoints.Waiting; state <= coreendpoints.Broken; state++ {
+	for state := coreendpoints.Waiting; state <= coreendpoints.Securing; state++ {
 		if states[state] == endpointsv1.EndpointState_ENDPOINT_STATE_UNSPECIFIED {
 			t.Errorf("state %d has no name", state)
 		}
@@ -358,10 +436,16 @@ func TestRequestRules(t *testing.T) {
 		msg proto.Message
 		ok  bool
 	}{
-		"an address":              {endpointsv1.CreateRequest_builder{Address: proto.String("www.example.com/data")}.Build(), true},
-		"no address":              {&endpointsv1.CreateRequest{}, false},
-		"an address of 500":       {endpointsv1.CreateRequest_builder{Address: proto.String(strings.Repeat("x", 500))}.Build(), true},
-		"an address of 501":       {endpointsv1.CreateRequest_builder{Address: proto.String(strings.Repeat("x", 501))}.Build(), false},
+		"an address":        {endpointsv1.CreateRequest_builder{Address: proto.String("www.example.com/data")}.Build(), true},
+		"no address":        {&endpointsv1.CreateRequest{}, false},
+		"an address of 500": {endpointsv1.CreateRequest_builder{Address: proto.String(strings.Repeat("x", 500))}.Build(), true},
+		"an address of 501": {endpointsv1.CreateRequest_builder{Address: proto.String(strings.Repeat("x", 501))}.Build(), false},
+		"a name": {endpointsv1.CreateRequest_builder{
+			Address: proto.String("data.example.com"), Kind: endpointsv1.EndpointKind_ENDPOINT_KIND_NAME.Enum(),
+		}.Build(), true},
+		"a kind that nobody knows": {endpointsv1.CreateRequest_builder{
+			Address: proto.String("data.example.com"), Kind: endpointsv1.EndpointKind(3).Enum(),
+		}.Build(), false},
 		"an ID":                   {endpointsv1.DeleteRequest_builder{Id: proto.String(id)}.Build(), true},
 		"no ID":                   {&endpointsv1.DeleteRequest{}, false},
 		"an ID that can't be one": {endpointsv1.DeleteRequest_builder{Id: proto.String(id + "x")}.Build(), false},

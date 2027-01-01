@@ -1,12 +1,16 @@
-# Events through the customer's own site
+# Events through the customer's own site or domain
 
 Status: the header, a project's list of proxies, the check, and the job with its emails are built.
 `internal/visitor`, `internal/core/endpoints`, `dashboard.endpoints.v1.EndpointsService`,
 `public.endpoint.v1.EndpointService`, `internal/app/server/sdkfiles`, `pug cron endpoints`, and
-`ProxiedInterceptor` in `internal/app/server/rpc`. Not yet: the proxies themselves (`pug-sh/proxy`).
+`ProxiedInterceptor` in `internal/app/server/rpc`. So are names on the customer's domain, as far as
+somebody asks for it: entering, checking and deleting one. Not yet: the job's part for names, and the
+proxies themselves (`pug-sh/proxy`).
 
 A shop at www.example.com can run a small proxy at `www.example.com/data` that passes the browser
-SDK's calls on to pug. For a browser and an ad blocker, the site then only talks to itself.
+SDK's calls on to pug. Or it can have pug answer at a name such as `data.example.com`, which takes a
+DNS record and no server ([below](#names-on-the-customers-domain)). For a browser and an ad blocker,
+the site then only talks to itself. Everything up to that part is about proxies.
 
 To pug, every such call comes from the proxy. So everybody would be in the proxy's city, and visitors
 without a cookie would be one if they use the same browser. A proxy at Amazon or Google would make
@@ -193,6 +197,84 @@ sends none.
 
 `ListResponse.regular_checks` says whether the job has run in the last hour. Settings promises an email
 only then.
+
+## Names on the customer's domain
+
+`data.example.com` is a name below the customer's domain, whose `CNAME` record leads to pug. Cloudflare
+takes the calls and gets the certificate (Cloudflare for SaaS), and passes them on to pug. To pug, such a
+call looks like one at its own address, apart from the host. Cloudflare says who the visitor is, so there
+is no header to believe. Whatever is in front of pug has to let all hosts through on the SDKs' paths, and
+should let them through on no other.
+
+It takes three settings: `PUG_NAMES_DOMAIN`, a domain at Cloudflare that is there for nothing else,
+`PUG_NAMES_CLOUDFLARE_ZONE_ID`, and `PUG_NAMES_CLOUDFLARE_API_TOKEN` with the right to edit that zone's
+certificates. A server with none of them has no names: `ListResponse.names_enabled` is false, and
+`Create` refuses one. A server with only some of them doesn't start.
+
+**The record says whose a name is.** For each org, the same name has another target: ten characters made
+from the org's ID and the name, below `PUG_NAMES_DOMAIN`. Two orgs can enter one name, and it is theirs
+to whom the record leads, so nobody can take a name by being first. A target never changes, since it is in
+the customers' DNS. For the same reason, whoever runs pug must never give the domain up.
+
+A name is a row in `endpoints` with that `target`, and is in `projects.names`, as a proxy is in
+`projects.proxies`. An org can have 10, and one that several of its projects have counts once. The domain
+itself can't be one, since no such record can stand there, and neither can a name that starts with `www.`,
+where the site is.
+
+### What the check does
+
+`Check` first looks where the record leads. It asks the domain's own name servers, since others remember
+for a while that there was no record, and then others if those don't answer. Once the record is right, pug
+calls itself by the name, as it does through a proxy. If nobody answers there, it has Cloudflare set the
+name up.
+
+| What it finds | Problem |
+| --- | --- |
+| no record | `NO_RECORD` |
+| a record that leads somewhere else, which is in `found_target` | `OTHER_TARGET` |
+| an address of Cloudflare's. The record is there with the proxy on, so nobody can see where it leads | `PROXIED` |
+| the right record, and Cloudflare has no certificate yet | `CERTIFICATE` |
+| the same, and a `CAA` record of the domain forbids one | `CAA` |
+| the right record, and Cloudflare doesn't take the name | `NAME_REFUSED` |
+| a certificate, and a wrong answer or none | as for a proxy |
+
+With the right record and no right answer yet, the state is `SECURING`. That takes a few minutes. Once pug
+has seen the right record, Cloudflare's proxy may be on.
+
+Pug asks Cloudflare about a name at most once in 30 seconds. A check in between still looks at the record and
+calls pug by the name, so it sees at once when the name works. If it doesn't, the problem is what Cloudflare
+said last. A check while Cloudflare fails says the same, and only pug's log has the failure.
+
+A name that worked becomes `BROKEN` after as many failed checks as a proxy. When its record is gone or
+changed, events don't put that off: they come from visitors who still remember the old one, and soon
+nobody does. If they still come a day later, only the check is wrong. That day, and the number of checks,
+count from the first one that found the record wrong, even if pug's calls had failed before and events
+came all the same.
+
+If no check ever got the right answer, pug can't know that the old record was right. Events may then come by
+another org's record for the same name, and put `BROKEN` off as they do for a proxy.
+
+### What Cloudflare has
+
+`edge_names` has each name that Cloudflare may have, with the target that pug last saw at it. A row goes in
+before Cloudflare hears of the name, and out once Cloudflare has deleted it. So Cloudflare never has a name
+that pug has forgotten.
+
+Whoever asks Cloudflare anything about a name first sets its `next_ask_time` to 30 seconds from now, and until
+then nobody else does. That covers two calls of at most 10 seconds each, which is all that one of them needs.
+So nobody has a name deleted while Cloudflare sets it up, or takes it again while Cloudflare deletes it. A
+lock would do that too, but it would hold a connection to the database while Cloudflare takes its time, and a
+server has only a few. It also goes easy on Cloudflare's limit, which is for all names together: after 1,200
+calls in five minutes, it takes none for five minutes.
+
+Cloudflare deletes a name only if somebody deleted it here, which `drop_time` says, and if no other project
+of the org has it. That `endpoints` has no row for a name is no reason. Otherwise one mistake in that table
+would take down every customer's name at once.
+
+A delete has Cloudflare do so right away. If that fails, takes more than 10 seconds or comes too soon after
+the last question, the endpoint is gone all the same, and the row stays with its `drop_time`. When a whole
+project is deleted, its names stay at Cloudflare. The job will see to both, and it can't yet: until then,
+don't set the three settings where people can delete their data.
 
 ## When an address fails
 

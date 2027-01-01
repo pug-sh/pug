@@ -13,6 +13,15 @@ select count(*) as entered, count(*) filter (where address = @address::text) > 0
 from endpoints
 where project_id = @project_id and kind = @kind;
 
+-- name: RoomForName :one
+-- Whether the project has the name already, and how many other names the live projects of its org have. One that two of them
+-- have counts once.
+select count(distinct e.address) filter (where e.address <> @name::text) as entered,
+  count(*) filter (where e.address = @name::text and e.project_id = @project_id) > 0 as taken
+from endpoints e
+join projects p on p.id = e.project_id
+where e.kind = 'name' and p.org_id = @org_id and p.deletion_time is null;
+
 -- name: ListDueEndpoints :many
 -- The proxies of live projects that a pass has to call, the longest waiting first. A pass every five minutes calls each one,
 -- since the last call is then at least four minutes old. One that has failed for a day is called every hour, and after 30
