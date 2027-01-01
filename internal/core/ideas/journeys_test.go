@@ -51,7 +51,7 @@ func (j *Journeys) everybody(t *testing.T, project string, outcome *ideasv1.Outc
 
 // who is somebody's id as the tests have it.
 func who(j *ideasv1.Journey) string {
-	return cmp.Or(j.GetCookielessVisitor().GetDistinctId(), j.GetProfile().GetExternalId(), j.GetProfile().GetId())
+	return cmp.Or(j.GetProfile().GetExternalId(), j.GetProfile().GetId())
 }
 
 // story says when somebody came, on how many days they came again or how long they took, and what they did.
@@ -145,10 +145,6 @@ func TestWhoCameBack(t *testing.T) {
 		{
 			name: "a bot later",
 			did:  []testutil.Event{sees("ada", at(10, 9, 0), "/"), with(sees("ada", at(18, 9, 0), "/"), autoprop.PropBot, "true")},
-		},
-		{
-			name: "without cookies",
-			did:  []testutil.Event{sees("cookieless-a", at(10, 9, 0), "/"), sees("cookieless-a", at(18, 9, 0), "/")},
 		},
 		{
 			name:     "under another id",
@@ -325,11 +321,6 @@ func TestWhoReachedAnEvent(t *testing.T) {
 			want:     []string{"10 09:00, after 10m0s, search"},
 		},
 		{
-			name: "without cookies",
-			did:  []testutil.Event{sees("cookieless-a", at(10, 9, 0), "/"), acts("cookieless-a", at(10, 9, 10), "signup")},
-			want: []string{"10 09:00, after 10m0s"},
-		},
-		{
 			name: "a bot",
 			did:  []testutil.Event{with(sees("ada", at(10, 9, 0), "/"), autoprop.PropBot, "true"), acts("ada", at(10, 9, 10), "signup")},
 		},
@@ -400,11 +391,10 @@ func TestHowTheyCame(t *testing.T) {
 		acts("nameless", at(10, 9, 0), "app_open"), screen("nameless", " "),
 		sees("address", at(10, 9, 0), "/u/ada@example.com"),
 		from(sees("garbled", at(10, 9, 0), "/"), "Paid Search", "", "caf\xe9", "caf\xe9"),
-		with(with(with(sees("cookieless-a", at(10, 9, 0), "/"), "$country", "India"), "$region", "Karnataka"), "$city", "Bengaluru"),
 		acts("page", at(10, 9, 10), "signup"), acts("screen", at(10, 9, 10), "signup"), acts("nothing", at(10, 9, 10), "signup"),
 		acts("first the app", at(10, 9, 10), "signup"), acts("a link to the app", at(10, 9, 10), "signup"),
 		acts("nameless", at(10, 9, 10), "signup"), acts("address", at(10, 9, 10), "signup"), acts("garbled", at(10, 9, 10), "signup"),
-		acts("cookieless-a", at(10, 9, 10), "signup"), sent, acts("sent by a server", at(10, 9, 10), "signup"),
+		sent, acts("sent by a server", at(10, 9, 10), "signup"),
 	})
 	// A server's events of the very moment they came, which know no session.
 	var atOnce []testutil.Event
@@ -439,7 +429,6 @@ func TestHowTheyCame(t *testing.T) {
 		"nameless":          arrival("", "", "", "", nil),
 		"address":           arrival("", "", "", "", nil),
 		"garbled":           arrival("Paid Search", "", "caf\ufffd", "caf\ufffd", pages("/")),
-		"cookieless-a":      arrival("", "", "", "", pages("/")),
 	} {
 		if !proto.Equal(got[name].GetArrival(), want) {
 			t.Errorf("%s came by %v, want %v", name, got[name].GetArrival(), want)
@@ -455,14 +444,8 @@ func TestHowTheyCame(t *testing.T) {
 	if s := got["sent by a server"].GetSessionId(); s != "" {
 		t.Errorf("without a session it is %s, want none", s)
 	}
-	if p := got["page"].GetProfile(); got["page"].HasCookielessVisitor() || p.GetActivity() == nil {
-		t.Errorf("a visitor with cookies is %v, want who they are with what Profiles sums up", got["page"])
-	}
-	want := ideasv1.CookielessVisitor_builder{
-		DistinctId: proto.String("cookieless-a"), Country: proto.String("India"), Region: proto.String("Karnataka"), City: proto.String("Bengaluru"),
-	}.Build()
-	if got := got["cookieless-a"]; got.HasProfile() || !proto.Equal(got.GetCookielessVisitor(), want) {
-		t.Errorf("a visitor without cookies is %v, want %v", got, want)
+	if got["page"].GetProfile().GetActivity() == nil {
+		t.Errorf("a visitor is %v, want who they are with what Profiles sums up", got["page"])
 	}
 }
 
@@ -567,6 +550,26 @@ func TestJourneysInACrowd(t *testing.T) {
 	}
 }
 
+// Without cookies nobody is singled out, so these visitors only count among the others.
+func TestVisitorsWithoutCookiesAreNeverShown(t *testing.T) {
+	ch := newClickHouse(t)
+	visit := func(who string, day int, did ...string) []testutil.Event {
+		events := []testutil.Event{sees(who, at(day, 9, 0), "/")}
+		for i, kind := range did {
+			events = append(events, acts(who, at(day, 9, i+1), kind))
+		}
+		return events
+	}
+	events := visit("ada", 20, "tour_seen", "greeted", "signup")
+	for i := range mostLookedAt {
+		events = append(events, visit(fmt.Sprint("cookieless-", i), 21, "tour_seen", "signup")...)
+	}
+	got := shows(ch).everybody(t, project(t, ch, events), reaches(does("signup")), at(30, 12, 0))
+	if len(got) != 1 || story(got[0]) != "20 09:00, after 3m0s, greeted" {
+		t.Errorf("there are %d people, want ada alone, without the tour that everybody sees: %v", len(got), got)
+	}
+}
+
 func TestPagesOfJourneys(t *testing.T) {
 	ch := newClickHouse(t)
 	now := at(30, 12, 0)
@@ -627,9 +630,6 @@ func TestJourneysAgreeWithATest(t *testing.T) {
 	var events []testutil.Event
 	for i := range 60 {
 		who := fmt.Sprintf("visitor-%d", i)
-		if i%10 == 0 {
-			who = "cookieless-" + who
-		}
 		for range 1 + r.IntN(8) {
 			when := at([]int{10, 11, 18}[r.IntN(3)], 9, 0).Add(time.Duration(r.IntN(20)) * time.Millisecond)
 			e := acts(who, when, "signup")

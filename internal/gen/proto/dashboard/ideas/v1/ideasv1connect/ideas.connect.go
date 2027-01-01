@@ -70,8 +70,9 @@ type IdeasServiceClient interface {
 	// has too few people for a test. Whoever got there last comes first, so the team itself, a young project's first
 	// visitors, comes at the end. Those who did nothing worth telling come after everybody else. When the outcome is coming
 	// back, those who came back in the second week come before those who did on any other day after their first. It looks at
-	// the last 90 days and stores nothing. It names people, so it takes the right to read profiles as well. It fails with
-	// the reasons of an insight query, and with IDEA_EVENT_INVALID for an outcome with more than 8 KiB of filters.
+	// the last 90 days and stores nothing. It names people, so it takes the right to read profiles as well, and it leaves
+	// out visitors without cookies, whom nobody is to single out. It fails with the reasons of an insight query, and with
+	// IDEA_EVENT_INVALID for an outcome with more than 8 KiB of filters.
 	ListJourneys(context.Context, *connect.Request[v1.ListJourneysRequest]) (*connect.Response[v1.ListJourneysResponse], error)
 }
 
@@ -187,8 +188,9 @@ type IdeasServiceHandler interface {
 	// has too few people for a test. Whoever got there last comes first, so the team itself, a young project's first
 	// visitors, comes at the end. Those who did nothing worth telling come after everybody else. When the outcome is coming
 	// back, those who came back in the second week come before those who did on any other day after their first. It looks at
-	// the last 90 days and stores nothing. It names people, so it takes the right to read profiles as well. It fails with
-	// the reasons of an insight query, and with IDEA_EVENT_INVALID for an outcome with more than 8 KiB of filters.
+	// the last 90 days and stores nothing. It names people, so it takes the right to read profiles as well, and it leaves
+	// out visitors without cookies, whom nobody is to single out. It fails with the reasons of an insight query, and with
+	// IDEA_EVENT_INVALID for an outcome with more than 8 KiB of filters.
 	ListJourneys(context.Context, *connect.Request[v1.ListJourneysRequest]) (*connect.Response[v1.ListJourneysResponse], error)
 }
 

@@ -39,8 +39,9 @@ service IdeasService {
   // has too few people for a test. Whoever got there last comes first, so the team itself, a young project's first
   // visitors, comes at the end. Those who did nothing worth telling come after everybody else. When the outcome is coming
   // back, those who came back in the second week come before those who did on any other day after their first. It looks at
-  // the last 90 days and stores nothing. It names people, so it takes the right to read profiles as well. It fails with
-  // the reasons of an insight query, and with IDEA_EVENT_INVALID for an outcome with more than 8 KiB of filters.
+  // the last 90 days and stores nothing. It names people, so it takes the right to read profiles as well, and it leaves
+  // out visitors without cookies, whom nobody is to single out. It fails with the reasons of an insight query, and with
+  // IDEA_EVENT_INVALID for an outcome with more than 8 KiB of filters.
   rpc ListJourneys(ListJourneysRequest) returns (ListJourneysResponse);
 }
 
@@ -136,7 +137,7 @@ export message ListJourneysRequest {
 }
 
 export message ListJourneysResponse {
-  // Empty when nobody got there.
+  // Empty when nobody got there, or only visitors without cookies.
   repeated Journey journeys = 1;
   // Empty when there is nobody else. All pages together have at most 40 people.
   string next_page_token = 2;
@@ -145,33 +146,21 @@ export message ListJourneysResponse {
 // Journey is how somebody got to an outcome: their first day when it is coming back, and that day until they did it when
 // it is an event.
 export message Journey {
-  oneof visitor {
-    shared.profiles.v1.Profile profile = 1;
-    // Only when the outcome is an event, since pug can't recognize them the next day.
-    CookielessVisitor cookieless_visitor = 2;
-  }
+  shared.profiles.v1.Profile profile = 1;
   // The session they came with. Empty when it is unknown, as when a server sent their page view.
-  string session_id = 3;
+  string session_id = 2;
   // When they came: for the first time, or for the first time that day when the outcome is an event.
-  google.protobuf.Timestamp start_time = 4;
+  google.protobuf.Timestamp start_time = 3;
   // On how many days they came again, in the project's reporting time zone, from 24 hours after start_time on. 0 when the
   // outcome is an event.
-  int32 return_day_count = 5;
+  int32 return_day_count = 4;
   // When they did the event, for the first time ever. Unset when the outcome is coming back.
-  google.protobuf.Timestamp outcome_time = 6;
-  Arrival arrival = 7;
+  google.protobuf.Timestamp outcome_time = 5;
+  Arrival arrival = 6;
   // What they did after they came, at most 4 things, in the order they first did them: those that tell them from other
   // visitors, events of the project's own before buttons, pages and screens. Empty when they did nothing worth telling. A
   // button that an event came with is left out, and so is a page that an event or a pressed button came with.
-  repeated Step steps = 8;
-}
-
-// A visitor without cookies, who has no profile. Without cookies a visitor is another one from midnight UTC on.
-export message CookielessVisitor {
-  string distinct_id = 1;
-  string country = 2;
-  string region = 3;
-  string city = 4;
+  repeated Step steps = 7;
 }
 
 // Arrival is how somebody came.

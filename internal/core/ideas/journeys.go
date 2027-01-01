@@ -84,7 +84,7 @@ func (j *Journeys) List(ctx context.Context, projectID, timezone string, outcome
 			return nil, "", broken(ctx, err)
 		}
 		for _, p := range some {
-			if p.journey.HasVisitor() {
+			if p.journey.HasProfile() {
 				page = append(page, p.journey)
 			}
 		}
@@ -114,9 +114,6 @@ func (j *Journeys) lookUp(ctx context.Context, projectID string, some []*person)
 	g, ctx := errgroup.WithContext(ctx)
 	g.SetLimit(lookups)
 	for _, p := range some {
-		if p.journey.HasVisitor() {
-			continue // without cookies, so there is nobody to look up
-		}
 		g.Go(func() error {
 			profile, err := j.people.GetByID(ctx, projectID, p.id, false)
 			if errors.Is(err, profiles.ErrProfileNotFound) {
@@ -248,7 +245,7 @@ func (s *Service) whoCameBack(ctx context.Context, projectID string, now time.Ti
 }
 
 // whoReached are people who did an event for the first time ever in the last 90 days, on a day on which they had come, each
-// with that day until then. The others are visits before today.
+// with that day until then. The others are visits before today. Visitors without cookies are only among those.
 func (s *Service) whoReached(ctx context.Context, projectID string, event *commonv1.EventFilter, now time.Time) (people []*person, others []stay, err error) {
 	reaches, err := goals.Condition(event, projectID)
 	if err != nil {
@@ -261,7 +258,7 @@ func (s *Service) whoReached(ctx context.Context, projectID string, event *commo
 		With("newest", chq.NewQuery().
 			Select("person", "reached_at").
 			From("reached").
-			Where(chq.Gte("reached_at", from.UnixMilli())).
+			Where(chq.Gte("reached_at", from.UnixMilli()), chq.RawCond("NOT startsWith(person, ?)", cookieless.IDPrefix)).
 			OrderBy("reached_at DESC", "person").
 			Limit(mostLookedAt)).
 		Select("n.person", "n.reached_at", fmt.Sprintf("groupUniqArrayIf(%d)(i.distinct_id, i.distinct_id != '') AS ids", mostIDs+1)).
@@ -470,9 +467,7 @@ func (s *Service) habits(ctx context.Context, projectID string, others []stay) (
 
 // way is how somebody came, and what they did from then on.
 type way struct {
-	// Of the event that they came with.
-	session, country, region, city      string
-	channel, referrer, source, campaign string
+	session, channel, referrer, source, campaign string // of the event that they came with
 
 	landing thing
 	day     []moment
@@ -483,8 +478,7 @@ func (s *Service) ways(ctx context.Context, projectID string, people []*person) 
 	query := things(projectID, stays(people)).
 		Select(
 			"if(kind = 'search', "+chq.PropertyExprAliased("query", "e")+", '') AS term",
-			"if(empty(e.session_id), '', toString(e.session_id))", "e.country", "e.region", "e.city",
-			"e.channel", "e.referrer_domain", "e.utm_source", "e.utm_campaign").
+			"if(empty(e.session_id), '', toString(e.session_id))", "e.channel", "e.referrer_domain", "e.utm_source", "e.utm_campaign").
 		OrderBy("who", "at", "if(has(['"+strings.Join(arrivalKinds, "', '")+"'], kind), 0, 1)", "event").
 		LimitBy(mostOfADay, "who")
 	type row struct {
@@ -499,8 +493,8 @@ func (s *Service) ways(ctx context.Context, projectID string, people []*person) 
 			m    moment
 			with way
 		)
-		if err := rows.Scan(&r.who, &r.at, &r.event, &m.kind, &m.property, &m.value, &m.term, &with.session, &with.country, &with.region, &with.city,
-			&with.channel, &with.referrer, &with.source, &with.campaign); err != nil {
+		if err := rows.Scan(&r.who, &r.at, &r.event, &m.kind, &m.property, &m.value, &m.term,
+			&with.session, &with.channel, &with.referrer, &with.source, &with.campaign); err != nil {
 			return err
 		}
 		if r == before {
@@ -538,11 +532,6 @@ func (w way) journey(p *person, others habits) *ideasv1.Journey {
 		journey.OutcomeTime = timestamppb.New(time.UnixMilli(p.reached))
 	} else {
 		journey.ReturnDayCount = proto.Int32(int32(p.returns))
-	}
-	if strings.HasPrefix(p.id, cookieless.IDPrefix) {
-		journey.CookielessVisitor = ideasv1.CookielessVisitor_builder{
-			DistinctId: &p.id, Country: text(w.country), Region: text(w.region), City: text(w.city),
-		}.Build()
 	}
 	return journey.Build()
 }

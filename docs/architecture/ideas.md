@@ -265,8 +265,9 @@ asked for, which the token says, so nobody is on two of them or on none because 
 After a day a token goes on in the list as it is by then.
 
 **It names people,** so it takes the right to read profiles as well as the one to read ideas, and nothing
-of it goes into logs. A visitor without cookies has no profile, and comes with their id and place instead.
-Whoever was deleted isn't shown, though their events may still be there.
+of it goes into logs. Visitors without cookies are never on the list and only count among the others: that
+mode promises that nobody is singled out. Whoever was deleted isn't shown either, though their events may
+still be there.
 
 Each call reads the events again, since a first day can still be going on. An event needs five queries and
 coming back four, and then each person on the page is looked up. People are found first and their ids put

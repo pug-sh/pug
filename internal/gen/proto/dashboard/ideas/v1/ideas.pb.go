@@ -1055,7 +1055,7 @@ func (x *ListJourneysResponse) ClearNextPageToken() {
 type ListJourneysResponse_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// Empty when nobody got there.
+	// Empty when nobody got there, or only visitors without cookies.
 	Journeys []*Journey
 	// Empty when there is nobody else. All pages together have at most 40 people.
 	NextPageToken *string
@@ -1077,13 +1077,13 @@ func (b0 ListJourneysResponse_builder) Build() *ListJourneysResponse {
 // it is an event.
 type Journey struct {
 	state                     protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Visitor        isJourney_Visitor      `protobuf_oneof:"visitor"`
-	xxx_hidden_SessionId      *string                `protobuf:"bytes,3,opt,name=session_id,json=sessionId"`
-	xxx_hidden_StartTime      *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=start_time,json=startTime"`
-	xxx_hidden_ReturnDayCount int32                  `protobuf:"varint,5,opt,name=return_day_count,json=returnDayCount"`
-	xxx_hidden_OutcomeTime    *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=outcome_time,json=outcomeTime"`
-	xxx_hidden_Arrival        *Arrival               `protobuf:"bytes,7,opt,name=arrival"`
-	xxx_hidden_Steps          *[]*Step               `protobuf:"bytes,8,rep,name=steps"`
+	xxx_hidden_Profile        *v11.Profile           `protobuf:"bytes,1,opt,name=profile"`
+	xxx_hidden_SessionId      *string                `protobuf:"bytes,2,opt,name=session_id,json=sessionId"`
+	xxx_hidden_StartTime      *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=start_time,json=startTime"`
+	xxx_hidden_ReturnDayCount int32                  `protobuf:"varint,4,opt,name=return_day_count,json=returnDayCount"`
+	xxx_hidden_OutcomeTime    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=outcome_time,json=outcomeTime"`
+	xxx_hidden_Arrival        *Arrival               `protobuf:"bytes,6,opt,name=arrival"`
+	xxx_hidden_Steps          *[]*Step               `protobuf:"bytes,7,rep,name=steps"`
 	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
 	XXX_presence              [1]uint32
 	unknownFields             protoimpl.UnknownFields
@@ -1117,18 +1117,7 @@ func (x *Journey) ProtoReflect() protoreflect.Message {
 
 func (x *Journey) GetProfile() *v11.Profile {
 	if x != nil {
-		if x, ok := x.xxx_hidden_Visitor.(*journey_Profile); ok {
-			return x.Profile
-		}
-	}
-	return nil
-}
-
-func (x *Journey) GetCookielessVisitor() *CookielessVisitor {
-	if x != nil {
-		if x, ok := x.xxx_hidden_Visitor.(*journey_CookielessVisitor); ok {
-			return x.CookielessVisitor
-		}
+		return x.xxx_hidden_Profile
 	}
 	return nil
 }
@@ -1181,19 +1170,7 @@ func (x *Journey) GetSteps() []*Step {
 }
 
 func (x *Journey) SetProfile(v *v11.Profile) {
-	if v == nil {
-		x.xxx_hidden_Visitor = nil
-		return
-	}
-	x.xxx_hidden_Visitor = &journey_Profile{v}
-}
-
-func (x *Journey) SetCookielessVisitor(v *CookielessVisitor) {
-	if v == nil {
-		x.xxx_hidden_Visitor = nil
-		return
-	}
-	x.xxx_hidden_Visitor = &journey_CookielessVisitor{v}
+	x.xxx_hidden_Profile = v
 }
 
 func (x *Journey) SetSessionId(v string) {
@@ -1222,27 +1199,11 @@ func (x *Journey) SetSteps(v []*Step) {
 	x.xxx_hidden_Steps = &v
 }
 
-func (x *Journey) HasVisitor() bool {
-	if x == nil {
-		return false
-	}
-	return x.xxx_hidden_Visitor != nil
-}
-
 func (x *Journey) HasProfile() bool {
 	if x == nil {
 		return false
 	}
-	_, ok := x.xxx_hidden_Visitor.(*journey_Profile)
-	return ok
-}
-
-func (x *Journey) HasCookielessVisitor() bool {
-	if x == nil {
-		return false
-	}
-	_, ok := x.xxx_hidden_Visitor.(*journey_CookielessVisitor)
-	return ok
+	return x.xxx_hidden_Profile != nil
 }
 
 func (x *Journey) HasSessionId() bool {
@@ -1280,20 +1241,8 @@ func (x *Journey) HasArrival() bool {
 	return x.xxx_hidden_Arrival != nil
 }
 
-func (x *Journey) ClearVisitor() {
-	x.xxx_hidden_Visitor = nil
-}
-
 func (x *Journey) ClearProfile() {
-	if _, ok := x.xxx_hidden_Visitor.(*journey_Profile); ok {
-		x.xxx_hidden_Visitor = nil
-	}
-}
-
-func (x *Journey) ClearCookielessVisitor() {
-	if _, ok := x.xxx_hidden_Visitor.(*journey_CookielessVisitor); ok {
-		x.xxx_hidden_Visitor = nil
-	}
+	x.xxx_hidden_Profile = nil
 }
 
 func (x *Journey) ClearSessionId() {
@@ -1318,32 +1267,10 @@ func (x *Journey) ClearArrival() {
 	x.xxx_hidden_Arrival = nil
 }
 
-const Journey_Visitor_not_set_case case_Journey_Visitor = 0
-const Journey_Profile_case case_Journey_Visitor = 1
-const Journey_CookielessVisitor_case case_Journey_Visitor = 2
-
-func (x *Journey) WhichVisitor() case_Journey_Visitor {
-	if x == nil {
-		return Journey_Visitor_not_set_case
-	}
-	switch x.xxx_hidden_Visitor.(type) {
-	case *journey_Profile:
-		return Journey_Profile_case
-	case *journey_CookielessVisitor:
-		return Journey_CookielessVisitor_case
-	default:
-		return Journey_Visitor_not_set_case
-	}
-}
-
 type Journey_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// Fields of oneof xxx_hidden_Visitor:
 	Profile *v11.Profile
-	// Only when the outcome is an event, since pug can't recognize them the next day.
-	CookielessVisitor *CookielessVisitor
-	// -- end of xxx_hidden_Visitor
 	// The session they came with. Empty when it is unknown, as when a server sent their page view.
 	SessionId *string
 	// When they came: for the first time, or for the first time that day when the outcome is an event.
@@ -1364,12 +1291,7 @@ func (b0 Journey_builder) Build() *Journey {
 	m0 := &Journey{}
 	b, x := &b0, m0
 	_, _ = b, x
-	if b.Profile != nil {
-		x.xxx_hidden_Visitor = &journey_Profile{b.Profile}
-	}
-	if b.CookielessVisitor != nil {
-		x.xxx_hidden_Visitor = &journey_CookielessVisitor{b.CookielessVisitor}
-	}
+	x.xxx_hidden_Profile = b.Profile
 	if b.SessionId != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
 		x.xxx_hidden_SessionId = b.SessionId
@@ -1382,211 +1304,6 @@ func (b0 Journey_builder) Build() *Journey {
 	x.xxx_hidden_OutcomeTime = b.OutcomeTime
 	x.xxx_hidden_Arrival = b.Arrival
 	x.xxx_hidden_Steps = &b.Steps
-	return m0
-}
-
-type case_Journey_Visitor protoreflect.FieldNumber
-
-func (x case_Journey_Visitor) String() string {
-	md := file_dashboard_ideas_v1_ideas_proto_msgTypes[12].Descriptor()
-	if x == 0 {
-		return "not set"
-	}
-	return protoimpl.X.MessageFieldStringOf(md, protoreflect.FieldNumber(x))
-}
-
-type isJourney_Visitor interface {
-	isJourney_Visitor()
-}
-
-type journey_Profile struct {
-	Profile *v11.Profile `protobuf:"bytes,1,opt,name=profile,oneof"`
-}
-
-type journey_CookielessVisitor struct {
-	// Only when the outcome is an event, since pug can't recognize them the next day.
-	CookielessVisitor *CookielessVisitor `protobuf:"bytes,2,opt,name=cookieless_visitor,json=cookielessVisitor,oneof"`
-}
-
-func (*journey_Profile) isJourney_Visitor() {}
-
-func (*journey_CookielessVisitor) isJourney_Visitor() {}
-
-// A visitor without cookies, who has no profile. Without cookies a visitor is another one from midnight UTC on.
-type CookielessVisitor struct {
-	state                  protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_DistinctId  *string                `protobuf:"bytes,1,opt,name=distinct_id,json=distinctId"`
-	xxx_hidden_Country     *string                `protobuf:"bytes,2,opt,name=country"`
-	xxx_hidden_Region      *string                `protobuf:"bytes,3,opt,name=region"`
-	xxx_hidden_City        *string                `protobuf:"bytes,4,opt,name=city"`
-	XXX_raceDetectHookData protoimpl.RaceDetectHookData
-	XXX_presence           [1]uint32
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
-}
-
-func (x *CookielessVisitor) Reset() {
-	*x = CookielessVisitor{}
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[13]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CookielessVisitor) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CookielessVisitor) ProtoMessage() {}
-
-func (x *CookielessVisitor) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[13]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-func (x *CookielessVisitor) GetDistinctId() string {
-	if x != nil {
-		if x.xxx_hidden_DistinctId != nil {
-			return *x.xxx_hidden_DistinctId
-		}
-		return ""
-	}
-	return ""
-}
-
-func (x *CookielessVisitor) GetCountry() string {
-	if x != nil {
-		if x.xxx_hidden_Country != nil {
-			return *x.xxx_hidden_Country
-		}
-		return ""
-	}
-	return ""
-}
-
-func (x *CookielessVisitor) GetRegion() string {
-	if x != nil {
-		if x.xxx_hidden_Region != nil {
-			return *x.xxx_hidden_Region
-		}
-		return ""
-	}
-	return ""
-}
-
-func (x *CookielessVisitor) GetCity() string {
-	if x != nil {
-		if x.xxx_hidden_City != nil {
-			return *x.xxx_hidden_City
-		}
-		return ""
-	}
-	return ""
-}
-
-func (x *CookielessVisitor) SetDistinctId(v string) {
-	x.xxx_hidden_DistinctId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
-}
-
-func (x *CookielessVisitor) SetCountry(v string) {
-	x.xxx_hidden_Country = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
-}
-
-func (x *CookielessVisitor) SetRegion(v string) {
-	x.xxx_hidden_Region = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
-}
-
-func (x *CookielessVisitor) SetCity(v string) {
-	x.xxx_hidden_City = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
-}
-
-func (x *CookielessVisitor) HasDistinctId() bool {
-	if x == nil {
-		return false
-	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
-}
-
-func (x *CookielessVisitor) HasCountry() bool {
-	if x == nil {
-		return false
-	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
-}
-
-func (x *CookielessVisitor) HasRegion() bool {
-	if x == nil {
-		return false
-	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
-}
-
-func (x *CookielessVisitor) HasCity() bool {
-	if x == nil {
-		return false
-	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
-}
-
-func (x *CookielessVisitor) ClearDistinctId() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
-	x.xxx_hidden_DistinctId = nil
-}
-
-func (x *CookielessVisitor) ClearCountry() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
-	x.xxx_hidden_Country = nil
-}
-
-func (x *CookielessVisitor) ClearRegion() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
-	x.xxx_hidden_Region = nil
-}
-
-func (x *CookielessVisitor) ClearCity() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
-	x.xxx_hidden_City = nil
-}
-
-type CookielessVisitor_builder struct {
-	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
-
-	DistinctId *string
-	Country    *string
-	Region     *string
-	City       *string
-}
-
-func (b0 CookielessVisitor_builder) Build() *CookielessVisitor {
-	m0 := &CookielessVisitor{}
-	b, x := &b0, m0
-	_, _ = b, x
-	if b.DistinctId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
-		x.xxx_hidden_DistinctId = b.DistinctId
-	}
-	if b.Country != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
-		x.xxx_hidden_Country = b.Country
-	}
-	if b.Region != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
-		x.xxx_hidden_Region = b.Region
-	}
-	if b.City != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
-		x.xxx_hidden_City = b.City
-	}
 	return m0
 }
 
@@ -1606,7 +1323,7 @@ type Arrival struct {
 
 func (x *Arrival) Reset() {
 	*x = Arrival{}
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[14]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1618,7 +1335,7 @@ func (x *Arrival) String() string {
 func (*Arrival) ProtoMessage() {}
 
 func (x *Arrival) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[14]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1811,7 +1528,7 @@ type Step struct {
 
 func (x *Step) Reset() {
 	*x = Step{}
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[15]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1823,7 +1540,7 @@ func (x *Step) String() string {
 func (*Step) ProtoMessage() {}
 
 func (x *Step) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[15]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1947,7 +1664,7 @@ type Idea struct {
 
 func (x *Idea) Reset() {
 	*x = Idea{}
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[16]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1959,7 +1676,7 @@ func (x *Idea) String() string {
 func (*Idea) ProtoMessage() {}
 
 func (x *Idea) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[16]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2224,7 +1941,7 @@ type Outcome struct {
 
 func (x *Outcome) Reset() {
 	*x = Outcome{}
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[17]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2236,7 +1953,7 @@ func (x *Outcome) String() string {
 func (*Outcome) ProtoMessage() {}
 
 func (x *Outcome) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[17]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2365,7 +2082,7 @@ func (b0 Outcome_builder) Build() *Outcome {
 type case_Outcome_Kind protoreflect.FieldNumber
 
 func (x case_Outcome_Kind) String() string {
-	md := file_dashboard_ideas_v1_ideas_proto_msgTypes[17].Descriptor()
+	md := file_dashboard_ideas_v1_ideas_proto_msgTypes[16].Descriptor()
 	if x == 0 {
 		return "not set"
 	}
@@ -2401,7 +2118,7 @@ type SecondWeekReturn struct {
 
 func (x *SecondWeekReturn) Reset() {
 	*x = SecondWeekReturn{}
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[18]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2413,7 +2130,7 @@ func (x *SecondWeekReturn) String() string {
 func (*SecondWeekReturn) ProtoMessage() {}
 
 func (x *SecondWeekReturn) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[18]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2448,7 +2165,7 @@ type SameDayEvent struct {
 
 func (x *SameDayEvent) Reset() {
 	*x = SameDayEvent{}
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[19]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2460,7 +2177,7 @@ func (x *SameDayEvent) String() string {
 func (*SameDayEvent) ProtoMessage() {}
 
 func (x *SameDayEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[19]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2533,7 +2250,7 @@ type IdeaTest struct {
 
 func (x *IdeaTest) Reset() {
 	*x = IdeaTest{}
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[20]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2545,7 +2262,7 @@ func (x *IdeaTest) String() string {
 func (*IdeaTest) ProtoMessage() {}
 
 func (x *IdeaTest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[20]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2962,7 +2679,7 @@ type Comparison struct {
 
 func (x *Comparison) Reset() {
 	*x = Comparison{}
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[21]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2974,7 +2691,7 @@ func (x *Comparison) String() string {
 func (*Comparison) ProtoMessage() {}
 
 func (x *Comparison) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[21]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3303,7 +3020,7 @@ type MonthComparison struct {
 
 func (x *MonthComparison) Reset() {
 	*x = MonthComparison{}
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[22]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3315,7 +3032,7 @@ func (x *MonthComparison) String() string {
 func (*MonthComparison) ProtoMessage() {}
 
 func (x *MonthComparison) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[22]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3446,7 +3163,7 @@ type ThirdComparison struct {
 
 func (x *ThirdComparison) Reset() {
 	*x = ThirdComparison{}
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[23]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3458,7 +3175,7 @@ func (x *ThirdComparison) String() string {
 func (*ThirdComparison) ProtoMessage() {}
 
 func (x *ThirdComparison) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[23]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3603,7 +3320,7 @@ type SystemComparison struct {
 
 func (x *SystemComparison) Reset() {
 	*x = SystemComparison{}
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[24]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3615,7 +3332,7 @@ func (x *SystemComparison) String() string {
 func (*SystemComparison) ProtoMessage() {}
 
 func (x *SystemComparison) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[24]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3741,25 +3458,17 @@ const file_dashboard_ideas_v1_ideas_proto_rawDesc = "" +
 	"page_token\x18\x03 \x01(\tB\"\xbaH\x1fr\x1d2\x1b^$|^[0-9]{1,12}_[0-9]{1,2}$R\tpageTokenX\x02\"y\n" +
 	"\x14ListJourneysResponse\x127\n" +
 	"\bjourneys\x18\x01 \x03(\v2\x1b.dashboard.ideas.v1.JourneyR\bjourneys\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"\xd1\x03\n" +
-	"\aJourney\x127\n" +
-	"\aprofile\x18\x01 \x01(\v2\x1b.shared.profiles.v1.ProfileH\x00R\aprofile\x12V\n" +
-	"\x12cookieless_visitor\x18\x02 \x01(\v2%.dashboard.ideas.v1.CookielessVisitorH\x00R\x11cookielessVisitor\x12\x1d\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"\xec\x02\n" +
+	"\aJourney\x125\n" +
+	"\aprofile\x18\x01 \x01(\v2\x1b.shared.profiles.v1.ProfileR\aprofile\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x03 \x01(\tR\tsessionId\x129\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\x129\n" +
 	"\n" +
-	"start_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x12(\n" +
-	"\x10return_day_count\x18\x05 \x01(\x05R\x0ereturnDayCount\x12=\n" +
-	"\foutcome_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\voutcomeTime\x125\n" +
-	"\aarrival\x18\a \x01(\v2\x1b.dashboard.ideas.v1.ArrivalR\aarrival\x12.\n" +
-	"\x05steps\x18\b \x03(\v2\x18.dashboard.ideas.v1.StepR\x05stepsB\t\n" +
-	"\avisitorX\x02\"|\n" +
-	"\x11CookielessVisitor\x12\x1f\n" +
-	"\vdistinct_id\x18\x01 \x01(\tR\n" +
-	"distinctId\x12\x18\n" +
-	"\acountry\x18\x02 \x01(\tR\acountry\x12\x16\n" +
-	"\x06region\x18\x03 \x01(\tR\x06region\x12\x12\n" +
-	"\x04city\x18\x04 \x01(\tR\x04cityX\x02\"\xc2\x01\n" +
+	"start_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x12(\n" +
+	"\x10return_day_count\x18\x04 \x01(\x05R\x0ereturnDayCount\x12=\n" +
+	"\foutcome_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\voutcomeTime\x125\n" +
+	"\aarrival\x18\x06 \x01(\v2\x1b.dashboard.ideas.v1.ArrivalR\aarrival\x12.\n" +
+	"\x05steps\x18\a \x03(\v2\x18.dashboard.ideas.v1.StepR\x05stepsX\x02\"\xc2\x01\n" +
 	"\aArrival\x12\x18\n" +
 	"\achannel\x18\x01 \x01(\tR\achannel\x12'\n" +
 	"\x0freferrer_domain\x18\x02 \x01(\tR\x0ereferrerDomain\x12\x1d\n" +
@@ -3857,7 +3566,7 @@ const file_dashboard_ideas_v1_ideas_proto_rawDesc = "" +
 	"\fListJourneys\x12'.dashboard.ideas.v1.ListJourneysRequest\x1a(.dashboard.ideas.v1.ListJourneysResponseBOZCgithub.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1;ideasv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_ideas_v1_ideas_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_dashboard_ideas_v1_ideas_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_dashboard_ideas_v1_ideas_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_dashboard_ideas_v1_ideas_proto_goTypes = []any{
 	(Verdict)(0),                  // 0: dashboard.ideas.v1.Verdict
 	(*ListRequest)(nil),           // 1: dashboard.ideas.v1.ListRequest
@@ -3873,80 +3582,78 @@ var file_dashboard_ideas_v1_ideas_proto_goTypes = []any{
 	(*ListJourneysRequest)(nil),   // 11: dashboard.ideas.v1.ListJourneysRequest
 	(*ListJourneysResponse)(nil),  // 12: dashboard.ideas.v1.ListJourneysResponse
 	(*Journey)(nil),               // 13: dashboard.ideas.v1.Journey
-	(*CookielessVisitor)(nil),     // 14: dashboard.ideas.v1.CookielessVisitor
-	(*Arrival)(nil),               // 15: dashboard.ideas.v1.Arrival
-	(*Step)(nil),                  // 16: dashboard.ideas.v1.Step
-	(*Idea)(nil),                  // 17: dashboard.ideas.v1.Idea
-	(*Outcome)(nil),               // 18: dashboard.ideas.v1.Outcome
-	(*SecondWeekReturn)(nil),      // 19: dashboard.ideas.v1.SecondWeekReturn
-	(*SameDayEvent)(nil),          // 20: dashboard.ideas.v1.SameDayEvent
-	(*IdeaTest)(nil),              // 21: dashboard.ideas.v1.IdeaTest
-	(*Comparison)(nil),            // 22: dashboard.ideas.v1.Comparison
-	(*MonthComparison)(nil),       // 23: dashboard.ideas.v1.MonthComparison
-	(*ThirdComparison)(nil),       // 24: dashboard.ideas.v1.ThirdComparison
-	(*SystemComparison)(nil),      // 25: dashboard.ideas.v1.SystemComparison
-	(*timestamppb.Timestamp)(nil), // 26: google.protobuf.Timestamp
-	(*v1.EventFilter)(nil),        // 27: common.v1.EventFilter
-	(*v11.Profile)(nil),           // 28: shared.profiles.v1.Profile
+	(*Arrival)(nil),               // 14: dashboard.ideas.v1.Arrival
+	(*Step)(nil),                  // 15: dashboard.ideas.v1.Step
+	(*Idea)(nil),                  // 16: dashboard.ideas.v1.Idea
+	(*Outcome)(nil),               // 17: dashboard.ideas.v1.Outcome
+	(*SecondWeekReturn)(nil),      // 18: dashboard.ideas.v1.SecondWeekReturn
+	(*SameDayEvent)(nil),          // 19: dashboard.ideas.v1.SameDayEvent
+	(*IdeaTest)(nil),              // 20: dashboard.ideas.v1.IdeaTest
+	(*Comparison)(nil),            // 21: dashboard.ideas.v1.Comparison
+	(*MonthComparison)(nil),       // 22: dashboard.ideas.v1.MonthComparison
+	(*ThirdComparison)(nil),       // 23: dashboard.ideas.v1.ThirdComparison
+	(*SystemComparison)(nil),      // 24: dashboard.ideas.v1.SystemComparison
+	(*timestamppb.Timestamp)(nil), // 25: google.protobuf.Timestamp
+	(*v1.EventFilter)(nil),        // 26: common.v1.EventFilter
+	(*v11.Profile)(nil),           // 27: shared.profiles.v1.Profile
 }
 var file_dashboard_ideas_v1_ideas_proto_depIdxs = []int32{
-	17, // 0: dashboard.ideas.v1.ListResponse.ideas:type_name -> dashboard.ideas.v1.Idea
-	26, // 1: dashboard.ideas.v1.ListResponse.nightly_test_time:type_name -> google.protobuf.Timestamp
-	27, // 2: dashboard.ideas.v1.CreateRequest.event:type_name -> common.v1.EventFilter
-	18, // 3: dashboard.ideas.v1.CreateRequest.outcome:type_name -> dashboard.ideas.v1.Outcome
-	17, // 4: dashboard.ideas.v1.CreateResponse.idea:type_name -> dashboard.ideas.v1.Idea
-	17, // 5: dashboard.ideas.v1.UpdateResponse.idea:type_name -> dashboard.ideas.v1.Idea
-	17, // 6: dashboard.ideas.v1.TestResponse.idea:type_name -> dashboard.ideas.v1.Idea
-	18, // 7: dashboard.ideas.v1.ListJourneysRequest.outcome:type_name -> dashboard.ideas.v1.Outcome
+	16, // 0: dashboard.ideas.v1.ListResponse.ideas:type_name -> dashboard.ideas.v1.Idea
+	25, // 1: dashboard.ideas.v1.ListResponse.nightly_test_time:type_name -> google.protobuf.Timestamp
+	26, // 2: dashboard.ideas.v1.CreateRequest.event:type_name -> common.v1.EventFilter
+	17, // 3: dashboard.ideas.v1.CreateRequest.outcome:type_name -> dashboard.ideas.v1.Outcome
+	16, // 4: dashboard.ideas.v1.CreateResponse.idea:type_name -> dashboard.ideas.v1.Idea
+	16, // 5: dashboard.ideas.v1.UpdateResponse.idea:type_name -> dashboard.ideas.v1.Idea
+	16, // 6: dashboard.ideas.v1.TestResponse.idea:type_name -> dashboard.ideas.v1.Idea
+	17, // 7: dashboard.ideas.v1.ListJourneysRequest.outcome:type_name -> dashboard.ideas.v1.Outcome
 	13, // 8: dashboard.ideas.v1.ListJourneysResponse.journeys:type_name -> dashboard.ideas.v1.Journey
-	28, // 9: dashboard.ideas.v1.Journey.profile:type_name -> shared.profiles.v1.Profile
-	14, // 10: dashboard.ideas.v1.Journey.cookieless_visitor:type_name -> dashboard.ideas.v1.CookielessVisitor
-	26, // 11: dashboard.ideas.v1.Journey.start_time:type_name -> google.protobuf.Timestamp
-	26, // 12: dashboard.ideas.v1.Journey.outcome_time:type_name -> google.protobuf.Timestamp
-	15, // 13: dashboard.ideas.v1.Journey.arrival:type_name -> dashboard.ideas.v1.Arrival
-	16, // 14: dashboard.ideas.v1.Journey.steps:type_name -> dashboard.ideas.v1.Step
-	27, // 15: dashboard.ideas.v1.Arrival.landing:type_name -> common.v1.EventFilter
-	27, // 16: dashboard.ideas.v1.Step.event:type_name -> common.v1.EventFilter
-	26, // 17: dashboard.ideas.v1.Step.first_time:type_name -> google.protobuf.Timestamp
-	27, // 18: dashboard.ideas.v1.Idea.event:type_name -> common.v1.EventFilter
-	18, // 19: dashboard.ideas.v1.Idea.outcome:type_name -> dashboard.ideas.v1.Outcome
-	26, // 20: dashboard.ideas.v1.Idea.create_time:type_name -> google.protobuf.Timestamp
-	21, // 21: dashboard.ideas.v1.Idea.test:type_name -> dashboard.ideas.v1.IdeaTest
-	19, // 22: dashboard.ideas.v1.Outcome.second_week_return:type_name -> dashboard.ideas.v1.SecondWeekReturn
-	20, // 23: dashboard.ideas.v1.Outcome.same_day_event:type_name -> dashboard.ideas.v1.SameDayEvent
-	27, // 24: dashboard.ideas.v1.SameDayEvent.event:type_name -> common.v1.EventFilter
-	26, // 25: dashboard.ideas.v1.IdeaTest.test_time:type_name -> google.protobuf.Timestamp
-	0,  // 26: dashboard.ideas.v1.IdeaTest.verdict:type_name -> dashboard.ideas.v1.Verdict
-	22, // 27: dashboard.ideas.v1.IdeaTest.comparison:type_name -> dashboard.ideas.v1.Comparison
-	26, // 28: dashboard.ideas.v1.IdeaTest.comparison_time:type_name -> google.protobuf.Timestamp
-	22, // 29: dashboard.ideas.v1.IdeaTest.later_comparison:type_name -> dashboard.ideas.v1.Comparison
-	22, // 30: dashboard.ideas.v1.IdeaTest.earlier_comparison:type_name -> dashboard.ideas.v1.Comparison
-	26, // 31: dashboard.ideas.v1.IdeaTest.first_arrival_time:type_name -> google.protobuf.Timestamp
-	26, // 32: dashboard.ideas.v1.IdeaTest.counting_start_time:type_name -> google.protobuf.Timestamp
-	26, // 33: dashboard.ideas.v1.Comparison.expected_time:type_name -> google.protobuf.Timestamp
-	23, // 34: dashboard.ideas.v1.Comparison.months:type_name -> dashboard.ideas.v1.MonthComparison
-	24, // 35: dashboard.ideas.v1.Comparison.thirds:type_name -> dashboard.ideas.v1.ThirdComparison
-	25, // 36: dashboard.ideas.v1.Comparison.systems:type_name -> dashboard.ideas.v1.SystemComparison
-	26, // 37: dashboard.ideas.v1.ThirdComparison.start_time:type_name -> google.protobuf.Timestamp
-	26, // 38: dashboard.ideas.v1.ThirdComparison.end_time:type_name -> google.protobuf.Timestamp
-	0,  // 39: dashboard.ideas.v1.SystemComparison.verdict:type_name -> dashboard.ideas.v1.Verdict
-	1,  // 40: dashboard.ideas.v1.IdeasService.List:input_type -> dashboard.ideas.v1.ListRequest
-	3,  // 41: dashboard.ideas.v1.IdeasService.Create:input_type -> dashboard.ideas.v1.CreateRequest
-	5,  // 42: dashboard.ideas.v1.IdeasService.Update:input_type -> dashboard.ideas.v1.UpdateRequest
-	7,  // 43: dashboard.ideas.v1.IdeasService.Delete:input_type -> dashboard.ideas.v1.DeleteRequest
-	9,  // 44: dashboard.ideas.v1.IdeasService.Test:input_type -> dashboard.ideas.v1.TestRequest
-	11, // 45: dashboard.ideas.v1.IdeasService.ListJourneys:input_type -> dashboard.ideas.v1.ListJourneysRequest
-	2,  // 46: dashboard.ideas.v1.IdeasService.List:output_type -> dashboard.ideas.v1.ListResponse
-	4,  // 47: dashboard.ideas.v1.IdeasService.Create:output_type -> dashboard.ideas.v1.CreateResponse
-	6,  // 48: dashboard.ideas.v1.IdeasService.Update:output_type -> dashboard.ideas.v1.UpdateResponse
-	8,  // 49: dashboard.ideas.v1.IdeasService.Delete:output_type -> dashboard.ideas.v1.DeleteResponse
-	10, // 50: dashboard.ideas.v1.IdeasService.Test:output_type -> dashboard.ideas.v1.TestResponse
-	12, // 51: dashboard.ideas.v1.IdeasService.ListJourneys:output_type -> dashboard.ideas.v1.ListJourneysResponse
-	46, // [46:52] is the sub-list for method output_type
-	40, // [40:46] is the sub-list for method input_type
-	40, // [40:40] is the sub-list for extension type_name
-	40, // [40:40] is the sub-list for extension extendee
-	0,  // [0:40] is the sub-list for field type_name
+	27, // 9: dashboard.ideas.v1.Journey.profile:type_name -> shared.profiles.v1.Profile
+	25, // 10: dashboard.ideas.v1.Journey.start_time:type_name -> google.protobuf.Timestamp
+	25, // 11: dashboard.ideas.v1.Journey.outcome_time:type_name -> google.protobuf.Timestamp
+	14, // 12: dashboard.ideas.v1.Journey.arrival:type_name -> dashboard.ideas.v1.Arrival
+	15, // 13: dashboard.ideas.v1.Journey.steps:type_name -> dashboard.ideas.v1.Step
+	26, // 14: dashboard.ideas.v1.Arrival.landing:type_name -> common.v1.EventFilter
+	26, // 15: dashboard.ideas.v1.Step.event:type_name -> common.v1.EventFilter
+	25, // 16: dashboard.ideas.v1.Step.first_time:type_name -> google.protobuf.Timestamp
+	26, // 17: dashboard.ideas.v1.Idea.event:type_name -> common.v1.EventFilter
+	17, // 18: dashboard.ideas.v1.Idea.outcome:type_name -> dashboard.ideas.v1.Outcome
+	25, // 19: dashboard.ideas.v1.Idea.create_time:type_name -> google.protobuf.Timestamp
+	20, // 20: dashboard.ideas.v1.Idea.test:type_name -> dashboard.ideas.v1.IdeaTest
+	18, // 21: dashboard.ideas.v1.Outcome.second_week_return:type_name -> dashboard.ideas.v1.SecondWeekReturn
+	19, // 22: dashboard.ideas.v1.Outcome.same_day_event:type_name -> dashboard.ideas.v1.SameDayEvent
+	26, // 23: dashboard.ideas.v1.SameDayEvent.event:type_name -> common.v1.EventFilter
+	25, // 24: dashboard.ideas.v1.IdeaTest.test_time:type_name -> google.protobuf.Timestamp
+	0,  // 25: dashboard.ideas.v1.IdeaTest.verdict:type_name -> dashboard.ideas.v1.Verdict
+	21, // 26: dashboard.ideas.v1.IdeaTest.comparison:type_name -> dashboard.ideas.v1.Comparison
+	25, // 27: dashboard.ideas.v1.IdeaTest.comparison_time:type_name -> google.protobuf.Timestamp
+	21, // 28: dashboard.ideas.v1.IdeaTest.later_comparison:type_name -> dashboard.ideas.v1.Comparison
+	21, // 29: dashboard.ideas.v1.IdeaTest.earlier_comparison:type_name -> dashboard.ideas.v1.Comparison
+	25, // 30: dashboard.ideas.v1.IdeaTest.first_arrival_time:type_name -> google.protobuf.Timestamp
+	25, // 31: dashboard.ideas.v1.IdeaTest.counting_start_time:type_name -> google.protobuf.Timestamp
+	25, // 32: dashboard.ideas.v1.Comparison.expected_time:type_name -> google.protobuf.Timestamp
+	22, // 33: dashboard.ideas.v1.Comparison.months:type_name -> dashboard.ideas.v1.MonthComparison
+	23, // 34: dashboard.ideas.v1.Comparison.thirds:type_name -> dashboard.ideas.v1.ThirdComparison
+	24, // 35: dashboard.ideas.v1.Comparison.systems:type_name -> dashboard.ideas.v1.SystemComparison
+	25, // 36: dashboard.ideas.v1.ThirdComparison.start_time:type_name -> google.protobuf.Timestamp
+	25, // 37: dashboard.ideas.v1.ThirdComparison.end_time:type_name -> google.protobuf.Timestamp
+	0,  // 38: dashboard.ideas.v1.SystemComparison.verdict:type_name -> dashboard.ideas.v1.Verdict
+	1,  // 39: dashboard.ideas.v1.IdeasService.List:input_type -> dashboard.ideas.v1.ListRequest
+	3,  // 40: dashboard.ideas.v1.IdeasService.Create:input_type -> dashboard.ideas.v1.CreateRequest
+	5,  // 41: dashboard.ideas.v1.IdeasService.Update:input_type -> dashboard.ideas.v1.UpdateRequest
+	7,  // 42: dashboard.ideas.v1.IdeasService.Delete:input_type -> dashboard.ideas.v1.DeleteRequest
+	9,  // 43: dashboard.ideas.v1.IdeasService.Test:input_type -> dashboard.ideas.v1.TestRequest
+	11, // 44: dashboard.ideas.v1.IdeasService.ListJourneys:input_type -> dashboard.ideas.v1.ListJourneysRequest
+	2,  // 45: dashboard.ideas.v1.IdeasService.List:output_type -> dashboard.ideas.v1.ListResponse
+	4,  // 46: dashboard.ideas.v1.IdeasService.Create:output_type -> dashboard.ideas.v1.CreateResponse
+	6,  // 47: dashboard.ideas.v1.IdeasService.Update:output_type -> dashboard.ideas.v1.UpdateResponse
+	8,  // 48: dashboard.ideas.v1.IdeasService.Delete:output_type -> dashboard.ideas.v1.DeleteResponse
+	10, // 49: dashboard.ideas.v1.IdeasService.Test:output_type -> dashboard.ideas.v1.TestResponse
+	12, // 50: dashboard.ideas.v1.IdeasService.ListJourneys:output_type -> dashboard.ideas.v1.ListJourneysResponse
+	45, // [45:51] is the sub-list for method output_type
+	39, // [39:45] is the sub-list for method input_type
+	39, // [39:39] is the sub-list for extension type_name
+	39, // [39:39] is the sub-list for extension extendee
+	0,  // [0:39] is the sub-list for field type_name
 }
 
 func init() { file_dashboard_ideas_v1_ideas_proto_init() }
@@ -3954,11 +3661,7 @@ func file_dashboard_ideas_v1_ideas_proto_init() {
 	if File_dashboard_ideas_v1_ideas_proto != nil {
 		return
 	}
-	file_dashboard_ideas_v1_ideas_proto_msgTypes[12].OneofWrappers = []any{
-		(*journey_Profile)(nil),
-		(*journey_CookielessVisitor)(nil),
-	}
-	file_dashboard_ideas_v1_ideas_proto_msgTypes[17].OneofWrappers = []any{
+	file_dashboard_ideas_v1_ideas_proto_msgTypes[16].OneofWrappers = []any{
 		(*outcome_SecondWeekReturn)(nil),
 		(*outcome_SameDayEvent)(nil),
 	}
@@ -3968,7 +3671,7 @@ func file_dashboard_ideas_v1_ideas_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_dashboard_ideas_v1_ideas_proto_rawDesc), len(file_dashboard_ideas_v1_ideas_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   25,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
