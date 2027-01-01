@@ -123,7 +123,8 @@ func TestAFindBecomesTheProjects(t *testing.T) {
 	signup := reaches(does("signup"))
 	goal := l.goal(t, "Sign up", "signup")
 	l.searches(t, lastNight, signup)
-	found := find(t, l.searched(t, signup), "invite_sent")
+	before := l.searched(t, signup)
+	found := find(t, before, "invite_sent")
 	tries := l.count(t, "select tried_count from ideas where id = $1", found.GetId())
 
 	got := l.create(t, does("invite_sent"), signup)
@@ -140,11 +141,16 @@ func TestAFindBecomesTheProjects(t *testing.T) {
 	if by := l.count(t, "select count(*) from ideas where id = $1 and created_by = $2", got.GetId(), l.person); by != 1 {
 		t.Error("nobody is named as who wrote it down")
 	}
-	// It is in the list now, so it isn't among the finds.
-	for _, f := range l.searched(t, signup).GetFinds() {
+	// It is in the list now, so it isn't among the finds. It was tried all the same, which an idea for something else wasn't.
+	l.create(t, does("invite_sent"), comesBack())
+	search := l.searched(t, signup)
+	for _, f := range search.GetFinds() {
 		if f.GetId() == got.GetId() {
 			t.Errorf("it is still among what pug found: %v", f)
 		}
+	}
+	if n := int64(len(before.GetFinds())); before.GetTriedCount() != n || search.GetTriedCount() != n {
+		t.Errorf("tried %d and then %d things, want %d both times", before.GetTriedCount(), search.GetTriedCount(), n)
 	}
 }
 
@@ -213,6 +219,26 @@ func TestADeletedIdeaStaysTried(t *testing.T) {
 	third := l.create(t, does("help_opened"), signup)
 	if got := l.count(t, "select tried_count from ideas where id = $1", third.GetId()); got != 3 {
 		t.Errorf("without the goal, the project's third idea counts as its %dth", got)
+	}
+}
+
+// The app writes down a page with and without a slash at its path's end, and somebody else perhaps only without. Two goals can
+// have the same event, and then the first one is named.
+func TestAPageHoweverItIsWritten(t *testing.T) {
+	l := newLab(t)
+	page := does("page_view", in("$pathname", "/pricing", "/pricing/"))
+	first, err := l.goals.Create(t.Context(), l.project, "See the prices", page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.goals.Create(t.Context(), l.project, "Look at prices", page); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.create(t, does("page_view", is("$pathname", "/pricing")), comesBack()).GetGoalId(); got != first.ID {
+		t.Errorf("the page is goal %q, want %q", got, first.ID)
+	}
+	if got := l.create(t, does("tour_taken"), reaches(page)).GetOutcomeGoalId(); got != first.ID {
+		t.Errorf("reaching it is goal %q, want %q", got, first.ID)
 	}
 }
 
