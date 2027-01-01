@@ -159,17 +159,18 @@ func (q *Queries) MarkEdgeName(ctx context.Context, arg MarkEdgeNameParams) erro
 const setEndpointCheck = `-- name: SetEndpointCheck :one
 update endpoints
 set problem = $1::text,
-  problem_time = case when $1::text <> '' then coalesce(problem_time, now()) end,
-  problem_count = case when $1::text <> '' then problem_count + 1 else 0 end,
+  problem_time = case when $1::text = '' then null when $2::boolean then now() else coalesce(problem_time, now()) end,
+  problem_count = case when $1::text = '' then 0 when $2::boolean then 1 else problem_count + 1 end,
   answer_time = case when $1::text <> '' then answer_time else now() end,
-  proxy = coalesce(nullif($2::text, ''), proxy),
-  found_target = $3
-where project_id = $4 and id = $5 and check_time = $6
+  proxy = coalesce(nullif($3::text, ''), proxy),
+  found_target = $4
+where project_id = $5 and id = $6 and check_time = $7
 returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time, target, found_target
 `
 
 type SetEndpointCheckParams struct {
 	Problem     string
+	FailsAnew   bool
 	Proxy       string
 	FoundTarget string
 	ProjectID   string
@@ -177,11 +178,13 @@ type SetEndpointCheckParams struct {
 	CheckTime   pgtype.Timestamptz
 }
 
-// Notes what the check that began at check_time found: a problem, or an empty one for the right answer. No row if another
-// has begun since, whose answer is the newer.
+// Notes what the check that began at check_time found: a problem, or an empty one for the right answer. With fails_anew the
+// problem has nothing to do with those before, and counts from now on. No row if another check has begun since, whose answer
+// is the newer.
 func (q *Queries) SetEndpointCheck(ctx context.Context, arg SetEndpointCheckParams) (Endpoint, error) {
 	row := q.db.QueryRow(ctx, setEndpointCheck,
 		arg.Problem,
+		arg.FailsAnew,
 		arg.Proxy,
 		arg.FoundTarget,
 		arg.ProjectID,
@@ -369,16 +372,23 @@ const takeEdgeName = `-- name: TakeEdgeName :execrows
 insert into edge_names (name, target)
 select e.address, e.target from endpoints e
 where e.id = $1
+  and ($2::boolean or exists (select 1 from edge_names n where n.name = e.address and n.target = e.target))
 for key share
 on conflict (name) do update
 set target = excluded.target, drop_time = null
 where edge_names.drop_time is null or edge_names.next_ask_time <= now()
 `
 
+type TakeEdgeNameParams struct {
+	ID          string
+	RecordRight bool
+}
+
 // Notes that the record of an endpoint's name leads to its target, which says whose the name is now, and that the name is
-// needed. No row for an endpoint that somebody deletes meanwhile, and while Cloudflare may be deleting the name.
-func (q *Queries) TakeEdgeName(ctx context.Context, id string) (int64, error) {
-	result, err := q.db.Exec(ctx, takeEdgeName, id)
+// needed. Without record_right pug can't see the record, and takes only a name whose record led there when pug last saw it. No
+// row for an endpoint that somebody deletes meanwhile, and while Cloudflare may be deleting the name.
+func (q *Queries) TakeEdgeName(ctx context.Context, arg TakeEdgeNameParams) (int64, error) {
+	result, err := q.db.Exec(ctx, takeEdgeName, arg.ID, arg.RecordRight)
 	if err != nil {
 		return 0, err
 	}

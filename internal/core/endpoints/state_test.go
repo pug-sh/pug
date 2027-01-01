@@ -93,6 +93,16 @@ func TestState(t *testing.T) {
 		{"a name whose record leads elsewhere, and events come for more than a day", Endpoint{
 			Target: theTarget, EventTime: ago(time.Minute), AnswerTime: ago(26 * time.Hour), Problem: ProblemOtherTarget, ProblemTime: ago(25 * time.Hour), ProblemCount: 300,
 		}, Working},
+		// No call ever got through, and events did.
+		{"a name that only had events, and its record is gone", Endpoint{
+			Target: theTarget, EventTime: ago(time.Hour), Problem: ProblemNoRecord, ProblemTime: ago(50 * time.Minute), ProblemCount: 10,
+		}, Broken},
+		{"a name whose record leads to another org's target, and events come all the same", Endpoint{
+			Target: theTarget, EventTime: ago(time.Minute), Problem: ProblemOtherTarget, ProblemTime: ago(50 * time.Minute), ProblemCount: 10,
+		}, Working},
+		{"none for a day after those", Endpoint{
+			Target: theTarget, EventTime: ago(24 * time.Hour), Problem: ProblemOtherTarget, ProblemTime: ago(25 * time.Hour), ProblemCount: 300,
+		}, Broken},
 	} {
 		if got := tc.e.State(now); got != tc.want {
 			t.Errorf("%s: state = %d, want %d", tc.name, got, tc.want)

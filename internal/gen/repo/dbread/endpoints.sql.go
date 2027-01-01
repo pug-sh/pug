@@ -45,23 +45,6 @@ func (q *Queries) GetEndpoint(ctx context.Context, arg GetEndpointParams) (Endpo
 	return i, err
 }
 
-const hasEdgeName = `-- name: HasEdgeName :one
-select exists (select 1 from edge_names where name = $1 and target = $2)
-`
-
-type HasEdgeNameParams struct {
-	Name   string
-	Target string
-}
-
-// Whether the name's record led to target when pug last saw it.
-func (q *Queries) HasEdgeName(ctx context.Context, arg HasEdgeNameParams) (bool, error) {
-	row := q.db.QueryRow(ctx, hasEdgeName, arg.Name, arg.Target)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const listDueEndpoints = `-- name: ListDueEndpoints :many
 select e.id, e.project_id, p.org_id
 from endpoints e

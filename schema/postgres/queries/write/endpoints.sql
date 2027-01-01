@@ -36,12 +36,13 @@ where project_id = @project_id and id = @id and (check_time is null or check_tim
 returning *;
 
 -- name: SetEndpointCheck :one
--- Notes what the check that began at check_time found: a problem, or an empty one for the right answer. No row if another
--- has begun since, whose answer is the newer.
+-- Notes what the check that began at check_time found: a problem, or an empty one for the right answer. With fails_anew the
+-- problem has nothing to do with those before, and counts from now on. No row if another check has begun since, whose answer
+-- is the newer.
 update endpoints
 set problem = @problem::text,
-  problem_time = case when @problem::text <> '' then coalesce(problem_time, now()) end,
-  problem_count = case when @problem::text <> '' then problem_count + 1 else 0 end,
+  problem_time = case when @problem::text = '' then null when @fails_anew::boolean then now() else coalesce(problem_time, now()) end,
+  problem_count = case when @problem::text = '' then 0 when @fails_anew::boolean then 1 else problem_count + 1 end,
   answer_time = case when @problem::text <> '' then answer_time else now() end,
   proxy = coalesce(nullif(@proxy::text, ''), proxy),
   found_target = @found_target
@@ -71,10 +72,12 @@ where project_id = @project_id and address = @address
 
 -- name: TakeEdgeName :execrows
 -- Notes that the record of an endpoint's name leads to its target, which says whose the name is now, and that the name is
--- needed. No row for an endpoint that somebody deletes meanwhile, and while Cloudflare may be deleting the name.
+-- needed. Without record_right pug can't see the record, and takes only a name whose record led there when pug last saw it. No
+-- row for an endpoint that somebody deletes meanwhile, and while Cloudflare may be deleting the name.
 insert into edge_names (name, target)
 select e.address, e.target from endpoints e
 where e.id = @id
+  and (@record_right::boolean or exists (select 1 from edge_names n where n.name = e.address and n.target = e.target))
 for key share
 on conflict (name) do update
 set target = excluded.target, drop_time = null

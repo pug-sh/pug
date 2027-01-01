@@ -247,7 +247,12 @@ said last. A check while Cloudflare fails says the same, and only pug's log has 
 
 A name that worked becomes `BROKEN` after as many failed checks as a proxy. When its record is gone or
 changed, events don't put that off: they come from visitors who still remember the old one, and soon
-nobody does. If they still come a day later, only the check is wrong.
+nobody does. If they still come a day later, only the check is wrong. That day, and the number of checks,
+count from the first one that found the record wrong, even if pug's calls had failed before and events
+came all the same.
+
+If no check ever got the right answer, pug can't know that the old record was right. Events may then come by
+another org's record for the same name, and put `BROKEN` off as they do for a proxy.
 
 ### What Cloudflare has
 

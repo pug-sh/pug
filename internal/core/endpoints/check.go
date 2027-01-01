@@ -180,12 +180,13 @@ func (s *Service) check(ctx context.Context, projectID, id string) (Endpoint, er
 	if err != nil {
 		return Endpoint{}, fmt.Errorf("start the check of endpoint %s: %w", id, err)
 	}
+	e := decode(dbread.Endpoint(due))
 	var out outcome
 	if due.Kind == kindName {
 		if !s.RunsNames() {
-			return decode(dbread.Endpoint(due)), nil
+			return e, nil
 		}
-		out, err = s.checker.checkName(ctx, s.pg, decode(dbread.Endpoint(due)))
+		out, err = s.checker.checkName(ctx, s.pg, e)
 		if errors.Is(err, errCloudflare) { // nobody else can do anything about that
 			recordFailure(ctx, "check", err)
 			err = nil
@@ -197,7 +198,8 @@ func (s *Service) check(ctx context.Context, projectID, id string) (Endpoint, er
 		return Endpoint{}, fmt.Errorf("check endpoint %s: %w", id, err)
 	}
 	row, err := s.write.SetEndpointCheck(ctx, dbwrite.SetEndpointCheckParams{
-		Problem: string(out.problem), Proxy: out.proxy, FoundTarget: out.foundTarget, ProjectID: projectID, ID: id, CheckTime: due.CheckTime,
+		Problem: string(out.problem), FailsAnew: e.failsAnew(out.problem, time.Now()), Proxy: out.proxy, FoundTarget: out.foundTarget,
+		ProjectID: projectID, ID: id, CheckTime: due.CheckTime,
 	})
 	if errors.Is(err, pgx.ErrNoRows) { // another check has begun since, or the endpoint is gone
 		return s.get(ctx, projectID, id)

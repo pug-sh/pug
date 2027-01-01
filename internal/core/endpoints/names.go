@@ -106,27 +106,20 @@ func (c Checker) checkName(ctx context.Context, pg *pgxpool.Pool, e Endpoint) (o
 		return outcome{}, err
 	}
 	recordRight := problem == ""
-	switch {
-	case recordRight:
-		// Before Cloudflare hears of the name, so that pug never forgets to have it deleted.
-		taken, err := write.TakeEdgeName(ctx, e.ID)
-		if err != nil {
-			return outcome{}, fmt.Errorf("take a name: %w", err)
-		}
-		if taken == 0 { // what still answers there may be gone in a moment
-			return outcome{problem: e.lastKnown(ProblemCertificate)}, nil
-		}
-	case problem == ProblemProxied:
-		// Once the name works, Cloudflare's proxy may be on. Where the record leads pug can only know from before.
-		known, err := dbread.New(pg).HasEdgeName(ctx, dbread.HasEdgeNameParams{Name: e.Address, Target: e.Target})
-		if err != nil {
-			return outcome{}, fmt.Errorf("look whose a name was: %w", err)
-		}
-		if !known {
-			return outcome{problem: problem}, nil
-		}
-	default:
+	// Once the name works, Cloudflare's proxy may be on. Where the record leads pug can only know from before.
+	if !recordRight && problem != ProblemProxied {
 		return outcome{problem: problem, foundTarget: found}, nil
+	}
+	// Before Cloudflare hears of the name, so that pug never forgets to have it deleted.
+	taken, err := write.TakeEdgeName(ctx, dbwrite.TakeEdgeNameParams{ID: e.ID, RecordRight: recordRight})
+	if err != nil {
+		return outcome{}, fmt.Errorf("take a name: %w", err)
+	}
+	if taken == 0 { // what still answers there may be gone in a moment
+		if recordRight {
+			problem = e.lastKnown(ProblemCertificate)
+		}
+		return outcome{problem: problem}, nil
 	}
 	problem, _, err = c.call(ctx, e.Address)
 	// Nobody has to pass the visitor on, since the calls come from Cloudflare.

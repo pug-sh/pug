@@ -59,8 +59,20 @@ func (e Endpoint) works(now time.Time) bool {
 // through. Before that, the events may be from visitors who still find a site at the place from which it moved.
 func (e Endpoint) callsMislead() bool { return e.EventTime.Sub(e.ProblemTime) >= eventsLast }
 
-// State goes by events before calls: a site can refuse pug's calls and still let every visitor through. Only when a name's
-// record has changed do events say little, since visitors who remember the old one go on sending them for a while.
+// eventsMislead reports whether events say nothing about a name whose record has changed: visitors who remember the old one go
+// on sending them for a while. If no check ever got an answer, the old one may never have been right either: another org's may be
+// there, by which this one's events come too.
+func (e Endpoint) eventsMislead() bool {
+	return e.Problem.inDNS() && !e.AnswerTime.IsZero() && !e.callsMislead()
+}
+
+// failsAnew reports whether found, which a check finds now, has nothing to do with what the checks before found: a name's record
+// is wrong, and events had shown until now that only pug's calls failed.
+func (e Endpoint) failsAnew(found Problem, now time.Time) bool {
+	return found.inDNS() && !e.Problem.inDNS() && e.works(now) && e.EventTime.After(e.ProblemTime)
+}
+
+// State goes by events before calls: a site can refuse pug's calls and still let every visitor through.
 func (e Endpoint) State(now time.Time) State {
 	if e.AnswerTime.IsZero() && e.EventTime.IsZero() {
 		if e.Target != "" && e.Problem != "" && !e.Problem.inDNS() {
@@ -68,9 +80,10 @@ func (e Endpoint) State(now time.Time) State {
 		}
 		return Waiting
 	}
-	failing := e.ProblemCount >= failuresInARow && now.Sub(e.ProblemTime) >= failuresLast && !e.AnswerTime.IsZero()
+	// Pug sees a name's record without a call. Calls that never got through say nothing.
+	failing := e.ProblemCount >= failuresInARow && now.Sub(e.ProblemTime) >= failuresLast && (!e.AnswerTime.IsZero() || e.Problem.inDNS())
 	switch {
-	case e.Problem.certain() || failing && (e.EventTime.Before(e.ProblemTime) || e.Problem.inDNS() && !e.callsMislead()):
+	case e.Problem.certain() || failing && (e.EventTime.Before(e.ProblemTime) || e.eventsMislead()):
 		return Broken
 	case e.EventTime.IsZero():
 		return Ready

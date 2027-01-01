@@ -22,10 +22,6 @@ from endpoints e
 join projects p on p.id = e.project_id
 where e.kind = 'name' and p.org_id = @org_id and p.deletion_time is null;
 
--- name: HasEdgeName :one
--- Whether the name's record led to target when pug last saw it.
-select exists (select 1 from edge_names where name = @name and target = @target);
-
 -- name: ListDueEndpoints :many
 -- The proxies of live projects that a pass has to call, the longest waiting first. A pass every five minutes calls each one,
 -- since the last call is then at least four minutes old. One that has failed for a day is called every hour, and after 30

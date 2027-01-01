@@ -703,34 +703,88 @@ func TestCheckNameWhileItIsSetUp(t *testing.T) {
 
 // Another project enters the name while Cloudflare deletes it. Its check mustn't find working what is gone a moment later.
 func TestCheckNameWhileItIsDropped(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		proxied bool    // since the name worked, so that pug can't see its record any more
+		problem Problem // what a check finds, both meanwhile and afterwards
+		methods string  // what the one afterwards asks Cloudflare for
+		names   []string
+	}{
+		{"its record is there to see", false, ProblemCertificate, "GET POST", []string{theName}},
+		{"its record is proxied", true, ProblemProxied, "", nil}, // nobody can see that it still leads here
+	} {
+		i := newInternet(t)
+		old, other := i.createName(t, i.project, theName), i.of(t, i.other)
+		i.dns.has(theName + " CNAME " + old.Target)
+		i.check(t, old)
+		i.cloudflare.has(theName, "active", "active")
+		if tc.proxied {
+			i.dns.has(theName + " A 104.16.1.1")
+		}
+		i.later(t)
+		calls := i.site.calls.Load()
+		var again Endpoint
+		i.cloudflare.before(http.MethodDelete, func() {
+			var err error
+			if again, err = i.CreateName(t.Context(), other, i.customer, theName); err != nil {
+				t.Errorf("%s: enter the name again: %v", tc.name, err)
+			}
+			if got, err := i.Check(t.Context(), i.other, i.customer, again.ID); got.Problem != tc.problem || err != nil {
+				t.Errorf("%s: a check meanwhile found %q, %v; want %q", tc.name, got.Problem, err, tc.problem)
+			}
+		})
+		if err := i.Delete(t.Context(), i.project, old.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, names := i.cloudflare.took(); len(names) != 0 || len(i.edge(t)) != 0 || i.site.calls.Load() != calls {
+			t.Errorf("%s: Cloudflare has %v and the edge %v, and the name was called %d times, want none of it", tc.name, names, i.edge(t), i.site.calls.Load()-calls)
+		}
+		if got := i.check(t, again); got.Problem != tc.problem {
+			t.Errorf("%s: the next check found %q, want %q, since Cloudflare has to begin anew", tc.name, got.Problem, tc.problem)
+		}
+		methods, names := i.cloudflare.took()
+		if edge := i.edge(t); methods != tc.methods || !slices.Equal(names, tc.names) || len(edge) != len(tc.names) {
+			t.Errorf("%s: after %q Cloudflare has %v and the edge %v, want %v in both after %q", tc.name, methods, names, edge, tc.names, tc.methods)
+		}
+	}
+}
+
+// The customer's own Cloudflare may refuse pug's calls for days and let every visitor through. When the record then goes, that
+// is a failure of its own. To one that had stopped the name before, it only adds.
+func TestCheckNameWhoseRecordGoes(t *testing.T) {
 	i := newInternet(t)
-	old, other := i.createName(t, i.project, theName), i.of(t, i.other)
-	i.dns.has(theName + " CNAME " + old.Target)
-	i.check(t, old)
-	i.cloudflare.has(theName, "active", "active")
-	i.later(t)
-	calls := i.site.calls.Load()
-	var again Endpoint
-	i.cloudflare.before(http.MethodDelete, func() {
-		var err error
-		if again, err = i.CreateName(t.Context(), other, i.customer, theName); err != nil {
-			t.Errorf("enter the name again: %v", err)
+	e := i.createName(t, i.project, theName)
+	const day = 24 * time.Hour
+	for _, tc := range []struct {
+		name string
+		// What pug knows about the name, which worked three days ago: its problem, for how long, how often found, and when the
+		// last event came.
+		before    Problem
+		lasts     time.Duration
+		count     int
+		event     time.Duration
+		record    string
+		problem   Problem
+		wantLasts time.Duration
+		wantCount int
+		state     State
+	}{
+		{"nothing was wrong", "", 0, 0, 0, "", ProblemNoRecord, 0, 1, Working},
+		{"the calls failed for two days, and events came", ProblemRefused, 2 * day, 500, 0, "", ProblemNoRecord, 0, 1, Working},
+		{"ten minutes later, and events still come", ProblemNoRecord, 10 * time.Minute, 2, 0, "", ProblemNoRecord, 10 * time.Minute, 3, Broken},
+		{"the calls have just begun to fail, and no event came since", ProblemUnreachable, 10 * time.Minute, 2, time.Hour, "", ProblemNoRecord, 10 * time.Minute, 3, Broken},
+		{"it stopped two days ago, and the last visitors are gone", ProblemUnreachable, 2 * day, 500, 47 * time.Hour, "", ProblemNoRecord, 2 * day, 501, Broken},
+		{"the record stays, and only the calls go on failing", ProblemCertificate, 2 * day, 500, 0, theName + " CNAME " + e.Target, ProblemCertificate, 2 * day, 501, Working},
+	} {
+		i.exec(t, `update endpoints set answer_time = now() - interval '3 days', event_time = now() - make_interval(secs => $1), problem = $2,
+			problem_time = case when $2 <> '' then now() - make_interval(secs => $3) end, problem_count = $4`, tc.event.Seconds(), string(tc.before), tc.lasts.Seconds(), tc.count)
+		i.dns.has(tc.record)
+		got := i.check(t, e)
+		lasts, state := time.Since(got.ProblemTime).Round(time.Minute), got.State(time.Now())
+		if got.Problem != tc.problem || lasts != tc.wantLasts || got.ProblemCount != tc.wantCount || state != tc.state {
+			t.Errorf("%s: %q for %s, found %d times, state %d; want %q for %s, %d times, state %d",
+				tc.name, got.Problem, lasts, got.ProblemCount, state, tc.problem, tc.wantLasts, tc.wantCount, tc.state)
 		}
-		if got, err := i.Check(t.Context(), i.other, i.customer, again.ID); got.Problem != ProblemCertificate || err != nil {
-			t.Errorf("a check meanwhile found %q, %v; want %q", got.Problem, err, ProblemCertificate)
-		}
-	})
-	if err := i.Delete(t.Context(), i.project, old.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, names := i.cloudflare.took(); len(names) != 0 || len(i.edge(t)) != 0 || i.site.calls.Load() != calls {
-		t.Errorf("Cloudflare has %v and the edge %v, and the name was called %d times, want none of it", names, i.edge(t), i.site.calls.Load()-calls)
-	}
-	if got := i.check(t, again); got.Problem != ProblemCertificate {
-		t.Errorf("the next check found %q, want %q, since Cloudflare has to begin anew", got.Problem, ProblemCertificate)
-	}
-	if methods, names := i.cloudflare.took(); methods != "GET POST" || !slices.Equal(names, []string{theName}) || !slices.Equal(i.edge(t), []string{theName + " for " + old.Target}) {
-		t.Errorf("after %q Cloudflare has %v and the edge %v, want the name in both after GET POST", methods, names, i.edge(t))
 	}
 }
 
