@@ -309,6 +309,27 @@ func TestGoalPage(t *testing.T) {
 	}
 }
 
+func TestComesByItself(t *testing.T) {
+	ch := newClickHouse(t)
+	want := []string{
+		"heartbeat", "video_heartbeat", "user_engagement", "pageEngaged", "foreground_time", "app_background", "active_time", "time-spent", "session_start",
+		"sessionEnded", "pageview", "PageViewed", "Screen_Views",
+	}
+	kinds := append([]string{
+		"invite_sent", "pricing_page_viewed", "session_booked", "workout_session_started", "background_changed", "remove_background",
+		"best_time_picked", "page_shared", "engagement_ring_viewed",
+	}, want...)
+	got := matched(t, ch, chq.NewQuery().
+		Select("kind").
+		From("(SELECT arrayJoin(['"+strings.Join(kinds, "', '")+"']) AS kind)").
+		Where(ComesByItself("kind")))
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("kinds that come by themselves = %v, want %v", got, want)
+	}
+}
+
 // matched returns the one string column of q's rows.
 func matched(t *testing.T, ch driver.Conn, q *chq.Query) []string {
 	t.Helper()

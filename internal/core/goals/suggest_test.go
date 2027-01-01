@@ -202,6 +202,40 @@ func TestSuggestedNamesDiffer(t *testing.T) {
 	}
 }
 
+func TestEventFor(t *testing.T) {
+	const auto, custom = commonv1.PropertySource_PROPERTY_SOURCE_AUTO, commonv1.PropertySource_PROPERTY_SOURCE_CUSTOM
+	on := func(kind string, filter commonv1.PropertyFilter_builder) *commonv1.EventFilter {
+		return commonv1.EventFilter_builder{Kind: &kind, Filters: []*commonv1.PropertyFilter{filter.Build()}}.Build()
+	}
+	page := func(paths ...string) *commonv1.EventFilter {
+		return on("page_view", commonv1.PropertyFilter_builder{
+			Property: proto.String("$pathname"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_IN.Enum(), Values: paths, Source: auto.Enum(),
+		})
+	}
+	with := func(kind, property, value string) *commonv1.EventFilter {
+		return on(kind, commonv1.PropertyFilter_builder{
+			Property: &property, Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: &value, Source: custom.Enum(),
+		})
+	}
+	for _, c := range []struct {
+		name                  string
+		kind, property, value string
+		want                  *commonv1.EventFilter
+	}{
+		{"a page", "page_view", "$pathname", "/pricing", page("/pricing", "/pricing/")},
+		{"a page as its path ends with a slash", "page_view", "$pathname", "/pricing/", page("/pricing", "/pricing/")},
+		{"the home page", "page_view", "$pathname", "/", page("/")},
+		{"a button", "click", "text", "Start free", with("click", "text", "Start free")},
+		{"a screen", "screen_view", "screenName", "Home", with("screen_view", "screenName", "Home")},
+		{"any other event", "invite_sent", "", "", commonv1.EventFilter_builder{Kind: proto.String("invite_sent")}.Build()},
+	} {
+		got := EventFor(c.kind, c.property, c.value)
+		if err := protovalidate.Validate(got); err != nil || !proto.Equal(got, c.want) {
+			t.Errorf("%s is %v, %v, want %v", c.name, got, err, c.want)
+		}
+	}
+}
+
 // A path can be as long as a filter's value, which leaves no room for a slash at its end.
 func TestSuggestedPageWithALongPath(t *testing.T) {
 	for length, want := range map[int]int{1023: 2, 1024: 1} {
