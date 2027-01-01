@@ -352,7 +352,7 @@ func (s *Service) visits(ctx context.Context, projectID string, now time.Time) (
 			Where(
 				chq.Eq("e.project_id", projectID),
 				chq.BotFilter(false, "e"),
-				chq.RawCond("NOT e.passive"),
+				chq.Active("e"),
 				chq.Gte("e.occur_time", midnight(now, recently)),
 				chq.Lt("e.occur_time", midnight(now, 0)),
 				storedBefore(now),
@@ -426,7 +426,7 @@ func during(projectID string, stays []stay, now time.Time) *chq.Query {
 		Where(
 			chq.Eq("e.project_id", projectID),
 			chq.BotFilter(false, "e"),
-			chq.RawCond("NOT e.passive"),
+			chq.Active("e"),
 			chq.Gte("e.occur_time", time.UnixMilli(slices.Min(since))),
 			chq.Lt("e.occur_time", time.UnixMilli(slices.Max(until))),
 			storedBefore(now),
