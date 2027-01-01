@@ -209,8 +209,9 @@ func (s *Service) whoCameBack(ctx context.Context, projectID string, now time.Ti
 				profiles.IdentityUserKeyExpr()+" AS person",
 				fmt.Sprintf("groupUniqArray(%d)(e.distinct_id) AS ids", mostIDs+1),
 				"toUnixTimestamp64Milli(minMerge(e.first_seen_state)) AS first_seen",
-				"toUnixTimestamp64Milli(maxMerge(e.last_seen_state)) AS last_seen").
-			SelectExpr("multiIf(last_seen - first_seen >= ?, 2, last_seen - first_seen >= ?, 1, 0) AS lasted",
+				"toUnixTimestamp64Milli(maxMerge(e.last_active_state)) AS last_seen").
+			// Whoever was active in one session alone never came back, however long before it something came to them.
+			SelectExpr("multiIf(uniqMerge(e.active_sessions_state) < 2, 0, last_seen - first_seen >= ?, 2, last_seen - first_seen >= ?, 1, 0) AS lasted",
 				(7*day).Milliseconds(), day.Milliseconds()).
 			From(profiles.IdentityJoined("distinct_id_activity_states")).
 			Where(chq.Eq("e.project_id", projectID), chq.Eq("e.bot", 0)).
@@ -266,8 +267,11 @@ func (s *Service) whoReached(ctx context.Context, projectID string, event *commo
 	}
 	from := midnight(now, firstLook)
 	query := profiles.WithIdentityUnion(chq.NewQuery(), projectID)
+	// A page that opened by itself is neither what somebody landed on nor what they went to. Any other event that comes by
+	// itself, such as a payment, is the outcome that was asked for.
 	question{projectID: projectID, window: window{from, now}, outcome: event, reaches: reaches}.addReached(query,
-		chq.RawCond("NOT startsWith(e.distinct_id, ?)", cookieless.IDPrefix), storedBefore(now))
+		chq.RawCond("NOT startsWith(e.distinct_id, ?)", cookieless.IDPrefix), storedBefore(now),
+		chq.When(slices.Contains(arrivalKinds, event.GetKind()), chq.RawCond("NOT e.passive")))
 	query.
 		With("newest", chq.NewQuery().
 			Select("person", "reached_at").
@@ -352,6 +356,7 @@ func (s *Service) visits(ctx context.Context, projectID string, now time.Time) (
 			Where(
 				chq.Eq("e.project_id", projectID),
 				chq.BotFilter(false, "e"),
+				chq.RawCond("NOT e.passive"),
 				chq.Gte("e.occur_time", midnight(now, recently)),
 				chq.Lt("e.occur_time", midnight(now, 0)),
 				storedBefore(now),
@@ -404,8 +409,8 @@ func fitting(stays []stay) int {
 }
 
 // during is every event of some stays that had come in by now: whose it is, which is their place among the stays from 1 on,
-// when it was, and which one. Bots are left out. The stays are in the query as they are, since a table of them would be read
-// from the events again.
+// when it was, and which one. Bots are left out, and so is what came while somebody was away. The stays are in the query as
+// they are, since a table of them would be read from the events again.
 func during(projectID string, stays []stay, now time.Time) *chq.Query {
 	var (
 		ids          []string
@@ -425,6 +430,7 @@ func during(projectID string, stays []stay, now time.Time) *chq.Query {
 		Where(
 			chq.Eq("e.project_id", projectID),
 			chq.BotFilter(false, "e"),
+			chq.RawCond("NOT e.passive"),
 			chq.Gte("e.occur_time", time.UnixMilli(slices.Min(since))),
 			chq.Lt("e.occur_time", time.UnixMilli(slices.Max(until))),
 			storedBefore(now),

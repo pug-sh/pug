@@ -37,6 +37,11 @@ func TestToRPC(t *testing.T) {
 		t.Errorf("ToRPC = %v, %v, want %v", got, err, want)
 	}
 
+	away, err := ToRPC(Profile{Activity: &ProfileActivitySummary{FirstSeen: first, LastPassiveEvent: last, TotalEvents: 1}})
+	if a := away.GetActivity(); err != nil || a.HasLastSeen() || !a.GetLastPassiveEventTime().AsTime().Equal(last) {
+		t.Errorf("ToRPC = %v, %v, want somebody who was never here and had a passive event at %v", away, err, last)
+	}
+
 	nobody, err := ToRPC(Profile{ID: "p-2"})
 	if err != nil || nobody.GetProperties() == nil || nobody.HasActivity() {
 		t.Errorf("ToRPC = %v, %v, want somebody with no traits and no activity", nobody, err)

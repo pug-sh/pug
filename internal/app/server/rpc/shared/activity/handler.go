@@ -129,6 +129,7 @@ func (s *server) GetEventExplorer(
 		EventFilters:    req.Msg.GetEvents(),
 		PageSize:        req.Msg.GetPageSize(),
 		IncludeBots:     req.Msg.GetIncludeBots(),
+		ExcludePassive:  req.Msg.GetExcludePassive(),
 		Order:           explorerOrder(req.Msg),
 	}
 
@@ -207,6 +208,7 @@ func eventsToProto(ctx context.Context, evts []events.Event, projectID string) (
 			SessionId:        proto.String(e.SessionID),
 			AutoProperties:   autoProps,
 			CustomProperties: customProps,
+			Passive:          proto.Bool(e.Passive),
 		}.Build()
 	}
 	return protoEvents, nil
@@ -399,7 +401,6 @@ func (s *server) GetProfileStats(
 	if stats != nil {
 		resp.SetStats(activityv1.ProfileStats_builder{
 			FirstSeen:      timestamppb.New(stats.FirstSeen),
-			LastSeen:       timestamppb.New(stats.LastSeen),
 			TotalEvents:    proto.Int64(stats.TotalEvents),
 			Browser:        proto.String(stats.Browser),
 			BrowserVersion: proto.String(stats.BrowserVersion),
@@ -409,6 +410,9 @@ func (s *server) GetProfileStats(
 			Country:        proto.String(stats.Country),
 			City:           proto.String(stats.City),
 		}.Build())
+		if !stats.LastSeen.IsZero() {
+			resp.GetStats().SetLastSeen(timestamppb.New(stats.LastSeen))
+		}
 	}
 
 	resp.SetHeatmap(make([]*activityv1.HeatmapDay, len(heatmap)))

@@ -20,6 +20,7 @@ option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/events/v1;c
 
 message NotificationReceivedProperties {
   option (common.events.v1.kind) = "notification_received";
+  option (common.events.v1.passive) = true;
   string campaign_id = 1 [(buf.validate.field).required = true];
   string notification_type = 2;
 }

@@ -116,6 +116,8 @@ func TestDecodeProfileListCursor_Invalid(t *testing.T) {
 		{"version 2 text over the bound", tokenOf(fmt.Sprintf(
 			`{"v":2,"s":"property","p":"plan","ps":"profile","h":true,"x":true,"b":%q,"i":"abc"}`, overBound))},
 		{"version 1 with a sort it never had", tokenOf(`{"s":"pageviews","t":"2025-06-15T10:30:00Z","i":"abc"}`)},
+		{"version 1 by last passive event", tokenOf(`{"s":"last_passive_event","t":"2025-06-15T10:30:00Z","i":"abc"}`)},
+		{"version 1 by last event", tokenOf(`{"s":"last_event","t":"2025-06-15T10:30:00Z","i":"abc"}`)},
 	}
 
 	for _, tt := range tests {

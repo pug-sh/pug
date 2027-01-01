@@ -212,6 +212,10 @@ func profileListSort(sort profilesv1.ProfileListSort) coreprofiles.ListSort {
 		return coreprofiles.ListSortFirstSeen
 	case profilesv1.ProfileListSort_PROFILE_LIST_SORT_LAST_SEEN:
 		return coreprofiles.ListSortLastSeen
+	case profilesv1.ProfileListSort_PROFILE_LIST_SORT_LAST_PASSIVE_EVENT:
+		return coreprofiles.ListSortLastPassiveEvent
+	case profilesv1.ProfileListSort_PROFILE_LIST_SORT_LAST_EVENT:
+		return coreprofiles.ListSortLastEvent
 	case profilesv1.ProfileListSort_PROFILE_LIST_SORT_PAGEVIEWS:
 		return coreprofiles.ListSortPageviews
 	case profilesv1.ProfileListSort_PROFILE_LIST_SORT_TOTAL_EVENTS:
@@ -347,18 +351,20 @@ func (s *Server) List(
 		size = msg.GetPageSize()
 	}
 
+	includeBots := msg.GetIncludeBots() || chartOf(msg).GetSpec().GetIncludeBots()
 	for {
 		if err := ctx.Err(); err != nil {
 			return rpc.ConnectCtxErr(err)
 		}
 
+		first := after == nil
 		chProfiles, counts, err := s.readPage(ctx, coreprofiles.ListParams{
 			ProjectID:   principal.Project.ID,
 			PageSize:    size + 1,
 			Filter:      chFilterCond,
 			Event:       listEvent,
 			Insight:     listInsight,
-			IncludeBots: msg.GetIncludeBots() || chartOf(msg).GetSpec().GetIncludeBots(),
+			IncludeBots: includeBots,
 			Order:       order,
 			After:       after,
 		})
@@ -410,6 +416,16 @@ func (s *Server) List(
 		setCounts(listResp, msg, counts)
 		if nextPageToken != "" {
 			listResp.SetNextPageToken(nextPageToken)
+		}
+		if first {
+			passive, err := s.service.HasPassiveEvents(ctx, principal.Project.ID, includeBots)
+			if err != nil {
+				slog.ErrorContext(ctx, "failed looking for passive events", slogx.Error(err),
+					slog.String("project_id", principal.Project.ID))
+				telemetry.RecordError(ctx, err)
+				return connect.NewError(connect.CodeInternal, errors.New("failed to list profiles"))
+			}
+			listResp.SetHasPassiveEvents(passive)
 		}
 		if err := stream.Send(listResp); err != nil {
 			slog.ErrorContext(ctx, "failed sending profile stream", slogx.Error(err),

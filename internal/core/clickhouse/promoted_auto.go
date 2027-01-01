@@ -11,6 +11,7 @@ import (
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	"github.com/pug-sh/pug/internal/geo"
 	"github.com/pug-sh/pug/internal/useragent"
+	"github.com/pug-sh/pug/internal/wellknown"
 )
 
 // PromotedAutoColumnKind describes how a promoted auto-property is stored on
@@ -44,7 +45,7 @@ type PromotedAutoColumn struct {
 // promotedAutoColumns is the authoritative list of auto-properties extracted
 // from auto_properties at ingest. Keep in sync with
 // schema/clickhouse/migrations/001_create_events_table.sql,
-// 008_add_web_analytics_columns.sql and 012_bot_tagging.sql.
+// 008_add_web_analytics_columns.sql, 012_bot_tagging.sql and 025_passive_events.sql.
 var promotedAutoColumns = []PromotedAutoColumn{
 	{Property: autoprop.PropBotScore, Column: "bot_score", Kind: PromotedNullableUInt8},
 	{Property: autoprop.PropVerifiedBot, Column: "verified_bot", Kind: PromotedNullableBool},
@@ -74,6 +75,7 @@ var promotedAutoColumns = []PromotedAutoColumn{
 	{Property: attribution.PropPageTitle, Column: "page_title", Kind: PromotedString, Str: func(r *PromotedAutoRow) *string { return &r.PageTitle }},
 	{Property: autoprop.PropBot, Column: "bot", Kind: PromotedBool},
 	{Property: autoprop.PropBotReason, Column: "bot_reason", Kind: PromotedString, Str: func(r *PromotedAutoRow) *string { return &r.BotReason }},
+	{Property: autoprop.PropPassive, Column: "passive", Kind: PromotedBool},
 }
 
 var promotedAutoByProperty map[string]PromotedAutoColumn
@@ -113,7 +115,7 @@ func PromotedStringAutoProperties() []string {
 
 // EventsInsertPromotedColumns lists promoted auto-property columns on the events
 // table, in PromotedAutoRow.AppendArgs / ScanDest order.
-const EventsInsertPromotedColumns = `bot_score, verified_bot, mobile, country, region, city, browser, browser_version, os, os_version, device, platform, url, utm_source, utm_medium, utm_campaign, pathname, hostname, referrer, referrer_domain, channel, locale, screen_size, utm_term, utm_content, page_title, bot, bot_reason`
+const EventsInsertPromotedColumns = `bot_score, verified_bot, mobile, country, region, city, browser, browser_version, os, os_version, device, platform, url, utm_source, utm_medium, utm_campaign, pathname, hostname, referrer, referrer_domain, channel, locale, screen_size, utm_term, utm_content, page_title, bot, bot_reason, passive`
 
 // EventsInsertColumns is the full INSERT column list for the events table.
 // insert_time is omitted; ClickHouse fills it via DEFAULT now64(3).
@@ -125,7 +127,8 @@ const EventsInsertStmt = `INSERT INTO events (` + EventsInsertColumns + `)`
 
 // PromotedAutoRow holds the typed values for promoted auto-property columns on
 // one events row. Zero values match ClickHouse DEFAULTs (empty strings; false
-// for Mobile and Bot; nil for BotScore and VerifiedBot).
+// for Mobile and Bot; nil for BotScore and VerifiedBot), but for Passive, whose
+// default goes by the event's kind.
 type PromotedAutoRow struct {
 	BotScore *uint8
 	// VerifiedBot uses *bool because the CF-Verified-Bot header is opt-in:
@@ -159,6 +162,7 @@ type PromotedAutoRow struct {
 	PageTitle      string
 	Bot            bool
 	BotReason      string
+	Passive        bool
 }
 
 // AppendArgs returns promoted column values in EventsInsertPromotedColumns order.
@@ -192,6 +196,7 @@ func (r *PromotedAutoRow) AppendArgs() []any {
 		r.PageTitle,
 		r.Bot,
 		r.BotReason,
+		r.Passive,
 	}
 }
 
@@ -226,14 +231,15 @@ func (r *PromotedAutoRow) ScanDest() []any {
 		&r.PageTitle,
 		&r.Bot,
 		&r.BotReason,
+		&r.Passive,
 	}
 }
 
 // MergeIntoAutoProperties overlays promoted column values onto m using the
 // canonical auto-property keys. Existing map entries win when non-empty.
 // Nil nullable fields (BotScore, VerifiedBot) and false non-nullable bools
-// (Mobile, Bot) are skipped: ingest never writes a false value for them, so an
-// absent key stays absent.
+// (Mobile, Bot, Passive) are skipped: most events have a false of each that
+// nobody sent, so an absent key stays absent.
 func (r *PromotedAutoRow) MergeIntoAutoProperties(m map[string]any) map[string]any {
 	if m == nil {
 		m = make(map[string]any, len(promotedAutoColumns))
@@ -257,6 +263,9 @@ func (r *PromotedAutoRow) MergeIntoAutoProperties(m map[string]any) map[string]a
 	if r.Bot {
 		setString(autoprop.PropBot, "true")
 	}
+	if r.Passive {
+		setString(autoprop.PropPassive, "true")
+	}
 	for _, col := range promotedAutoColumns {
 		if col.Str != nil {
 			setString(col.Property, *col.Str(r))
@@ -279,13 +288,20 @@ func botScoreString(v *uint8) string {
 	return strconv.FormatUint(uint64(*v), 10)
 }
 
-// SplitPromotedAutoProperties extracts promoted keys from a proto auto-property
-// map into PromotedAutoRow and returns the remainder for auto_properties storage.
-func SplitPromotedAutoProperties(src map[string]*commonv1.PropertyValue) (PromotedAutoRow, map[string]*commonv1.PropertyValue) {
+// rowOf is the row of an event of this kind that says nothing else. What the event
+// says itself with $passive comes before its kind.
+func rowOf(kind string) PromotedAutoRow {
+	return PromotedAutoRow{Passive: wellknown.Passive(kind)}
+}
+
+// SplitPromotedAutoProperties extracts promoted keys from the proto auto-property
+// map of an event of this kind into PromotedAutoRow and returns the remainder for
+// auto_properties storage.
+func SplitPromotedAutoProperties(kind string, src map[string]*commonv1.PropertyValue) (PromotedAutoRow, map[string]*commonv1.PropertyValue) {
+	row := rowOf(kind)
 	if len(src) == 0 {
-		return PromotedAutoRow{}, nil
+		return row, nil
 	}
-	var row PromotedAutoRow
 	rest := make(map[string]*commonv1.PropertyValue, len(src))
 	for k, v := range src {
 		col, promoted := promotedAutoByProperty[k]
@@ -354,6 +370,8 @@ func setPromotedBool(row *PromotedAutoRow, property string, value bool) {
 		row.Mobile = value
 	case autoprop.PropBot:
 		row.Bot = value
+	case autoprop.PropPassive:
+		row.Passive = value
 	}
 }
 
@@ -363,13 +381,13 @@ func setPromotedNullableBool(row *PromotedAutoRow, property string, value bool) 
 	}
 }
 
-// SplitPromotedAutoAnyProperties extracts promoted keys from a seed/test
-// map[string]any auto-property map.
-func SplitPromotedAutoAnyProperties(src map[string]any) (PromotedAutoRow, map[string]any) {
+// SplitPromotedAutoAnyProperties is SplitPromotedAutoProperties for the
+// map[string]any of a seed or a test.
+func SplitPromotedAutoAnyProperties(kind string, src map[string]any) (PromotedAutoRow, map[string]any) {
+	row := rowOf(kind)
 	if len(src) == 0 {
-		return PromotedAutoRow{}, nil
+		return row, nil
 	}
-	var row PromotedAutoRow
 	rest := make(map[string]any, len(src))
 	for k, v := range src {
 		col, promoted := promotedAutoByProperty[k]
@@ -418,13 +436,13 @@ func applyPromotedAnyValue(row *PromotedAutoRow, col PromotedAutoColumn, v any) 
 	return true
 }
 
-// SplitPromotedAutoVariantMap extracts promoted keys from a Variant auto-property
-// map used in tests and returns the remainder for auto_properties storage.
-func SplitPromotedAutoVariantMap(src map[string]chcol.Variant) (PromotedAutoRow, map[string]chcol.Variant) {
+// SplitPromotedAutoVariantMap is SplitPromotedAutoProperties for the Variant map
+// that tests use.
+func SplitPromotedAutoVariantMap(kind string, src map[string]chcol.Variant) (PromotedAutoRow, map[string]chcol.Variant) {
+	row := rowOf(kind)
 	if len(src) == 0 {
-		return PromotedAutoRow{}, nil
+		return row, nil
 	}
-	var row PromotedAutoRow
 	rest := make(map[string]chcol.Variant, len(src))
 	for k, v := range src {
 		col, promoted := promotedAutoByProperty[k]
@@ -559,7 +577,7 @@ func PrepareEventInsertArgs(
 	occurTime any,
 	sessionID string,
 ) []any {
-	promoted, restAuto := SplitPromotedAutoVariantMap(auto)
+	promoted, restAuto := SplitPromotedAutoVariantMap(kind, auto)
 	args := []any{eventID, projectID, distinctID, kind, restAuto, custom}
 	args = append(args, promoted.AppendArgs()...)
 	args = append(args, occurTime, sessionID)

@@ -20,10 +20,14 @@ option go_package = "github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1
 service ActivityService {
   // GetActivityFeed returns a paginated, filterable list of events for a user profile.
   // Resolves profile aliases so merged anonymous events are included.
+  // An event with passive set can come while the person isn't there, such as a push that
+  // arrives or a renewed subscription, so it doesn't say when they were last active.
   // Traffic tagged as a bot at ingest is excluded unless include_bots is true.
   rpc GetActivityFeed(GetActivityFeedRequest) returns (GetActivityFeedResponse);
   // GetEventExplorer returns a paginated, filterable list of events across all users
   // in a project. Does not resolve aliases.
+  // An event with passive set can come while the person isn't there, such as a push
+  // that arrives or a renewed subscription. exclude_passive leaves those out.
   // Newest first unless sort or sort_direction says otherwise. Every sort is
   // descending unless sort_direction is ascending, so an event-name sort runs
   // from z to a. Only the time order pages: a sort by event name or by a
@@ -46,6 +50,7 @@ service ActivityService {
   rpc GetPropertyValues(GetPropertyValuesRequest) returns (GetPropertyValuesResponse);
   // GetActivityHeatmap returns per-day event counts for a user profile over a time window.
   // Defaults to the last 60 days when no time_range is provided.
+  // Passive events, which can come while the person isn't there, don't count.
   // Traffic tagged as a bot at ingest is excluded unless include_bots is true.
   rpc GetActivityHeatmap(GetActivityHeatmapRequest) returns (GetActivityHeatmapResponse);
   // GetProfileSessions returns a paginated list of one user profile's sessions,
@@ -67,6 +72,8 @@ service ActivityService {
   // GetProfileStats returns aggregate statistics, the last known browser, device and place,
   // per-day heatmap data (last 60 days), and profile properties for a profile.
   // Resolves aliases so merged anonymous events are included.
+  // last_seen and the heatmap leave out passive events, which can come while the person
+  // isn't there, such as a push that arrives. total_events counts them.
   // Traffic tagged as a bot at ingest is excluded unless include_bots is true, so a
   // profile whose events are all bot-tagged omits stats entirely and returns no heatmap
   // days. That is not a NotFound, and profile properties are still returned.
@@ -139,6 +146,9 @@ export message ActivityEvent {
   google.protobuf.Struct auto_properties = 6;
   // Client-supplied custom properties.
   google.protobuf.Struct custom_properties = 7;
+  // The event can come while the person isn't there. Its sender said so with $passive, or its
+  // kind does, such as notification_received.
+  bool passive = 8;
 }
 
 export message GetActivityFeedResponse {
@@ -167,7 +177,8 @@ export enum EventExplorerSort {
   // with no value come last in both directions. Values sort as stored, so
   // $country sorts by its two-letter code and a flag as the text false or
   // true. $mobile and $bot are stored as false when an event does not set
-  // them, so such an event sorts as false. Ties are newest first.
+  // them, so such an event sorts as false, and $passive is then stored as the
+  // event's kind has it. Ties are newest first.
   EVENT_EXPLORER_SORT_PROPERTY = 3;
 }
 
@@ -218,7 +229,8 @@ export message EventExplorerSortProperty {
         "$utmContent",
         "$pageTitle",
         "$bot",
-        "$bot_reason"
+        "$bot_reason",
+        "$passive"
       ]
     }
   ];
@@ -335,6 +347,8 @@ export message GetEventExplorerRequest {
   EventExplorerSortDirection sort_direction = 10 [(buf.validate.field).enum = {defined_only: true}];
   // Required with EVENT_EXPLORER_SORT_PROPERTY, and allowed only with it.
   EventExplorerSortProperty sort_property = 11;
+  // Optional. Leaves out passive events.
+  bool exclude_passive = 12;
 }
 
 export message GetEventExplorerResponse {
@@ -395,6 +409,7 @@ export message GetActivityHeatmapRequest {
 export message HeatmapDay {
   // Date in YYYY-MM-DD format (UTC).
   string date = 1;
+  // Passive events don't count.
   int64 count = 2;
 }
 
@@ -492,9 +507,10 @@ export message GetProfileStatsRequest {
 export message ProfileStats {
   // Timestamp of the earliest event recorded for this profile.
   google.protobuf.Timestamp first_seen = 1;
-  // Timestamp of the most recent event recorded for this profile.
+  // Timestamp of the most recent active event recorded for this profile. Unset when all of
+  // them are passive.
   google.protobuf.Timestamp last_seen = 2;
-  // Total number of events recorded for this profile.
+  // Total number of events recorded for this profile, passive ones too.
   int64 total_events = 3;
   // Browser name of the last known client (e.g. "Chrome"). Empty if unavailable.
   string browser = 4;
@@ -515,7 +531,7 @@ export message ProfileStats {
 export message GetProfileStatsResponse {
   // Not set when the profile has no recorded events in ClickHouse.
   ProfileStats stats = 1;
-  // Per-day event counts for the last 60 days.
+  // Per-day counts of active events for the last 60 days.
   repeated HeatmapDay heatmap = 2;
   // Profile properties set via identify() calls. Includes both auto-properties
   // (prefixed with '$') and custom properties. Not set when no profile record exists in PostgreSQL.

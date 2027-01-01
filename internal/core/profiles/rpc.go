@@ -34,9 +34,8 @@ func activityToRPC(a *ProfileActivitySummary) *profilesv1.ProfileActivitySummary
 	if a == nil {
 		return nil
 	}
-	return profilesv1.ProfileActivitySummary_builder{
+	out := profilesv1.ProfileActivitySummary_builder{
 		FirstSeen:      timestamppb.New(a.FirstSeen),
-		LastSeen:       timestamppb.New(a.LastSeen),
 		TotalEvents:    proto.Int64(a.TotalEvents),
 		Pageviews:      proto.Int64(a.Pageviews),
 		Sessions:       proto.Int64(a.Sessions),
@@ -50,4 +49,11 @@ func activityToRPC(a *ProfileActivitySummary) *profilesv1.ProfileActivitySummary
 		City:           proto.String(a.City),
 		Bot:            proto.Bool(a.Bot),
 	}.Build()
+	if !a.LastSeen.IsZero() {
+		out.SetLastSeen(timestamppb.New(a.LastSeen))
+	}
+	if !a.LastPassiveEvent.IsZero() {
+		out.SetLastPassiveEventTime(timestamppb.New(a.LastPassiveEvent))
+	}
+	return out
 }
