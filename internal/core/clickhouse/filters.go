@@ -434,11 +434,11 @@ func NeverBoth(f, g *commonv1.PropertyFilter) bool {
 func passesNoneOf(f, g *commonv1.PropertyFilter) bool {
 	switch g.GetOperator() {
 	case commonv1.FilterOperator_FILTER_OPERATOR_EQUALS:
-		return !passes(f, g.GetValue())
+		return !Passes(f, g.GetValue())
 	case commonv1.FilterOperator_FILTER_OPERATOR_IS_NOT_SET:
-		return !passes(f, "")
+		return !Passes(f, "")
 	case commonv1.FilterOperator_FILTER_OPERATOR_IN:
-		return !slices.ContainsFunc(g.GetValues(), func(value string) bool { return passes(f, value) })
+		return !slices.ContainsFunc(g.GetValues(), func(value string) bool { return Passes(f, value) })
 	case commonv1.FilterOperator_FILTER_OPERATOR_CONTAINS:
 		return f.GetOperator() == commonv1.FilterOperator_FILTER_OPERATOR_NOT_CONTAINS && strings.Contains(g.GetValue(), f.GetValue())
 	case commonv1.FilterOperator_FILTER_OPERATOR_NOT_EQUALS,
@@ -456,9 +456,9 @@ func passesNoneOf(f, g *commonv1.PropertyFilter) bool {
 	return false
 }
 
-// passes reports whether an event whose property is value, "" for one without it, passes f, as operatorCondition has
+// Passes reports whether an event whose property is value, "" for one without it, passes f, as operatorCondition has
 // ClickHouse do. A filter by numbers passes every value here.
-func passes(f *commonv1.PropertyFilter, value string) bool {
+func Passes(f *commonv1.PropertyFilter, value string) bool {
 	switch f.GetOperator() {
 	case commonv1.FilterOperator_FILTER_OPERATOR_EQUALS:
 		return value == f.GetValue()

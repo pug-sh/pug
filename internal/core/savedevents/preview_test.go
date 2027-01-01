@@ -183,6 +183,17 @@ func TestPreviewOfBots(t *testing.T) {
 			Preview{Total: Counts{1, 1}, Each: []Counts{{1, 1}}},
 		},
 		{
+			// A person's has the property too, as "false".
+			"views that say whether they are a bot's",
+			[]*commonv1.EventFilter{by("page_view", autoprop.PropBot, commonv1.FilterOperator_FILTER_OPERATOR_IS_SET, "")},
+			Preview{Total: Counts{1, 1}, Each: []Counts{{1, 1}}},
+		},
+		{
+			"views that aren't a person's",
+			[]*commonv1.EventFilter{by("page_view", autoprop.PropBot, commonv1.FilterOperator_FILTER_OPERATOR_NOT_EQUALS, "false")},
+			Preview{Total: Counts{1, 1}, Each: []Counts{{1, 1}}},
+		},
+		{
 			"views by why they are a bot's",
 			[]*commonv1.EventFilter{by("page_view", autoprop.PropBotReason, commonv1.FilterOperator_FILTER_OPERATOR_IS_SET, "")},
 			Preview{Total: Counts{1, 1}, Each: []Counts{{1, 1}}},

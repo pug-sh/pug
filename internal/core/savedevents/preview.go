@@ -63,14 +63,22 @@ func (s *Service) Preview(ctx context.Context, projectID string, events []*commo
 	return preview, nil
 }
 
-// onlyBotsDo reports whether nobody but bots does event: a crawler's request, or one with a filter that needs a property of a
-// bot. The dashboard includes bots in a chart of such an event by itself.
+// onlyBotsDo reports whether nobody but bots does event: a crawler's request, or one with a filter that only bots pass. The
+// dashboard includes bots in a chart of such an event by itself.
 func onlyBotsDo(event *commonv1.EventFilter) bool {
-	return event.GetKind() == crawler.EventKind || slices.ContainsFunc(event.GetFilters(), func(filter *commonv1.PropertyFilter) bool {
-		property := filter.GetProperty()
-		ofBots := property == autoprop.PropBot || property == autoprop.PropBotReason || strings.HasPrefix(property, autoprop.PropCrawlerPrefix)
-		return ofBots && !chq.MatchesNoValue(filter)
-	})
+	return event.GetKind() == crawler.EventKind || slices.ContainsFunc(event.GetFilters(), onlyBotsPass)
+}
+
+// onlyBotsPass reports whether f refuses what people have for a property about bots: "false" for whether they are one, and
+// nothing for the others.
+func onlyBotsPass(f *commonv1.PropertyFilter) bool {
+	switch property := f.GetProperty(); {
+	case property == autoprop.PropBot:
+		return !chq.Passes(f, "false")
+	case property == autoprop.PropBotReason, strings.HasPrefix(property, autoprop.PropCrawlerPrefix):
+		return !chq.MatchesNoValue(f)
+	}
+	return false
 }
 
 // previewQuery has a row for each of events that came in, by its place from 1, and one for all of them, at 0.
