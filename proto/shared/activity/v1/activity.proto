@@ -86,13 +86,23 @@ export message GetActivityFeedRequest {
       "|| this.events.size() <= 1"
       "|| this.events.all(e, e.kind != '' || e.filters.size() > 0)"
   };
+  // Which sessions those are is looked up in the time range, and a day more on either side.
+  option (buf.validate.message).cel = {
+    id: "activity_feed.session_filter_range"
+    message: "a filter by where a session began or ended requires a time range"
+    expression:
+      "has(this.time_range) || this.property_filters.size() > 20"
+      "|| this.property_filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_SESSION_ENTRY"
+      "&& f.source != common.v1.PropertySource.PROPERTY_SOURCE_SESSION_EXIT)"
+  };
   // Required. The profile ID to fetch events for.
   string distinct_id = 1 [(buf.validate.field).required = true];
   // Optional. Filter by session. Empty means all sessions.
   string session_id = 2;
   // Optional. Restrict to events within this time window.
   common.v1.TimeRange time_range = 3;
-  // Optional. Filter by event properties (auto or custom).
+  // Optional. Filter by event properties (auto or custom), and with a time_range also by where an
+  // event's session began or ended (PROPERTY_SOURCE_SESSION_ENTRY and PROPERTY_SOURCE_SESSION_EXIT).
   repeated common.v1.PropertyFilter property_filters = 4 [(buf.validate.field).repeated.max_items = 20];
   // 0 means server default (100). Max 1000.
   int32 page_size = 5 [(buf.validate.field).int32 = {
@@ -272,6 +282,15 @@ export message GetEventExplorerRequest {
       "|| !(this.sort_property.property in ['$url', '$pathname', '$referrer', '$pageTitle', '$browserVersion', '$city', '$osVersion'])"
       "|| (has(this.time_range) && this.time_range.to <= this.time_range.from + duration('361h'))"
   };
+  // Which sessions those are is looked up in the time range, and a day more on either side.
+  option (buf.validate.message).cel = {
+    id: "event_explorer.session_filter_range"
+    message: "a filter by where a session began or ended requires a time range"
+    expression:
+      "has(this.time_range) || this.property_filters.size() > 20"
+      "|| this.property_filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_SESSION_ENTRY"
+      "&& f.source != common.v1.PropertySource.PROPERTY_SOURCE_SESSION_EXIT)"
+  };
   // Optional. Filter to a specific user. Empty means all users.
   string distinct_id = 1;
   // Optional. Filter by session. Empty means all sessions.
@@ -280,7 +299,8 @@ export message GetEventExplorerRequest {
   // the properties event_explorer.sort_property_range names requires one of
   // at most 361 hours.
   common.v1.TimeRange time_range = 3;
-  // Optional. Filter by event properties (auto or custom).
+  // Optional. Filter by event properties (auto or custom), and with a time_range also by where an
+  // event's session began or ended (PROPERTY_SOURCE_SESSION_ENTRY and PROPERTY_SOURCE_SESSION_EXIT).
   repeated common.v1.PropertyFilter property_filters = 4 [(buf.validate.field).repeated.max_items = 20];
   // 0 means server default (100). Max 1000, or 200 under any order but time,
   // where the response holds up to page_size events and there is no next
@@ -343,9 +363,11 @@ export message GetPropertyValuesRequest {
       max_len: 1024
     }
   }];
+  // PROPERTY_SOURCE_AUTO, PROPERTY_SOURCE_CUSTOM or PROPERTY_SOURCE_PROFILE. For a filter by where
+  // a session began or ended, ask for the property's own values.
   common.v1.PropertySource source = 2 [(buf.validate.field) = {
     required: true
-    enum: {defined_only: true, not_in: [0]}
+    enum: {in: [1, 2, 3]}
   }];
   string event_kind = 3 [(buf.validate.field) = {
     string: {

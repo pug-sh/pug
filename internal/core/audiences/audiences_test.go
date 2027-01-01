@@ -221,6 +221,29 @@ func TestRulesThatCannotBeEvaluatedCannotBeSaved(t *testing.T) {
 			t.Fatalf("mismatched event property source accepted: %v", err)
 		}
 	})
+	// An audience keeps people by single events and by what they are, not by where their sessions began or ended.
+	for _, source := range []commonv1.PropertySource{
+		commonv1.PropertySource_PROPERTY_SOURCE_SESSION_ENTRY, commonv1.PropertySource_PROPERTY_SOURCE_SESSION_EXIT,
+	} {
+		began := commonv1.PropertyFilter_builder{
+			Property: proto.String("$pathname"),
+			Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
+			Value:    proto.String("/pricing"),
+			Source:   source.Enum(),
+		}.Build()
+		ofEvent := minimum("trial_started", 1)
+		ofEvent.GetEventCount().GetEvent().SetFilters([]*commonv1.PropertyFilter{began})
+		for name, rule := range map[string]*audiencesv1.AudienceRule{
+			"event": ofEvent,
+			"trait": audiencesv1.AudienceRule_builder{ProfileTrait: began}.Build(),
+		} {
+			t.Run(name+" by "+source.String(), func(t *testing.T) {
+				if _, _, err := encodeAudience("shop", "From pricing", ruleSet(rule)); !errors.Is(err, ErrInvalidRules) {
+					t.Fatalf("a filter by a session accepted: %v", err)
+				}
+			})
+		}
+	}
 }
 
 func ruleSet(rules ...*audiencesv1.AudienceRule) *audiencesv1.AudienceRuleSet {

@@ -218,7 +218,7 @@ func (s pathScan) isPicked() (chq.Condition, error) {
 
 // filters are those of the chart and of its dashboard on an event e.
 func (s pathScan) filters() (chq.Condition, error) {
-	filters, err := buildTopLevelFilterCondition(s.spec.GetFilterGroups(), s.spec.GetFilterGroupsOperator(), s.projectID, "e")
+	filters, err := buildTopLevelFilterCondition(s.spec.GetFilterGroups(), s.spec.GetFilterGroupsOperator(), s.projectID, "e", chq.Span{From: s.from, To: s.to})
 	if err != nil {
 		return chq.Condition{}, fmt.Errorf("user flow: %w", err)
 	}

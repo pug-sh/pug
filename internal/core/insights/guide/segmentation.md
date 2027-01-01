@@ -18,6 +18,8 @@ One number for all of `time_range`, such as how many people signed up in Novembe
 - For a session metric, set `spec.session.metric` and no events. All but `ENTRY` and `EXIT` work
   here. For several of them at once, take `INSIGHT_TYPE_SESSION_STATS`, and for the sessions from
   one source or campaign `INSIGHT_TYPE_TRENDS` with a breakdown.
+- To count only what the sessions from one source, campaign or page did, give a filter in
+  `filter_groups` the `source` `PROPERTY_SOURCE_SESSION_ENTRY`.
 - It takes no breakdowns. For a number per value of a property, take `INSIGHT_TYPE_TOP_K`.
 - `granularity` only limits how long `time_range` can be. Send `GRANULARITY_DAY`, or
   `GRANULARITY_MONTH` for more than a year.

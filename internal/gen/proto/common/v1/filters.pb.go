@@ -455,10 +455,11 @@ const file_common_v1_filters_proto_rawDesc = "" +
 	"\"property_filter.values_not_allowed\x12&values must be empty for this operator\x1a\xa7\x02(this.operator == common.v1.FilterOperator.FILTER_OPERATOR_IN|| this.operator == common.v1.FilterOperator.FILTER_OPERATOR_NOT_IN|| this.operator == common.v1.FilterOperator.FILTER_OPERATOR_BETWEEN|| this.operator == common.v1.FilterOperator.FILTER_OPERATOR_NOT_BETWEEN)|| this.values.size() == 0\x1a\x8e\x02\n" +
 	"+property_filter.between_requires_two_values\x126between/not_between operators require exactly 2 values\x1a\xa6\x01!(this.operator == common.v1.FilterOperator.FILTER_OPERATOR_BETWEEN|| this.operator == common.v1.FilterOperator.FILTER_OPERATOR_NOT_BETWEEN)|| this.values.size() == 2\x1a\x8a\x02\n" +
 	"3property_filter.value_not_allowed_for_set_operators\x123value must be empty for is_set/is_not_set operators\x1a\x9d\x01!(this.operator == common.v1.FilterOperator.FILTER_OPERATOR_IS_SET|| this.operator == common.v1.FilterOperator.FILTER_OPERATOR_IS_NOT_SET)|| this.value == ''\x1a\xb8\x02\n" +
-	"&property_filter.between_ordered_values\x123between/not_between requires values[0] <= values[1]\x1a\xd8\x01!(this.operator == common.v1.FilterOperator.FILTER_OPERATOR_BETWEEN|| this.operator == common.v1.FilterOperator.FILTER_OPERATOR_NOT_BETWEEN)|| this.values.size() < 2|| double(this.values[0]) <= double(this.values[1])X\x02\"\x8f\x01\n" +
+	"&property_filter.between_ordered_values\x123between/not_between requires values[0] <= values[1]\x1a\xd8\x01!(this.operator == common.v1.FilterOperator.FILTER_OPERATOR_BETWEEN|| this.operator == common.v1.FilterOperator.FILTER_OPERATOR_NOT_BETWEEN)|| this.values.size() < 2|| double(this.values[0]) <= double(this.values[1])X\x02\"\xff\x03\n" +
 	"\vEventFilter\x12?\n" +
 	"\x04kind\x18\x01 \x01(\tB+\xbaH(r&\x18\xff\x012!^(@[0-9a-v]{20}|[a-zA-Z0-9_.-]*)$R\x04kind\x12=\n" +
-	"\afilters\x18\x02 \x03(\v2\x19.common.v1.PropertyFilterB\b\xbaH\x05\x92\x01\x02\x102R\afiltersX\x02*\xbf\x03\n" +
+	"\afilters\x18\x02 \x03(\v2\x19.common.v1.PropertyFilterB\b\xbaH\x05\x92\x01\x02\x102R\afilters:\xed\x02\xbaH\xe9\x02\x1a\xe6\x02\n" +
+	"\x1bevent_filter.not_of_session\x12\x8d\x01an event's own filters can't go by where its session began or ended; put such a filter into filter_groups, or into property_filters of a list\x1a\xb6\x01this.filters.size() > 50|| this.filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_SESSION_ENTRY&& f.source != common.v1.PropertySource.PROPERTY_SOURCE_SESSION_EXIT)X\x02*\xbf\x03\n" +
 	"\x0eFilterOperator\x12\x1f\n" +
 	"\x1bFILTER_OPERATOR_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16FILTER_OPERATOR_EQUALS\x10\x01\x12\x1e\n" +

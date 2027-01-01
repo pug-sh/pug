@@ -254,15 +254,17 @@ func profileListOrder(msg *profilesv1.ListRequest) (coreprofiles.ListOrder, erro
 }
 
 // profileListPropertySource maps a sort property's source onto the reader's.
-// A person carries no event custom properties, so CUSTOM maps to no source,
-// which the reader refuses.
+// A person carries neither an event's custom properties nor a session's pages,
+// so those map to no source, which the reader refuses.
 func profileListPropertySource(source commonv1.PropertySource) coreprofiles.PropertySource {
 	switch source {
 	case commonv1.PropertySource_PROPERTY_SOURCE_PROFILE:
 		return coreprofiles.PropertySourceProfile
 	case commonv1.PropertySource_PROPERTY_SOURCE_AUTO:
 		return coreprofiles.PropertySourceAuto
-	case commonv1.PropertySource_PROPERTY_SOURCE_CUSTOM:
+	case commonv1.PropertySource_PROPERTY_SOURCE_CUSTOM,
+		commonv1.PropertySource_PROPERTY_SOURCE_SESSION_ENTRY,
+		commonv1.PropertySource_PROPERTY_SOURCE_SESSION_EXIT:
 		return ""
 	default:
 		return ""

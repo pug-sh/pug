@@ -119,6 +119,10 @@ type InsightsServiceClient interface {
 	// On web events, $channel, $referrerDomain and the $utm properties are about the page an
 	// event happened on. So on many sites only the first page of a visit says where somebody
 	// came from, and most sign-ups have no $utmCampaign. pug's app SDKs send none at all.
+	// To count what the sessions from one place did, such as the sign-ups of those from
+	// google.com, filter in filter_groups with source PROPERTY_SOURCE_SESSION_ENTRY. With
+	// $pathname that is the page a session began on, and with PROPERTY_SOURCE_SESSION_EXIT the
+	// one it ended on.
 	// buf:lint:ignore RPC_REQUEST_STANDARD_NAME
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
@@ -279,6 +283,10 @@ type InsightsServiceHandler interface {
 	// On web events, $channel, $referrerDomain and the $utm properties are about the page an
 	// event happened on. So on many sites only the first page of a visit says where somebody
 	// came from, and most sign-ups have no $utmCampaign. pug's app SDKs send none at all.
+	// To count what the sessions from one place did, such as the sign-ups of those from
+	// google.com, filter in filter_groups with source PROPERTY_SOURCE_SESSION_ENTRY. With
+	// $pathname that is the page a session began on, and with PROPERTY_SOURCE_SESSION_EXIT the
+	// one it ended on.
 	// buf:lint:ignore RPC_REQUEST_STANDARD_NAME
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE

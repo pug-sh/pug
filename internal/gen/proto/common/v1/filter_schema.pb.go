@@ -29,6 +29,14 @@ const (
 	PropertySource_PROPERTY_SOURCE_AUTO        PropertySource = 1
 	PropertySource_PROPERTY_SOURCE_CUSTOM      PropertySource = 2
 	PropertySource_PROPERTY_SOURCE_PROFILE     PropertySource = 3
+	// An event property as it was where an event's session began: its value on the session's first page_view or
+	// screen_view. A filter with it holds for every event of the sessions whose first one passes. With $pathname, that is the
+	// page they began on, and with $referrerDomain, $channel or $utmCampaign, where they came from. An event without a session
+	// never passes, whatever the operator. Only filter_groups of insights take it, and the property_filters that a list of
+	// events or people has beside each event's own filters.
+	PropertySource_PROPERTY_SOURCE_SESSION_ENTRY PropertySource = 4
+	// The same of where the session ended: the value on its last page_view or screen_view.
+	PropertySource_PROPERTY_SOURCE_SESSION_EXIT PropertySource = 5
 )
 
 // Enum value maps for PropertySource.
@@ -38,12 +46,16 @@ var (
 		1: "PROPERTY_SOURCE_AUTO",
 		2: "PROPERTY_SOURCE_CUSTOM",
 		3: "PROPERTY_SOURCE_PROFILE",
+		4: "PROPERTY_SOURCE_SESSION_ENTRY",
+		5: "PROPERTY_SOURCE_SESSION_EXIT",
 	}
 	PropertySource_value = map[string]int32{
-		"PROPERTY_SOURCE_UNSPECIFIED": 0,
-		"PROPERTY_SOURCE_AUTO":        1,
-		"PROPERTY_SOURCE_CUSTOM":      2,
-		"PROPERTY_SOURCE_PROFILE":     3,
+		"PROPERTY_SOURCE_UNSPECIFIED":   0,
+		"PROPERTY_SOURCE_AUTO":          1,
+		"PROPERTY_SOURCE_CUSTOM":        2,
+		"PROPERTY_SOURCE_PROFILE":       3,
+		"PROPERTY_SOURCE_SESSION_ENTRY": 4,
+		"PROPERTY_SOURCE_SESSION_EXIT":  5,
 	}
 )
 
@@ -665,12 +677,14 @@ const file_common_v1_filter_schema_proto_rawDesc = "" +
 	"\x06events\x18\x01 \x03(\v2\x18.common.v1.EventNameMetaR\x06events\x12H\n" +
 	"\x12auto_property_keys\x18\x02 \x03(\v2\x1a.common.v1.PropertyKeyMetaR\x10autoPropertyKeys\x12L\n" +
 	"\x14custom_property_keys\x18\x03 \x03(\v2\x1a.common.v1.PropertyKeyMetaR\x12customPropertyKeys\x12N\n" +
-	"\x15profile_property_keys\x18\x04 \x03(\v2\x1a.common.v1.PropertyKeyMetaR\x13profilePropertyKeysX\x02*\x86\x01\n" +
+	"\x15profile_property_keys\x18\x04 \x03(\v2\x1a.common.v1.PropertyKeyMetaR\x13profilePropertyKeysX\x02*\xcb\x01\n" +
 	"\x0ePropertySource\x12\x1f\n" +
 	"\x1bPROPERTY_SOURCE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14PROPERTY_SOURCE_AUTO\x10\x01\x12\x1a\n" +
 	"\x16PROPERTY_SOURCE_CUSTOM\x10\x02\x12\x1b\n" +
-	"\x17PROPERTY_SOURCE_PROFILE\x10\x030\x02*\xfc\x01\n" +
+	"\x17PROPERTY_SOURCE_PROFILE\x10\x03\x12!\n" +
+	"\x1dPROPERTY_SOURCE_SESSION_ENTRY\x10\x04\x12 \n" +
+	"\x1cPROPERTY_SOURCE_SESSION_EXIT\x10\x050\x02*\xfc\x01\n" +
 	"\x11PropertyValueType\x12#\n" +
 	"\x1fPROPERTY_VALUE_TYPE_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aPROPERTY_VALUE_TYPE_STRING\x10\x01\x12\x1f\n" +

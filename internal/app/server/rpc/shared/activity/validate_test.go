@@ -202,15 +202,71 @@ func TestGetPropertyValuesRequest_AutoKeyRequiresDollarPrefix(t *testing.T) {
 	}
 }
 
-// required only checks presence under editions, so an explicit UNSPECIFIED needs
-// not_in: without it the request reached the service's default case as internal.
-func TestGetPropertyValuesRequest_RejectsUnspecifiedSource(t *testing.T) {
-	err := protovalidate.Validate(activityv1.GetPropertyValuesRequest_builder{
-		PropertyKey: proto.String("plan"),
-		Source:      commonv1.PropertySource_PROPERTY_SOURCE_UNSPECIFIED.Enum(),
-	}.Build())
-	ve, ok := errors.AsType[*protovalidate.ValidationError](err)
-	if !ok || len(ve.Violations) != 1 || ve.Violations[0].Proto.GetRuleId() != "enum.not_in" {
-		t.Fatalf("got %v, want only an enum.not_in violation", err)
+// Which sessions began or ended on a page is looked up in the dates that are read, so both lists need some. Of more
+// filters than a list takes, max_items is what says no.
+func TestEventLists_SessionFilterNeedsDates(t *testing.T) {
+	by := func(source commonv1.PropertySource) *commonv1.PropertyFilter {
+		return commonv1.PropertyFilter_builder{
+			Property: proto.String("$pathname"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_IS_SET.Enum(), Source: source.Enum(),
+		}.Build()
+	}
+	day := commonv1.TimeRange_builder{
+		From: timestamppb.New(time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC)), To: timestamppb.New(time.Date(2026, 3, 3, 0, 0, 0, 0, time.UTC)),
+	}.Build()
+	lists := map[string]func(*commonv1.TimeRange, ...*commonv1.PropertyFilter) proto.Message{
+		"event_explorer": func(dates *commonv1.TimeRange, filters ...*commonv1.PropertyFilter) proto.Message {
+			return activityv1.GetEventExplorerRequest_builder{TimeRange: dates, PropertyFilters: filters}.Build()
+		},
+		"activity_feed": func(dates *commonv1.TimeRange, filters ...*commonv1.PropertyFilter) proto.Message {
+			return activityv1.GetActivityFeedRequest_builder{DistinctId: proto.String("ann"), TimeRange: dates, PropertyFilters: filters}.Build()
+		},
+	}
+	entry, exit := by(commonv1.PropertySource_PROPERTY_SOURCE_SESSION_ENTRY), by(commonv1.PropertySource_PROPERTY_SOURCE_SESSION_EXIT)
+	for name, list := range lists {
+		refused := []string{name + ".session_filter_range"}
+		for _, tc := range []struct {
+			name    string
+			dates   *commonv1.TimeRange
+			filters []*commonv1.PropertyFilter
+			want    []string
+		}{
+			{"by the event", nil, []*commonv1.PropertyFilter{by(commonv1.PropertySource_PROPERTY_SOURCE_AUTO)}, nil},
+			{"where it began, on a day", day, []*commonv1.PropertyFilter{entry}, nil},
+			{"where it ended, on a day", day, []*commonv1.PropertyFilter{exit}, nil},
+			{"where it began, ever", nil, []*commonv1.PropertyFilter{entry}, refused},
+			{"where it ended, ever, beside another", nil, []*commonv1.PropertyFilter{by(commonv1.PropertySource_PROPERTY_SOURCE_AUTO), exit}, refused},
+			{"too many", nil, slices.Repeat([]*commonv1.PropertyFilter{entry}, 21), []string{"repeated.max_items"}},
+		} {
+			t.Run(name+"/"+tc.name, func(t *testing.T) {
+				if got := violatedRules(t, list(tc.dates, tc.filters...)); !slices.Equal(got, tc.want) {
+					t.Errorf("violated rules %q, want %q", got, tc.want)
+				}
+			})
+		}
+	}
+}
+
+// A property's values are those of events or of people, so a picker for a filter by a session asks for the property's own.
+// required only checks presence under editions, so an explicit UNSPECIFIED has to be refused too: without that the request
+// reached the service's default case as internal.
+func TestGetPropertyValuesRequest_Source(t *testing.T) {
+	taken := []commonv1.PropertySource{
+		commonv1.PropertySource_PROPERTY_SOURCE_AUTO, commonv1.PropertySource_PROPERTY_SOURCE_CUSTOM, commonv1.PropertySource_PROPERTY_SOURCE_PROFILE,
+	}
+	for value, name := range commonv1.PropertySource_name {
+		t.Run(name, func(t *testing.T) {
+			source := commonv1.PropertySource(value)
+			err := protovalidate.Validate(activityv1.GetPropertyValuesRequest_builder{PropertyKey: proto.String("$browser"), Source: source.Enum()}.Build())
+			if slices.Contains(taken, source) {
+				if err != nil {
+					t.Errorf("expected valid, got %v", err)
+				}
+				return
+			}
+			ve, ok := errors.AsType[*protovalidate.ValidationError](err)
+			if !ok || len(ve.Violations) != 1 || ve.Violations[0].Proto.GetRuleId() != "enum.in" {
+				t.Errorf("got %v, want only an enum.in violation", err)
+			}
+		})
 	}
 }

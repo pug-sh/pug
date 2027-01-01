@@ -122,6 +122,11 @@ window's rows from the rest. An aggregation per window would keep each value up
 to five times over: on three million distinct paths it took four times as long
 and half as much memory again. People need one all the same (below).
 
+`CountWindows` counts windows that only `events` can serve side by side in one
+read, too. A read for each would look up the sessions of a filter by
+[where they began](insights.md#filters-by-where-a-session-began-or-ended) once
+for each window.
+
 Each property's listed values and `other` add up to the event's count, since all
 of them come from one read.
 
@@ -156,7 +161,9 @@ two differ by the events stored twice.
 A count that no rollup serves may read 20 million events over all its windows
 (`insights.MaxRawRows`). No rollup serves a chart with filters, the other
 properties of a series, a chart in a zone off the half-hour grid, or most charts
-on a server without the 30-minute rollup.
+on a server without the 30-minute rollup. The events that a filter by where
+sessions began or ended reads to look them up count as well: those of the windows
+once more, and of a day on either side of each.
 
 Past the limit, Explain fails with `FINDING_TOO_LARGE`, and the message says what
 would help: a shorter span, and removing the filters or the series if there are

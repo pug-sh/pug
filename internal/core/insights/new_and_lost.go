@@ -90,7 +90,7 @@ func newAndLostQuery(req *insightsv1.QueryRequest, projectID string, from, until
 	if err != nil {
 		return "", nil, err
 	}
-	filters, err := buildTopLevelFilterCondition(spec.GetFilterGroups(), spec.GetFilterGroupsOperator(), projectID, "e")
+	filters, err := buildTopLevelFilterCondition(spec.GetFilterGroups(), spec.GetFilterGroupsOperator(), projectID, "e", chq.Span{From: from, To: until})
 	if err != nil {
 		return "", nil, err
 	}

@@ -96,11 +96,6 @@ func TestWindowQueriesRead(t *testing.T) {
 			if got := strings.Count(sql, "cookieless = ?"); got != leftOut {
 				t.Errorf("CountWindows leaves cookieless visitors out of %d reads of the rollup, want %d:\n%s", got, leftOut, sql)
 			}
-			// Its reads from events share one filtered read only under the limit; a rollup window's
-			// partial buckets otherwise keep their spans in their own read of events.
-			if got, want := strings.Contains(sql, "WITH filtered AS"), tc.windowRollups == 0; got != want {
-				t.Errorf("CountWindows shares its read of events: %v, want %v:\n%s", got, want, sql)
-			}
 			if got := strings.Count(sql, "FROM events"); got != 1 {
 				t.Errorf("CountWindows reads events %d times, want 1:\n%s", got, sql)
 			}

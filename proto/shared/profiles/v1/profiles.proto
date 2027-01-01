@@ -271,6 +271,10 @@ export message ProfileListEventCondition {
   common.v1.TimeRange time_range = 2 [(buf.validate.field).required = true];
   // Optional. Adds ProfileEventSummary.value.
   ProfileListEventMeasure measure = 3;
+  // Optional. Filters that the event has to pass beside its own, as in a chart's filter_groups. Only
+  // here can one go by where the event's session began or ended (PROPERTY_SOURCE_SESSION_ENTRY and
+  // PROPERTY_SOURCE_SESSION_EXIT). A server from before this field ignores it.
+  repeated common.v1.PropertyFilter property_filters = 4 [(buf.validate.field).repeated.max_items = 50];
 }
 
 // ProfileListFunnelCondition keeps the people that a funnel in insights counts at some of its

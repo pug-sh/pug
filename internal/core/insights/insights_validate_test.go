@@ -2356,6 +2356,55 @@ func TestNewAndLostValidation(t *testing.T) {
 	}
 }
 
+// A filter by where a session began or ended stands in filter_groups, and nowhere else in a question.
+func TestSessionSourceValidation(t *testing.T) {
+	const own = "event_filter.not_of_session"
+	for _, source := range []commonv1.PropertySource{
+		commonv1.PropertySource_PROPERTY_SOURCE_SESSION_ENTRY, commonv1.PropertySource_PROPERTY_SOURCE_SESSION_EXIT,
+	} {
+		began := commonv1.PropertyFilter_builder{
+			Property: proto.String("$pathname"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_IS_SET.Enum(), Source: source.Enum(),
+		}.Build()
+		event := commonv1.EventFilter_builder{Kind: proto.String("page_view"), Filters: []*commonv1.PropertyFilter{began}}.Build()
+		ask := func(change func(*insightsv1.InsightQuerySpec)) *insightsv1.QueryRequest {
+			req := validQueryRequest()
+			change(req.GetSpec())
+			return req
+		}
+		flow := func(f insightsv1.UserFlowQuery_builder) *insightsv1.QueryRequest {
+			req := validUserFlowQueryRequest()
+			req.GetSpec().SetUserFlow(f.Build())
+			return req
+		}
+		for _, tc := range []struct {
+			name string
+			msg  proto.Message
+			want string
+		}{
+			{"filter_groups", ask(func(spec *insightsv1.InsightQuerySpec) {
+				spec.SetFilterGroups([]*insightsv1.FilterGroup{insightsv1.FilterGroup_builder{Filters: []*commonv1.PropertyFilter{began}}.Build()})
+			}), ""},
+			{"filter_groups of SegmentUsers", insightsv1.SegmentUsersRequest_builder{
+				Events:       validQueryRequest().GetSpec().GetEvents(),
+				TimeRange:    validQueryRequest().GetTimeRange(),
+				FilterGroups: []*insightsv1.FilterGroup{insightsv1.FilterGroup_builder{Filters: []*commonv1.PropertyFilter{began}}.Build()},
+			}.Build(), ""},
+			{"an event of a chart", ask(func(spec *insightsv1.InsightQuerySpec) { spec.GetEvents()[0].SetEvent(event) }), own},
+			{"the sessions of a tile", ask(func(spec *insightsv1.InsightQuerySpec) {
+				spec.SetEvents(nil)
+				spec.SetSession(insightsv1.SessionQuery_builder{
+					Metric: insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum(), Scope: event,
+				}.Build())
+			}), own},
+			{"the picked event of a flow", flow(insightsv1.UserFlowQuery_builder{After: event}), own},
+			{"the event a flow ends at", flow(insightsv1.UserFlowQuery_builder{Before: event}), own},
+			{"the events of a flow", flow(insightsv1.UserFlowQuery_builder{Scope: event}), own},
+		} {
+			t.Run(tc.name+"/"+source.String(), func(t *testing.T) { checkRule(t, protovalidate.Validate(tc.msg), tc.want) })
+		}
+	}
+}
+
 // checkRule fails t unless err is a violation of rule, or no error where rule is empty.
 func checkRule(t *testing.T, err error, rule string) {
 	t.Helper()

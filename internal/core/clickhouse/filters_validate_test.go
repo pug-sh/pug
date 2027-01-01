@@ -2,6 +2,7 @@ package clickhouse_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -294,6 +295,42 @@ func TestPropertyFilterValidation(t *testing.T) {
 		Operator: opp(commonv1.FilterOperator_FILTER_OPERATOR_BETWEEN),
 		Values:   []string{"0", "0"},
 	}.Build())
+}
+
+// An event's own filters are about that event, so none goes by where its session began or ended. Of more filters than an
+// event may have, max_items is what says no: the rule runs before it and would otherwise walk a list of any length.
+func TestEventFilterValidation_NotOfItsSession(t *testing.T) {
+	by := func(source commonv1.PropertySource) *commonv1.PropertyFilter {
+		return commonv1.PropertyFilter_builder{
+			Property: proto.String("$pathname"), Operator: opp(commonv1.FilterOperator_FILTER_OPERATOR_EQUALS), Value: proto.String("/pricing"),
+			Source: source.Enum(),
+		}.Build()
+	}
+	entry, exit := by(commonv1.PropertySource_PROPERTY_SOURCE_SESSION_ENTRY), by(commonv1.PropertySource_PROPERTY_SOURCE_SESSION_EXIT)
+	const rule = "event_filter.not_of_session"
+	for _, tc := range []struct {
+		name     string
+		filters  []*commonv1.PropertyFilter
+		wantRule string // empty for valid filters
+	}{
+		{"none", nil, ""},
+		{"of the event", []*commonv1.PropertyFilter{by(commonv1.PropertySource_PROPERTY_SOURCE_AUTO), by(commonv1.PropertySource_PROPERTY_SOURCE_UNSPECIFIED)}, ""},
+		{"of a person", []*commonv1.PropertyFilter{by(commonv1.PropertySource_PROPERTY_SOURCE_PROFILE)}, ""},
+		{"where the session began", []*commonv1.PropertyFilter{entry}, rule},
+		{"where it ended", []*commonv1.PropertyFilter{exit}, rule},
+		{"beside another", []*commonv1.PropertyFilter{by(commonv1.PropertySource_PROPERTY_SOURCE_AUTO), exit}, rule},
+		{"more than an event may have", slices.Repeat([]*commonv1.PropertyFilter{entry}, 51), "repeated.max_items"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := protovalidate.Validate(commonv1.EventFilter_builder{Kind: proto.String("page_view"), Filters: tc.filters}.Build(), protovalidate.WithFailFast())
+			switch {
+			case tc.wantRule == "" && err != nil:
+				t.Errorf("expected valid, got %v", err)
+			case tc.wantRule != "" && (err == nil || !hasRule(err, tc.wantRule)):
+				t.Errorf("got %v, want %s", err, tc.wantRule)
+			}
+		})
+	}
 }
 
 // TestPropertyNamePatternValidation pins the PropertyFilter.property regex.

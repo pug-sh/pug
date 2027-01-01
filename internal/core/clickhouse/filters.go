@@ -168,7 +168,8 @@ func EscapeLike(s string) string {
 
 // PropertyCondition builds a typed query Condition for a PropertyFilter.
 // Dispatches to profileFilterCondition when source is PROPERTY_SOURCE_PROFILE.
-// For profile filters, projectID is required to build the IN subquery.
+// For profile filters, projectID is required to build the IN subquery. It fails
+// for a filter by an event's session (OfSession), which needs a SessionLookUp.
 func PropertyCondition(f *commonv1.PropertyFilter, projectID string) (Condition, error) {
 	return propertyCondition(f, projectID, "")
 }
@@ -239,6 +240,10 @@ func AutoPropertyConditionForColumns(f *commonv1.PropertyFilter, stringExpr, num
 func propertyCondition(f *commonv1.PropertyFilter, projectID, alias string) (Condition, error) {
 	if f.GetSource() == commonv1.PropertySource_PROPERTY_SOURCE_PROFILE {
 		return profileFilterCondition(projectID, f, alias)
+	}
+	if OfSession(f) {
+		// Read off the event, it would silently keep other events than it asks for.
+		return Condition{}, errors.New("an event alone doesn't say where its session began or ended")
 	}
 	return eventPropertyCondition(f, alias)
 }
@@ -423,8 +428,7 @@ func matchesNoValue(f *commonv1.PropertyFilter) bool {
 // NeverBoth reports whether no event can pass both f and g, since they want two things of the same property. It
 // doesn't compare numbers, and what it can't tell it takes for possible.
 func NeverBoth(f, g *commonv1.PropertyFilter) bool {
-	const profile = commonv1.PropertySource_PROPERTY_SOURCE_PROFILE
-	if f.GetProperty() != g.GetProperty() || f.GetSource() == profile || g.GetSource() == profile {
+	if f.GetProperty() != g.GetProperty() || !OfEvent(f) || !OfEvent(g) {
 		return false
 	}
 	return passesNoneOf(f, g) || passesNoneOf(g, f)

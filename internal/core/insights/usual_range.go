@@ -213,7 +213,7 @@ func visitorsOf(cond string) string {
 // where it serves the chart, but for the half hours that a cut splits, which come from events.
 func (e *Executor) pastEvents(q *chq.Query, projectID string, req *insightsv1.QueryRequest, cuts []time.Time) error {
 	from, to := cuts[0], cuts[len(cuts)-1]
-	conds, err := eventConditions(req, projectID)
+	conds, err := eventConditions(req, projectID, chq.Span{From: from, To: to})
 	if err != nil {
 		return err
 	}

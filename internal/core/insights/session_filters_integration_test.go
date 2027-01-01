@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/core/insights"
@@ -314,6 +315,239 @@ func TestIntegration_SessionsOfASite(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := listSessions(t, e, "acme", tc.filter); got != tc.want {
 				t.Errorf("got  %q\nwant %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// began is f asked of the page a session began on, and ended of the one it ended on.
+func began(f *commonv1.PropertyFilter) *commonv1.PropertyFilter {
+	f.SetSource(commonv1.PropertySource_PROPERTY_SOURCE_SESSION_ENTRY)
+	return f
+}
+
+func ended(f *commonv1.PropertyFilter) *commonv1.PropertyFilter {
+	f.SetSource(commonv1.PropertySource_PROPERTY_SOURCE_SESSION_EXIT)
+	return f
+}
+
+// countByVisit writes how many events of kind each visit that change leaves has on 3 March 2026: "ann: 2, bob: 1".
+func countByVisit(t *testing.T, e *insights.Executor, project, kind string, change func(*insightsv1.QueryRequest)) string {
+	t.Helper()
+	req := insightsv1.QueryRequest_builder{
+		Spec: insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+			Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
+				Event: commonv1.EventFilter_builder{Kind: proto.String(kind)}.Build(),
+			}.Build()},
+			Breakdowns:     splitBy("visit"),
+			BreakdownLimit: proto.Int32(25),
+		}.Build(),
+		TimeRange:   statsRange(utc(3, 3, 0, 0), utc(3, 4, 0, 0)),
+		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
+	}.Build()
+	change(req)
+	resp, err := insights.ExecuteQuery(t.Context(), e, project, req, utc(3, 20, 0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := map[string]float64{}
+	for _, s := range resp.GetTrends().GetSeries() {
+		for _, p := range s.GetPoints() {
+			counts[s.GetBreakdown()["visit"]] += p.GetValue()
+		}
+	}
+	var visits []string
+	for _, name := range slices.Sorted(maps.Keys(counts)) {
+		visits = append(visits, fmt.Sprintf("%s: %v", name, counts[name]))
+	}
+	return strings.Join(visits, ", ")
+}
+
+// A filter by where sessions began or ended keeps whole sessions, by their first or last page alone: in a count of events,
+// whichever page those name, and in a number of sessions. Each session here buys something on 3 March, and says hello before
+// its first page. Both of those events name other pages than the session does.
+func TestIntegration_BySessionsPages(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	e := insights.NewExecutor(ch.Conn)
+	day := utc(3, 3, 0, 0)
+	from := func(at time.Time, views []action) []action {
+		for i := range views {
+			views[i].at = at.Add(time.Duration(i) * 20 * time.Minute)
+		}
+		return views
+	}
+	app := saw("gus", []string{"screenName", "Home"}, []string{"screenName", "Detail"})
+	for i := range app {
+		app[i].kind = "screen_view"
+	}
+	for name, views := range map[string][]action{
+		"ann": saw("ann", page("/landing", "$referrerDomain", "instagram.com"), page("/pricing", "price", "10"), page("/signup")),
+		"bob": saw("bob", page("/landing", "$referrerDomain", "google.com")),
+		// Comes back from Google halfway.
+		"cat": saw("cat", page("/landing"), page("/pricing", "$referrerDomain", "google.com", "price", "30")),
+		"dan": saw("dan", page("/pricing", "$referrerDomain", "google.com", "price", "10"), page("/landing", "price", "30")),
+		// Over the midnight before the day, and over the one after it.
+		"eve": from(day.Add(-10*time.Minute), saw("eve", page("/landing", "$referrerDomain", "google.com"), page("/pricing"))),
+		"fay": from(day.Add(24*time.Hour-10*time.Minute), saw("fay", page("/landing"), page("/signup"))),
+		"gus": app,
+		"hal": nil, // a session without a page
+	} {
+		at := day.Add(12 * time.Hour)
+		if len(views) > 0 {
+			at = views[0].at
+		}
+		elsewhere := []string{"visit", name, "$pathname", "/elsewhere", "$referrerDomain", "other.example", "screenName", "Elsewhere", "price", "99"}
+		hello := action{kind: "hello", user: name, session: name, at: at.Add(-time.Minute), props: elsewhere}
+		bought := action{kind: "purchase", user: name, session: name, at: at.Add(5 * time.Minute), props: elsewhere}
+		if name == "eve" {
+			bought.at = day.Add(time.Hour)
+		}
+		insertActions(t, ch.Conn, "acme", append(views, hello, bought)...)
+	}
+	// A server's events without a session have nothing that began anywhere, and aren't one long session together.
+	for _, kind := range []string{"page_view", "purchase"} {
+		testutil.InsertEvents(t.Context(), t, ch.Conn, testutil.Event{
+			EventID: uuid.NewString(), ProjectID: "acme", DistinctID: "server", Kind: kind, SessionID: uuid.Nil.String(), OccurTime: day.Add(time.Hour),
+			Auto: map[string]string{"$pathname": "/landing", "$referrerDomain": "google.com"}, Custom: map[string]string{"visit": "server"},
+		})
+	}
+
+	onPage := func(path string) *commonv1.PropertyFilter { return filterBy("$pathname", is, path) }
+	google := func() *commonv1.PropertyFilter { return filterBy("$referrerDomain", is, "google.com") }
+	const above, below = commonv1.FilterOperator_FILTER_OPERATOR_GT, commonv1.FilterOperator_FILTER_OPERATOR_LT
+	views := map[string]string{ // of the sessions that begin on 3 March
+		"ann": "ann: 3 in 4m0s", "bob": "bob: 1 in 0s", "cat": "cat: 2 in 1m0s", "dan": "dan: 2 in 1m0s", "fay": "fay: 2 in 20m0s",
+	}
+	for _, tc := range []struct {
+		name   string
+		filter func(*insightsv1.QueryRequest)
+		want   string // who bought something in such a session
+	}{
+		{"began on a page", chosenBy(every(began(onPage("/landing")))), "ann bob cat eve fay"},
+		{"began on one of two pages", chosenBy(every(began(filterBy("$pathname", in, "/docs", "/pricing")))), "dan"},
+		{"began on a page with a part", chosenBy(every(began(filterBy("$pathname", contains, "pric")))), "dan"},
+		{"began elsewhere", chosenBy(every(began(filterBy("$pathname", isNot, "/landing")))), "dan gus"},
+		{"began on neither of two pages", chosenBy(every(began(filterBy("$pathname", notIn, "/landing", "/docs")))), "dan gus"},
+		{"began on a page without a part", chosenBy(every(began(filterBy("$pathname", notContains, "pric")))), "ann bob cat eve fay gus"},
+		{"began with a number above another", chosenBy(every(began(filterBy("price", above, "5")))), "dan"},
+		{"began with a number below another", chosenBy(every(began(filterBy("price", below, "5")))), ""},
+
+		{"came from a source", chosenBy(every(began(google()))), "bob dan eve"},
+		{"came from another source", chosenBy(every(began(filterBy("$referrerDomain", isNot, "google.com")))), "ann cat fay gus"},
+		{"came from any source", chosenBy(every(began(filterBy("$referrerDomain", isSet)))), "ann bob dan eve"},
+		{"came from no source", chosenBy(every(began(filterBy("$referrerDomain", isNotSet)))), "cat fay gus"},
+
+		{"ended on a page", chosenBy(every(ended(onPage("/signup")))), "ann fay"},
+		{"ended elsewhere", chosenBy(every(ended(filterBy("$pathname", isNot, "/signup")))), "bob cat dan eve gus"},
+		{"ended with a number above another", chosenBy(every(ended(filterBy("price", above, "5")))), "cat dan"},
+		{"ended without a source", chosenBy(every(ended(filterBy("$referrerDomain", isNotSet)))), "ann dan eve fay gus"},
+
+		{"began on a screen", chosenBy(every(began(filterBy("screenName", is, "Home")))), "gus"},
+		{"ended on a screen", chosenBy(every(ended(filterBy("screenName", is, "Detail")))), "gus"},
+		{"went on from a screen", chosenBy(every(ended(filterBy("screenName", is, "Home")))), ""},
+
+		{"a page and a source", chosenBy(every(began(onPage("/landing")), began(google()))), "bob eve"},
+		{"a page and a source, in two groups", chosenBy(every(began(onPage("/landing"))), every(began(google()))), "bob eve"},
+		{"the same page at both ends", chosenBy(every(began(onPage("/landing")), ended(onPage("/landing")))), "bob"},
+		{"a page at either end", chosenBy(either(began(onPage("/signup")), ended(onPage("/signup")))), "ann fay"},
+		{"a page, and a source or a last page", chosenBy(every(began(onPage("/landing"))), either(began(google()), ended(onPage("/signup")))), "ann bob eve fay"},
+		{"a page and a source, or a last page", chosenByAny(every(began(onPage("/landing")), began(google())), every(ended(onPage("/signup")))), "ann bob eve fay"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var bought, inFull []string
+			for name := range strings.FieldsSeq(tc.want) {
+				bought = append(bought, name+": 1")
+				if views[name] != "" {
+					inFull = append(inFull, views[name])
+				}
+			}
+			if got, want := countByVisit(t, e, "acme", "purchase", tc.filter), strings.Join(bought, ", "); got != want {
+				t.Errorf("purchases\ngot  %q\nwant %q", got, want)
+			}
+			if got, want := listSessions(t, e, "acme", tc.filter), strings.Join(inFull, ", "); got != want {
+				t.Errorf("sessions\ngot  %q\nwant %q", got, want)
+			}
+			// What counts as a session's page doesn't depend on which of its events a chart is about.
+			if got, want := listSessions(t, e, "acme", func(req *insightsv1.QueryRequest) {
+				tc.filter(req)
+				req.GetSpec().GetSession().GetScope().SetFilters([]*commonv1.PropertyFilter{filterBy("visit", isSet)})
+			}), strings.Join(inFull, ", "); got != want {
+				t.Errorf("sessions by some of their pages\ngot  %q\nwant %q", got, want)
+			}
+		})
+	}
+
+	// Beside a filter on events, each says its own: which events count, or what a session has to have, and where it began.
+	for _, tc := range []struct {
+		name             string
+		filter           func(*insightsv1.QueryRequest)
+		events, sessions string
+	}{
+		{
+			"a page, of sessions that began on another", chosenBy(every(onPage("/pricing"), began(onPage("/landing")))),
+			"ann: 1, cat: 1, eve: 1", "ann: 3 in 4m0s, cat: 2 in 1m0s",
+		},
+		{
+			"a page, or sessions that began on it", chosenBy(either(onPage("/signup"), began(onPage("/pricing")))),
+			"ann: 1, dan: 2", "ann: 3 in 4m0s, dan: 2 in 1m0s, fay: 2 in 20m0s",
+		},
+		{
+			"a page of some sessions, or one of others",
+			chosenByAny(every(onPage("/pricing"), began(onPage("/landing"))), every(onPage("/landing"), began(onPage("/pricing")))),
+			"ann: 1, cat: 1, dan: 1, eve: 1", "ann: 3 in 4m0s, cat: 2 in 1m0s, dan: 2 in 1m0s",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := countByVisit(t, e, "acme", "page_view", tc.filter); got != tc.events {
+				t.Errorf("page views\ngot  %q\nwant %q", got, tc.events)
+			}
+			if got := listSessions(t, e, "acme", tc.filter); got != tc.sessions {
+				t.Errorf("sessions\ngot  %q\nwant %q", got, tc.sessions)
+			}
+		})
+	}
+}
+
+// Beside a filter on a site, a session's first page is the first one on that site, as in the site's own list of entry pages.
+func TestIntegration_BySessionsPagesOnASite(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	e := insights.NewExecutor(ch.Conn)
+	docs, shop := []string{"$hostname", "docs.example.com"}, []string{"$hostname", "shop.example.com"}
+	insertActions(t, ch.Conn, "acme", slices.Concat(
+		saw("ann", page("/start", docs...), page("/pricing", shop...), page("/api", docs...)),
+		saw("bob", page("/pricing", shop...), page("/start", docs...)),
+		saw("cat", page("/start", docs...)),
+	)...)
+
+	onDocs := func() *commonv1.PropertyFilter { return filterBy("$hostname", is, "docs.example.com") }
+	onShop := func() *commonv1.PropertyFilter { return filterBy("$hostname", is, "shop.example.com") }
+	start, pricing := began(filterBy("$pathname", is, "/start")), began(filterBy("$pathname", is, "/pricing"))
+	for _, tc := range []struct {
+		name             string
+		filter           func(*insightsv1.QueryRequest)
+		events, sessions string
+	}{
+		{"its first page", chosenBy(every(start)), "ann: 3, cat: 1", "ann: 3 in 4m0s, cat: 1 in 0s"},
+		{"its first page on a site", chosenBy(every(onDocs(), start)), "ann: 2, bob: 1, cat: 1", "ann: 2 in 4m0s, bob: 1 in 0s, cat: 1 in 0s"},
+		{"its first page on a site, in two groups", chosenBy(every(onDocs()), every(start)), "ann: 2, bob: 1, cat: 1", "ann: 2 in 4m0s, bob: 1 in 0s, cat: 1 in 0s"},
+		{"a first page on another site", chosenBy(every(onDocs(), pricing)), "", ""},
+		{"its first page on a site or another page", chosenBy(every(onDocs()), either(start, pricing)), "ann: 2, bob: 1, cat: 1", "ann: 2 in 4m0s, bob: 1 in 0s, cat: 1 in 0s"},
+		// Neither site is left out here, so a session's first page is the first of both.
+		{"the first page of each site's sessions", chosenByAny(every(onDocs(), start), every(onShop(), pricing)), "ann: 2, bob: 1, cat: 1", "ann: 3 in 4m0s, bob: 2 in 1m0s, cat: 1 in 0s"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := countByVisit(t, e, "acme", "page_view", tc.filter); got != tc.events {
+				t.Errorf("page views\ngot  %q\nwant %q", got, tc.events)
+			}
+			if got := listSessions(t, e, "acme", tc.filter); got != tc.sessions {
+				t.Errorf("sessions\ngot  %q\nwant %q", got, tc.sessions)
 			}
 		})
 	}

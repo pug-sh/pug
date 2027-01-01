@@ -24,11 +24,12 @@ func buildListEvent(c *profilesv1.ProfileListEventCondition, projectID string) (
 	if err != nil {
 		return nil, err
 	}
-	event := &coreprofiles.ListEvent{
-		Where: where,
-		From:  c.GetTimeRange().GetFrom().AsTime(),
-		To:    c.GetTimeRange().GetTo().AsTime(),
+	dates := chq.Span{From: c.GetTimeRange().GetFrom().AsTime(), To: c.GetTimeRange().GetTo().AsTime()}
+	filters, err := chq.EventFilters(c.GetPropertyFilters(), projectID, "", dates)
+	if err != nil {
+		return nil, err
 	}
+	event := &coreprofiles.ListEvent{Where: chq.And(where, filters), From: dates.From, To: dates.To}
 	if c.HasMeasure() {
 		aggregation, err := listEventAggregation(c.GetMeasure().GetAggregation())
 		if err != nil {

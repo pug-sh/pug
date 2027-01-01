@@ -463,6 +463,8 @@ func (s *Service) GetPropertyValues(ctx context.Context, projectID, propertyKey,
 	var values []string
 	var err error
 
+	// What a session began or ended on has the values of its events, which are asked for by those.
+	//exhaustive:ignore
 	switch source {
 	case commonv1.PropertySource_PROPERTY_SOURCE_AUTO:
 		sql, args, buildErr := BuildAutoPropertyValuesQuery(projectID, propertyKey, eventKind)

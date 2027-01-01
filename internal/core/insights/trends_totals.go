@@ -33,7 +33,7 @@ func buildTrendsWithTotals(req *insightsv1.QueryRequest, projectID string, event
 	if err != nil {
 		return nil, fmt.Errorf("trends: %w", err)
 	}
-	topLevelFilterCond, err := buildTopLevelFilterCondition(spec.GetFilterGroups(), spec.GetFilterGroupsOperator(), projectID, "")
+	topLevelFilterCond, err := buildTopLevelFilterCondition(spec.GetFilterGroups(), spec.GetFilterGroupsOperator(), projectID, "", requested(req))
 	if err != nil {
 		return nil, fmt.Errorf("trends: %w", err)
 	}

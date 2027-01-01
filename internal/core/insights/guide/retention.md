@@ -22,7 +22,8 @@ have paid since, or how that compares with what was spent to get them.
   looks at some days alone, such as days 1 to 3.
 - `breakdowns` go by the first event. The 10 largest values are kept, or `breakdown_limit` of them,
   and the rest are together under "$others". `filter_groups` go by the first event too, but by both
-  when `CAME_BACK` answers in `points`.
+  when `CAME_BACK` answers in `points`. With the `source` `PROPERTY_SOURCE_SESSION_ENTRY`, a filter
+  asks where that event's session began, such as for those who signed up in a visit from an ad.
 - Values get long: past 30 days or with breakdowns, ask by week or month.
 
 ## How to read the answer

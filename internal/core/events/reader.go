@@ -503,20 +503,18 @@ func applyCommonEventFilters(
 	// time_range itself is optional (no required annotation). When present,
 	// From/To within it are guaranteed non-nil by proto validation (required fields + validate interceptor).
 	// If called outside the RPC chain, callers must ensure From and To are set.
+	var dates []chq.Span
 	if timeRange != nil {
-		q.Where(
-			chq.Gte("occur_time", timeRange.GetFrom().AsTime()),
-			chq.Lt("occur_time", timeRange.GetTo().AsTime()),
-		)
+		from, to := timeRange.GetFrom().AsTime(), timeRange.GetTo().AsTime()
+		q.Where(chq.Gte("occur_time", from), chq.Lt("occur_time", to))
+		dates = append(dates, chq.Span{From: from, To: to})
 	}
 
-	for _, f := range propertyFilters {
-		cond, err := chq.PropertyCondition(f, projectID)
-		if err != nil {
-			return err
-		}
-		q.Where(cond)
+	filters, err := chq.EventFilters(propertyFilters, projectID, "", dates...)
+	if err != nil {
+		return err
 	}
+	q.Where(filters)
 
 	if pageToken != nil {
 		q.Where(afterCursor(pageToken))

@@ -27,11 +27,16 @@ property of it adds up to, or a session metric. Also split by the values of prop
 - With `spec.session.metric`, `filter_groups` choose whole sessions: by `$channel`,
   `$referrerDomain` or `$utmCampaign` those that began there, and by `$pathname` all that saw the
   page. `INSIGHT_TYPE_SESSION_STATS` has the rest of the rule. With `events`, they pick single
-  events.
+  events, each by its own page.
+- To count what some sessions did, such as the purchases of those from google.com, give the filter
+  the `source` `PROPERTY_SOURCE_SESSION_ENTRY`. It then asks for the value on the first page or
+  screen of an event's session, and with `SESSION_EXIT` for the one on its last. `$referrerDomain`,
+  `$channel` or `$utmCampaign` say where a session came from, and `$pathname` which page it began
+  on.
 - On many sites, only the page that a session begins on says where somebody came from. So by
-  `$channel`, `$referrerDomain` or `$utmCampaign`, split or filter sessions and not purchases: an
-  event has those of its own page, and people usually buy on a later one than they land on. For what
-  a campaign brought in, take `INSIGHT_TYPE_RETENTION`.
+  `$channel`, `$referrerDomain` or `$utmCampaign`, split sessions and not purchases: an event has
+  those of its own page, and people usually buy on a later one than they land on. For what a
+  campaign brought in over time, take `INSIGHT_TYPE_RETENTION`.
 
 ## How to read the answer
 
