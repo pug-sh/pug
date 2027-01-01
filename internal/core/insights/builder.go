@@ -1471,6 +1471,7 @@ func buildPropertyKeysQuery(projectID, mapType, eventKind string) (string, []any
 }
 
 // granularityFunc returns the ClickHouse time-bucketing function name for the given granularity.
+// Weeks begin on Monday: toStartOfWeek would begin them on Sunday.
 // Returns an error for UNSPECIFIED or undefined enum values. The RPC interceptor rejects UNSPECIFIED
 // at the field level via not_in:[0], so this only fires for direct callers (workers, scripts) that
 // bypass validation, or for future enum values not yet wired into this switch.
@@ -1483,7 +1484,7 @@ func granularityFunc(g insightsv1.Granularity) (string, error) {
 	case insightsv1.Granularity_GRANULARITY_DAY:
 		return "toStartOfDay", nil
 	case insightsv1.Granularity_GRANULARITY_WEEK:
-		return "toStartOfWeek", nil
+		return "toMonday", nil
 	case insightsv1.Granularity_GRANULARITY_MONTH:
 		return "toStartOfMonth", nil
 	default:

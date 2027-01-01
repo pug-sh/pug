@@ -172,7 +172,7 @@ func periodNumberExpr(g insightsv1.Granularity, tz string) (func(column string) 
 	case insightsv1.Granularity_GRANULARITY_DAY:
 		number = "toInt64(toRelativeDayNum(toTimeZone(%s, '%s')))"
 	case insightsv1.Granularity_GRANULARITY_WEEK:
-		number = "toInt64(intDiv(toRelativeDayNum(toTimeZone(%s, '%s')) + 4, 7))"
+		number = "toInt64(intDiv(toRelativeDayNum(toTimeZone(%s, '%s')) + 3, 7))"
 	case insightsv1.Granularity_GRANULARITY_MONTH:
 		number = "toInt64(toRelativeMonthNum(toTimeZone(%s, '%s')))"
 	case insightsv1.Granularity_GRANULARITY_UNSPECIFIED, insightsv1.Granularity_GRANULARITY_MINUTE, insightsv1.Granularity_GRANULARITY_HOUR:
@@ -181,8 +181,8 @@ func periodNumberExpr(g insightsv1.Granularity, tz string) (func(column string) 
 	return func(column string) string { return fmt.Sprintf(number, column, tz) }, nil
 }
 
-// periodNumber is periodNumberExpr for the period that starts at start: days and weeks since 1970, whose first day was a
-// Thursday, or months.
+// periodNumber is periodNumberExpr for the period that starts at start: days since 1970, whose first was a Thursday, weeks
+// that begin on Monday, or months.
 func periodNumber(g insightsv1.Granularity, start time.Time) int64 {
 	y, m, d := start.Date()
 	if g == insightsv1.Granularity_GRANULARITY_MONTH {
@@ -190,7 +190,7 @@ func periodNumber(g insightsv1.Granularity, start time.Time) int64 {
 	}
 	day := time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Unix() / (24 * 60 * 60)
 	if g == insightsv1.Granularity_GRANULARITY_WEEK {
-		return (day + 4) / 7
+		return (day + 3) / 7
 	}
 	return day
 }

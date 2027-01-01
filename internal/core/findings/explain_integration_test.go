@@ -168,6 +168,7 @@ func TestIntegration_FindingEqualsItsChart(t *testing.T) {
 	const (
 		hour = insightsv1.Granularity_GRANULARITY_HOUR
 		day  = insightsv1.Granularity_GRANULARITY_DAY
+		week = insightsv1.Granularity_GRANULARITY_WEEK
 	)
 	now := time.Date(2026, 12, 15, 12, 20, 0, 0, time.UTC)
 
@@ -252,6 +253,7 @@ func TestIntegration_FindingEqualsItsChart(t *testing.T) {
 		{name: "iOS on that day", rollup: true, chart: whole("", day), series: proto.String("iOS"), from: local("", 10, 0), to: local("", 11, 0), weeks: true, gap: true},
 		{name: "iOS on that day in Kathmandu, from events", rollup: true, chart: whole("Asia/Kathmandu", day), series: proto.String("iOS"), from: local("Asia/Kathmandu", 10, 0), to: local("Asia/Kathmandu", 11, 0), weeks: true},
 		{name: "the sign-ups without an OS", rollup: true, chart: whole("", day), series: proto.String(""), from: local("", 14, 0), to: local("", 15, 0), weeks: true},
+		{name: "a week from Monday", rollup: true, chart: chart{granularity: week, from: local("", 7, 0).AddDate(0, 0, -28), to: local("", 14, 0)}, from: local("", 7, 0), to: local("", 14, 0), weeks: true},
 		{name: "a day on the daily rollup", chart: whole("", day), from: local("", 14, 0), to: local("", 15, 0), weeks: true},
 		{name: "a day without a rollup", chart: whole("Asia/Kolkata", day), from: local("Asia/Kolkata", 14, 0), to: local("Asia/Kolkata", 15, 0), weeks: true},
 	} {
@@ -649,21 +651,32 @@ func TestIntegration_CompareAgreesWithExplain(t *testing.T) {
 		})
 	}
 
-	// On a note over one day the comparison and Explain go by the range that the chart draws there. Over two days it draws none.
-	day := time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
+	// Where the time that a note is about is one bar of a chart, the comparison and Explain go by the range that the chart draws
+	// there. Two days aren't one, and neither is the week after a note on a Sunday.
+	monday := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
 	sessions := proto.CloneOf(bounceRate)
 	sessions.SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION) // as one number, which goes by the same range
 	sessions.GetSession().SetMetric(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS)
-	for days := 1; days <= 2; days++ {
+	for _, about := range []struct {
+		name       string
+		start, end time.Time              // no end for a moment, which is about the week after it
+		bar        insightsv1.Granularity // unspecified where there is none
+	}{
+		{"a day", monday.AddDate(0, 0, 7), monday.AddDate(0, 0, 8), insightsv1.Granularity_GRANULARITY_DAY},
+		{"two days", monday.AddDate(0, 0, 7), monday.AddDate(0, 0, 9), insightsv1.Granularity_GRANULARITY_UNSPECIFIED},
+		{"the week after a Monday begins", monday, time.Time{}, insightsv1.Granularity_GRANULARITY_WEEK},
+		{"the week after a Sunday begins", monday.AddDate(0, 0, -1), time.Time{}, insightsv1.Granularity_GRANULARITY_UNSPECIFIED},
+	} {
+		isBar := about.bar != insightsv1.Granularity_GRANULARITY_UNSPECIFIED
 		fair, err := notes.Create(ctx, project, author, annotations.PersonNote{
-			Text: "Fair", Start: day, End: day.AddDate(0, 0, days), Category: commonannotationsv1.Category_CATEGORY_OTHER,
+			Text: "Fair", Start: about.start, End: about.end, Category: commonannotationsv1.Category_CATEGORY_OTHER,
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, on := range []bool{true, false} {
 			for name, chart := range map[string]*insightsv1.InsightQuerySpec{"visitors": visitors, "sessions": sessions} {
-				t.Run(fmt.Sprintf("days=%d/rollup=%v/%s", days, on, name), func(t *testing.T) {
+				t.Run(fmt.Sprintf("%s/rollup=%v/%s", about.name, on, name), func(t *testing.T) {
 					x := insights.NewExecutor(ch.Conn, insights.WithRollup30m(on))
 					service := findings.NewService(x, notes, nil)
 					resp, err := service.Compare(ctx, project, "", annotationsv1.CompareRequest_builder{Id: proto.String(fair.GetId()), ChartQuery: chart}.Build(), now)
@@ -671,7 +684,7 @@ func TestIntegration_CompareAgreesWithExplain(t *testing.T) {
 						t.Fatalf("compare: %v", err)
 					}
 					got := resp.GetComparison()
-					if !got.HasUsual() || got.HasUsualLow() != (days == 1) || got.HasUsualHigh() != (days == 1) {
+					if !got.HasUsual() || got.HasUsualLow() != isBar || got.HasUsualHigh() != isBar {
 						t.Fatalf("usual %t, from %v to %v", got.GetUsual(), got.GetUsualLow(), got.GetUsualHigh())
 					}
 					if name == "visitors" {
@@ -679,25 +692,28 @@ func TestIntegration_CompareAgreesWithExplain(t *testing.T) {
 						if err != nil {
 							t.Fatalf("explain: %v", err)
 						}
-						if o := explained.GetObserved(); got.GetUsual() != o.GetUsual() || days == 1 && (int64(got.GetUsualLow()) != o.GetUsualLow() || int64(got.GetUsualHigh()) != o.GetUsualHigh()) {
+						if o := explained.GetObserved(); got.GetUsual() != o.GetUsual() || isBar && (int64(got.GetUsualLow()) != o.GetUsualLow() || int64(got.GetUsualHigh()) != o.GetUsualHigh()) {
 							t.Errorf("usual %t, from %v to %v; Explain says %t, from %d to %d", got.GetUsual(), got.GetUsualLow(), got.GetUsualHigh(), o.GetUsual(), o.GetUsualLow(), o.GetUsualHigh())
 						}
 					}
-					if days == 2 {
+					if !isBar {
 						return
 					}
 					drawn := proto.CloneOf(chart)
 					drawn.SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_TRENDS)
 					drawn.SetIncludeUsualRange(true)
-					week, err := insights.ExecuteQuery(ctx, x, project, insightsv1.QueryRequest_builder{
-						Spec: drawn, Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-						TimeRange: commonv1.TimeRange_builder{From: timestamppb.New(day.AddDate(0, 0, -6)), To: timestamppb.New(day.AddDate(0, 0, 1))}.Build(),
+					bar := got.GetAfter().GetTimeRange()
+					days := int(bar.GetTo().AsTime().Sub(about.start).Hours() / 24)
+					answer, err := insights.ExecuteQuery(ctx, x, project, insightsv1.QueryRequest_builder{
+						Spec: drawn, Granularity: about.bar.Enum(),
+						TimeRange: commonv1.TimeRange_builder{From: timestamppb.New(about.start.AddDate(0, 0, -6*days)), To: bar.GetTo()}.Build(),
 					}.Build(), now)
 					if err != nil {
 						t.Fatalf("query: %v", err)
 					}
-					points := week.GetTrends().GetUsualRange().GetPoints()
-					if len(points) != 7 || got.GetUsualLow() != points[6].GetLow() || got.GetUsualHigh() != points[6].GetHigh() {
+					points := answer.GetTrends().GetUsualRange().GetPoints()
+					last := points[max(len(points)-1, 0):]
+					if len(last) == 0 || !last[0].GetTime().AsTime().Equal(about.start) || got.GetUsualLow() != last[0].GetLow() || got.GetUsualHigh() != last[0].GetHigh() {
 						t.Errorf("usual from %v to %v, and the chart draws %v", got.GetUsualLow(), got.GetUsualHigh(), points)
 					}
 				})

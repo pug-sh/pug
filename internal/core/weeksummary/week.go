@@ -17,10 +17,7 @@ func LastWeek(loc *time.Location, now time.Time) time.Time {
 }
 
 // monday returns the Monday of the week that holds date.
-func monday(date time.Time) time.Time {
-	since := (int(date.Weekday()) + 6) % 7
-	return date.AddDate(0, 0, -since)
-}
+func monday(date time.Time) time.Time { return date.AddDate(0, 0, -tzx.SinceMonday(date)) }
 
 // week is a week in a project's zone: the start of each of its days, and of the Monday after.
 type week [8]time.Time

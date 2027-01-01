@@ -6,6 +6,7 @@ import (
 	"time"
 
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
+	"github.com/pug-sh/pug/internal/tzx"
 )
 
 // liveSlack is how far from the server's clock a window's end still counts as now, the
@@ -77,7 +78,7 @@ func (r Range) start(now time.Time, g insightsv1.Granularity, loc *time.Location
 	if r.Shift >= 0 {
 		switch g {
 		case insightsv1.Granularity_GRANULARITY_WEEK:
-			day = day.AddDate(0, 0, -int(day.Weekday()))
+			day = day.AddDate(0, 0, -tzx.SinceMonday(day))
 		case insightsv1.Granularity_GRANULARITY_MONTH:
 			day = day.AddDate(0, 0, 1-day.Day())
 		case insightsv1.Granularity_GRANULARITY_MINUTE, insightsv1.Granularity_GRANULARITY_HOUR, insightsv1.Granularity_GRANULARITY_DAY:

@@ -166,7 +166,7 @@ func appWindow(days int, g insightsv1.Granularity, now time.Time) (from, to time
 	from = time.Date(y, m, d-days, 0, 0, 0, 0, loc)
 	switch g {
 	case week:
-		from = from.AddDate(0, 0, -int(from.Weekday()))
+		from = from.AddDate(0, 0, -(int(from.Weekday())+6)%7)
 	case month:
 		from = from.AddDate(0, 0, 1-from.Day())
 	case insightsv1.Granularity_GRANULARITY_MINUTE, hour, day:

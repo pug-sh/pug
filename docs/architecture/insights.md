@@ -209,9 +209,10 @@ Dashboard tiles use `DASHBOARD_TILE_VIEW_MODE_MAP`, which is the only view a map
 | `GRANULARITY_MINUTE`   | `toStartOfMinute`    | 6 hours        |
 | `GRANULARITY_HOUR`     | `toStartOfHour`      | 14 days        |
 | `GRANULARITY_DAY`      | `toStartOfDay`       | 365 days       |
-| `GRANULARITY_WEEK`     | `toStartOfWeek`      | 4 years        |
+| `GRANULARITY_WEEK`     | `toMonday`           | 4 years        |
 | `GRANULARITY_MONTH`    | `toStartOfMonth`     | 10 years       |
 
+- **A week begins on Monday** by the project's clock, as in the app's calendar. SQL cuts it with `toMonday`, and Go with `tzx.SinceMonday` where no query says it: `chartBuckets`, the first bar of a link's chart (`rollingrange.FirstBar`) and the names of stored windows (`tilecache`). New and lost numbers its weeks instead, from the first Monday of 1970 on. Charts side by side have to cut the same weeks, which `TestIntegration_EveryChartCutsTheSameWeeks` checks for every insight by week.
 - Limits are enforced by five `buf.validate.message.cel` rules on `QueryRequest` in `proto/shared/insights/v1/insights.proto` (ids `query_request.granularity_{minute,hour,day,week,month}_max_range`). The `validate.NewInterceptor()` wired on the Connect handler rejects violating requests with `CodeInvalidArgument` before the handler runs.
 - The minute/hour/day limits are sized to keep per-series data point counts at 365 or fewer (MINUTE=360, HOUR=336, DAY=365). WEEK is capped at 1461 days (~4 years, ~209 buckets); MONTH is capped at 3652 days (~10 years, ~120 buckets), bounding partition scan range since the events table partitions monthly.
 - **Retention caveat**: retention queries multiply cohort buckets times follow-up buckets (filtered to a triangular shape via `t >= c.cohort_time`). At WEEK granularity over the 4-year cap that's roughly (209 * 210)/2, about 21,945 rows per series before breakdowns, substantially larger than the trends-equivalent bound of 365. The cap protects against unbounded scan cost, not against large retention result sets.
