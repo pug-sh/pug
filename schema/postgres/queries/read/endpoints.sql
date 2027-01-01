@@ -23,18 +23,25 @@ join projects p on p.id = e.project_id
 where e.kind = 'name' and p.org_id = @org_id and p.deletion_time is null;
 
 -- name: ListDueEndpoints :many
--- The proxies of live projects that a pass has to call, the longest waiting first. A pass every five minutes calls each one,
--- since the last call is then at least four minutes old. One that has failed for a day is called every hour, and after 30
--- days once a day.
+-- The endpoints of live projects that a pass has to check, the longest waiting first, and names only with names. A pass every
+-- five minutes checks each one, since the last check is then at least four minutes old. One that has failed for a day is
+-- checked every hour, and after 30 days once a day, unless it waits for what only pug or Cloudflare can do.
 select e.id, e.project_id, p.org_id
 from endpoints e
 join projects p on p.id = e.project_id
-where e.kind = 'proxy' and p.deletion_time is null
+where (e.kind = 'proxy' or @names::boolean) and p.deletion_time is null
   and (e.check_time is null or e.check_time < now() - case
-    when e.problem_time is null or e.problem_time > now() - interval '1 day' then interval '4 minutes'
+    when e.problem_time is null or e.problem_time > now() - interval '1 day' or e.problem in ('certificate', 'internal')
+      then interval '4 minutes'
     when e.problem_time > now() - interval '30 days' then interval '59 minutes'
     else interval '1 day' end)
 order by e.check_time nulls first, e.id;
+
+-- name: ListNamesToDrop :many
+-- The names that Cloudflare has to delete unless a project needs them, the longest waiting first.
+select name from edge_names
+where drop_time is not null
+order by drop_time, name;
 
 -- name: ListEndpointRecipients :many
 -- The people who can get an email about an endpoint: its project's admins, and whoever entered it while they are in the org.

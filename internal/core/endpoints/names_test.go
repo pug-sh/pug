@@ -507,7 +507,8 @@ func TestCheckNameReportsCookies(t *testing.T) {
 		if got := i.check(t, e); got.Problem != "" {
 			t.Errorf("%s: %q, want no problem", tc.name, got.Problem)
 		}
-		if said := logs.String(); strings.Contains(said, "level=ERROR") != tc.reported || strings.Contains(said, e.ID) != tc.reported {
+		said, line := logs.String(), "endpoint "+e.ID+" sets a cookie, and pug promises that none does" // alerts look for these words
+		if strings.Contains(said, "level=ERROR") != tc.reported || strings.Contains(said, line) != tc.reported {
 			t.Errorf("%s: an error is logged: %t, want %t: %s", tc.name, !tc.reported, tc.reported, said)
 		}
 	}
@@ -639,7 +640,9 @@ func TestDeleteName(t *testing.T) {
 	// A mistake that empties the list must not take down every customer's name.
 	setUp(i.project)
 	i.exec(t, "delete from endpoints")
-	i.drop(t.Context(), theName)
+	if dropped, err := i.checker.dropName(t.Context(), i.pg, theName); dropped || err != nil {
+		t.Errorf("drop a name that nobody deleted = %t, %v; want nothing done", dropped, err)
+	}
 	want("nobody deleted it", "", kept, edge)
 
 	// A server whose settings are gone leaves it to one that has them.
@@ -759,7 +762,9 @@ func TestDeleteNameWhileItIsSetUp(t *testing.T) {
 		t.Errorf("after %q Cloudflare has %v and the edge %v, want the name and %v after GET POST", methods, names, edge, want)
 	}
 	i.later(t)
-	i.drop(t.Context(), theName)
+	if dropped, err := i.checker.dropName(t.Context(), i.pg, theName); !dropped || err != nil {
+		t.Errorf("dropName = %t, %v; want true", dropped, err)
+	}
 	if methods, names := i.cloudflare.took(); methods != "GET DELETE" || len(names) != 0 || len(i.edge(t)) != 0 {
 		t.Errorf("later, after %q, Cloudflare has %v and the edge %v, want nothing after GET DELETE", methods, names, i.edge(t))
 	}

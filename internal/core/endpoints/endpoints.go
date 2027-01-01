@@ -160,8 +160,14 @@ func (s *Service) Delete(ctx context.Context, projectID, id string) (err error) 
 	if err != nil {
 		return fmt.Errorf("delete endpoint: %w", err)
 	}
-	if deleted.Kind == kindName && s.RunsNames() {
-		s.drop(ctx, deleted.Address)
+	if deleted.Kind != kindName || !s.RunsNames() {
+		return nil
+	}
+	// The name is gone from the project already, whether or not anybody waits for the answer. What fails here the job does.
+	limited, cancel := context.WithTimeout(context.WithoutCancel(ctx), dropTimeout)
+	defer cancel()
+	if _, err := s.checker.dropName(limited, s.pg, deleted.Address); err != nil {
+		recordFailure(ctx, "drop", err)
 	}
 	return nil
 }

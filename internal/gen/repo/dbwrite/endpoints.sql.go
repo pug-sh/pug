@@ -150,7 +150,7 @@ type MarkEdgeNameParams struct {
 	Target string
 }
 
-// Notes that somebody deleted the name, if its record led to target.
+// Notes that somebody deleted the name, or that pug gives it up, if its record led to target.
 func (q *Queries) MarkEdgeName(ctx context.Context, arg MarkEdgeNameParams) error {
 	_, err := q.db.Exec(ctx, markEdgeName, arg.Name, arg.Target)
 	return err
@@ -318,15 +318,23 @@ where n.name = $1 and n.drop_time is not null and n.next_ask_time <= now() and n
   select 1 from endpoints e
   join projects p on p.id = e.project_id
   where e.kind = 'name' and e.address = n.name and e.target = n.target and p.deletion_time is null
+    and not (e.problem in ('no_record', 'other_target') and e.problem_time <= $2
+      and (e.event_time is null or e.event_time <= $2))
 )
 returning n.next_ask_time
 `
 
-// Lets one caller have Cloudflare delete a name that somebody deleted here, unless a live project has it with the target to
-// which its record led. No row either if pug asked Cloudflare anything about it within the last 30 seconds: that may have been
-// to set the name up, and Cloudflare may still be at it.
-func (q *Queries) StartEdgeNameDrop(ctx context.Context, name string) (pgtype.Timestamptz, error) {
-	row := q.db.QueryRow(ctx, startEdgeNameDrop, name)
+type StartEdgeNameDropParams struct {
+	Name         string
+	GivenUpSince pgtype.Timestamptz
+}
+
+// Lets one caller have Cloudflare delete a name that somebody deleted here, or that pug gave up, unless a live project needs it:
+// one that has it with the target to which its record led. Pug gives a name up when its record is wrong, it has failed since
+// given_up_since, and no event has come by it after that. No row either if pug asked Cloudflare anything about the name within
+// the last 30 seconds: that may have been to set it up, and Cloudflare may still be at it.
+func (q *Queries) StartEdgeNameDrop(ctx context.Context, arg StartEdgeNameDropParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, startEdgeNameDrop, arg.Name, arg.GivenUpSince)
 	var next_ask_time pgtype.Timestamptz
 	err := row.Scan(&next_ask_time)
 	return next_ask_time, err

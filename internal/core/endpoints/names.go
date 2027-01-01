@@ -25,6 +25,10 @@ const (
 	MaxNames = 10
 	// dropTimeout is how long somebody who deletes a name waits for Cloudflare at most.
 	dropTimeout = 10 * time.Second
+	// givenUpAfter is how long a name whose record is wrong can fail before pug has Cloudflare delete it. If the customer's
+	// domain is at Cloudflare too, the name may lead here until then, wherever the record leads. Once the record is right again,
+	// the next check sets the name up again.
+	givenUpAfter = 30 * 24 * time.Hour
 )
 
 var (
@@ -164,25 +168,27 @@ func (e Endpoint) lastKnown(found Problem) Problem {
 	return e.Problem
 }
 
-// drop has Cloudflare delete a name that somebody deleted, unless another project has it, or pug has only just asked Cloudflare
-// about it. Until Cloudflare has deleted the name, pug remembers that it has to, so a failure is only logged.
-func (s *Service) drop(ctx context.Context, name string) {
-	// The name is gone from the project already, whether or not anybody waits for the answer.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dropTimeout)
-	defer cancel()
-	started, err := s.write.StartEdgeNameDrop(ctx, name)
+// dropName has Cloudflare delete a name that somebody deleted, or that pug gave up, and reports whether it did. It leaves one
+// that a project needs, and one about which pug has only just asked Cloudflare. Until Cloudflare has deleted the name, pug
+// remembers that it has to.
+func (c Checker) dropName(ctx context.Context, pg *pgxpool.Pool, name string) (dropped bool, err error) {
+	write := dbwrite.New(pg)
+	started, err := write.StartEdgeNameDrop(ctx, dbwrite.StartEdgeNameDropParams{
+		Name: name, GivenUpSince: postgres.NewTimestamptz(time.Now().Add(-givenUpAfter)),
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return
+		return false, nil
 	}
 	if err == nil {
-		err = s.checker.names.zone.remove(ctx, name)
+		err = c.names.zone.remove(ctx, name)
 	}
 	if err == nil {
-		err = s.write.DeleteEdgeName(ctx, dbwrite.DeleteEdgeNameParams{Name: name, NextAskTime: started})
+		err = write.DeleteEdgeName(ctx, dbwrite.DeleteEdgeNameParams{Name: name, NextAskTime: started})
 	}
 	if err != nil {
-		recordFailure(ctx, "drop", fmt.Errorf("drop a name: %w", err))
+		return false, fmt.Errorf("drop a name: %w", err)
 	}
+	return true, nil
 }
 
 // CreateName enters a name on the customer's own domain, which waits for its DNS record from then on. It returns ErrNoNames on

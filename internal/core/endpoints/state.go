@@ -76,6 +76,13 @@ func (e Endpoint) failsAnew(found Problem, now time.Time) bool {
 	return found.inDNS() && !e.Problem.inDNS() && e.works(now) && e.EventTime.After(e.ProblemTime)
 }
 
+// givenUp reports whether pug gives a name up: it has failed for so long, its record is wrong, and nobody has come by it
+// either, as they still might if only pug can't see the right record. StartEdgeNameDrop goes by the same.
+func (e Endpoint) givenUp(now time.Time) bool {
+	isWrong := e.Problem == ProblemNoRecord || e.Problem == ProblemOtherTarget
+	return isWrong && now.Sub(e.ProblemTime) >= givenUpAfter && now.Sub(e.EventTime) >= givenUpAfter
+}
+
 // State goes by events before calls: a site can refuse pug's calls and still let every visitor through.
 func (e Endpoint) State(now time.Time) State {
 	if e.AnswerTime.IsZero() && e.EventTime.IsZero() {
