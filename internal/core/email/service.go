@@ -226,17 +226,22 @@ func (s *Service) SendEndpointNews(ctx context.Context, p *emailworkerv1.Endpoin
 	return s.send(ctx, msg)
 }
 
-// sanitizeDisplay strips control characters, line breaks and direction marks and caps
-// length, so an attacker-set display name can't smuggle line breaks into text bodies,
-// turn around the text after it, or put weird characters into subjects.
-func sanitizeDisplay(s string) string {
-	const maxLen = 120
-	stripped := strings.Map(func(r rune) rune {
+// stripControls strips control characters, line breaks and direction marks, so an
+// attacker-set name can't smuggle line breaks into text bodies, turn around the text
+// after it, or put weird characters into subjects.
+func stripControls(s string) string {
+	return strings.Map(func(r rune) rune {
 		if (unicode.IsControl(r) && r != '\t') || unicode.In(r, unicode.Zl, unicode.Zp, unicode.Bidi_Control) {
 			return -1
 		}
 		return r
 	}, s)
+}
+
+// sanitizeDisplay does what stripControls does, and caps the length.
+func sanitizeDisplay(s string) string {
+	const maxLen = 120
+	stripped := stripControls(s)
 	if len(stripped) > maxLen {
 		// Back off to a rune boundary so a multi-byte rune straddling the cap
 		// isn't split into invalid UTF-8 (which would corrupt subjects/bodies).

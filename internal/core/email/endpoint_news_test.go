@@ -241,6 +241,22 @@ func TestSendEndpointNewsHostileTarget(t *testing.T) {
 	}
 }
 
+// People copy the record into their DNS. So it is whole however long the name is, and nothing hides in it.
+func TestSendEndpointNewsOfALongName(t *testing.T) {
+	name := strings.Repeat("a", 60) + "." + strings.Repeat("b", 60) + ".example.com"
+	job := ofName(stoppedBy("no_record"), "")
+	job.SetAddress(name + "\r\n\u202e")
+	cap := &captureProvider{}
+	if err := newAlertService(t, cap).SendEndpointNews(t.Context(), job, time.UTC, "key-1"); err != nil {
+		t.Fatalf("SendEndpointNews: %v", err)
+	}
+	for part, body := range map[string]string{"HTML": cap.got.HTMLBody, "text": cap.got.TextBody} {
+		if want := name + " CNAME 85jcqi7v37.names.example.net"; !strings.Contains(body, want) {
+			t.Errorf("%s body doesn't have %s: %s", part, want, body)
+		}
+	}
+}
+
 // Whoever may enter a proxy or name a project chooses both, and the others read them.
 func TestSendEndpointNewsHostileNames(t *testing.T) {
 	cap := &captureProvider{}

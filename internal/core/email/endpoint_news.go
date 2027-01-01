@@ -42,7 +42,7 @@ func NewEndpointNews(p *emailworkerv1.EndpointNewsPayload, loc *time.Location, s
 		if isName {
 			wrong = nameStopWords(p, then)
 			if problem := p.GetProblem(); problem == "no_record" || problem == "other_target" {
-				n.Record = n.Address + " CNAME " + sanitizeDisplay(p.GetTarget())
+				n.Record = stripControls(p.GetAddress() + " CNAME " + p.GetTarget()) // whole, since people copy it
 			}
 		} else {
 			wrong, isBypassed = stopWords(p, project, then)
