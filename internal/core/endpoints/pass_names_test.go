@@ -197,8 +197,10 @@ func TestListDueWithNames(t *testing.T) {
 	noCertificate := add("certificate", "5 minutes", "31 days")
 	noAnswer := add("internal", "6 minutes", "2 days")
 	forbidden := add("caa", "61 minutes", "2 days")
-	g.exec(t, `insert into edge_names (name, target, drop_time) values ('b.example.com', $1, now() - interval '1 hour'),
-		('c.example.com', $1, now() - interval '2 hours'), ('a.example.com', $1, null)`, theTarget)
+	g.exec(t, `insert into edge_names (name, target, drop_time, next_ask_time) values
+		('b.example.com', $1, now() - interval '1 hour', now() - interval '10 minutes'),
+		('c.example.com', $1, now() - interval '2 hours', now() - interval '10 minutes'),
+		('d.example.com', $1, now() - interval '3 hours', now() - interval '5 minutes'), ('a.example.com', $1, null, now() - interval '20 minutes')`, theTarget)
 	due, err := ListDue(t.Context(), g.pg, g.checker)
 	if err != nil {
 		t.Fatal(err)
@@ -206,8 +208,8 @@ func TestListDueWithNames(t *testing.T) {
 	if got, want := ids(due), []string{forbidden, noAnswer, noCertificate}; !slices.Equal(got, want) {
 		t.Errorf("due are %v, want %v", got, want)
 	}
-	if want := []string{"c.example.com", "b.example.com"}; !slices.Equal(due.Names, want) {
-		t.Errorf("the names to drop are %v, want %v, the longest waiting first", due.Names, want)
+	if want := []string{"c.example.com", "b.example.com", "d.example.com"}; !slices.Equal(due.Names, want) {
+		t.Errorf("the names to drop are %v, want %v, the longest waiting first, and last the one that the last pass tried", due.Names, want)
 	}
 }
 
@@ -272,6 +274,27 @@ func TestPassWithoutTheTimeForDrops(t *testing.T) {
 	}
 	if edge, want := i.edge(t), []string{theName + " for " + e.Target + ", deleted"}; !slices.Equal(edge, want) {
 		t.Errorf("the edge has %v, want %v", edge, want)
+	}
+}
+
+// A name that Cloudflare didn't delete has had its turn, so the next pass begins with the others. Otherwise a few for which it
+// takes all the time there is would keep them waiting for good.
+func TestPassDropsNamesInTurn(t *testing.T) {
+	g, i := newNameGuard(t)
+	i.setUp(t, g.project, "data1.example.com")
+	i.setUp(t, g.project, "data2.example.com")
+	g.exec(t, "delete from endpoints")
+	g.exec(t, "update edge_names set next_ask_time = now() - interval '1 hour'")
+	g.exec(t, "update edge_names set drop_time = now() where name = 'data1.example.com'")
+	i.cloudflare.refuses(map[string]string{"GET": "500 1000"})
+	if res, err := g.pass(t); res != (PassResult{}) || !errors.Is(err, ErrNamesWait) {
+		t.Errorf("Pass = %+v, %v; want it to try the first, in vain", res, err)
+	}
+	g.exec(t, "update edge_names set drop_time = now() where name = 'data2.example.com'")
+	g.later(t, 5*time.Minute)
+	due, err := ListDue(t.Context(), g.pg, g.checker)
+	if want := []string{"data2.example.com", "data1.example.com"}; err != nil || !slices.Equal(due.Names, want) {
+		t.Errorf("the next pass has to drop %v, %v; want %v", due.Names, err, want)
 	}
 }
 

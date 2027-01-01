@@ -184,10 +184,11 @@ func (q *Queries) ListEndpoints(ctx context.Context, projectID string) ([]Endpoi
 const listNamesToDrop = `-- name: ListNamesToDrop :many
 select name from edge_names
 where drop_time is not null
-order by drop_time, name
+order by next_ask_time, drop_time, name
 `
 
-// The names that Cloudflare has to delete unless a project needs them, the longest waiting first.
+// The names that Cloudflare has to delete unless a project needs them, the longest waiting first. Each try puts a name behind
+// the others, or a few that take all the time there is would keep them waiting in every pass.
 func (q *Queries) ListNamesToDrop(ctx context.Context) ([]string, error) {
 	rows, err := q.db.Query(ctx, listNamesToDrop)
 	if err != nil {

@@ -38,10 +38,11 @@ where (e.kind = 'proxy' or @names::boolean) and p.deletion_time is null
 order by e.check_time nulls first, e.id;
 
 -- name: ListNamesToDrop :many
--- The names that Cloudflare has to delete unless a project needs them, the longest waiting first.
+-- The names that Cloudflare has to delete unless a project needs them, the longest waiting first. Each try puts a name behind
+-- the others, or a few that take all the time there is would keep them waiting in every pass.
 select name from edge_names
 where drop_time is not null
-order by drop_time, name;
+order by next_ask_time, drop_time, name;
 
 -- name: ListEndpointRecipients :many
 -- The people who can get an email about an endpoint: its project's admins, and whoever entered it while they are in the org.

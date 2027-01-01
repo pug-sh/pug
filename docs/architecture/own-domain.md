@@ -280,7 +280,8 @@ A delete in Settings has Cloudflare do so right away. If that fails, takes more 
 soon after the last question, the endpoint is gone all the same, and the row stays with its `drop_time`.
 Deleting a project only sets `drop_time` for its names, in the transaction that hides it. The job does the
 rest: each pass begins with the rows that have a `drop_time`, and takes 30 seconds at most for them, so that
-proxies don't wait while Cloudflare hangs.
+proxies don't wait while Cloudflare hangs. Names that the last pass tried come last, so that a few that take
+all that time don't keep the others waiting.
 
 So the name of an erased project, or of an erased org, stays in `edge_names` until Cloudflare has confirmed
 that it deleted it. That takes until the next pass, and longer only while Cloudflare fails. Nothing else of
