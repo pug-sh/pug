@@ -56,7 +56,7 @@ const (
 	// has to be the whole name, or its end: engagement_ring_viewed,
 	// remove_background and workout_session_started are none.
 	byItselfName = `(?i)(\bheart ?beats?\b|\btime spent\b|\b(engage(d|ment)|active time)$|` +
-		`^(app |user )?((fore|back)ground(ed)?( (time|period|duration))?|session (start|end)(s|ed)?|(page|screen) ?view(s|ed)?)$)`
+		`^(app(lication)? |user )?((fore|back)ground(ed)?( (time|period|duration))?|session (start|end)(s|ed)?|(page|screen) ?view(s|ed)?)$)`
 )
 
 // goalPageName matches the last part of a page's path when it thanks a visitor or
