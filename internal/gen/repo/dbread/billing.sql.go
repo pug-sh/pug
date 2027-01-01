@@ -140,6 +140,7 @@ select
   e.base_plan_slug,
   e.contract_ends_at,
   e.display_name_override,
+  e.domain_names,
   e.included_events_override,
   e.note,
   e.plan_slug,
@@ -158,6 +159,7 @@ type GetOrgEntitlementRow struct {
 	BasePlanSlug            pgtype.Text
 	ContractEndsAt          pgtype.Timestamptz
 	DisplayNameOverride     pgtype.Text
+	DomainNames             pgtype.Bool
 	IncludedEventsOverride  pgtype.Int8
 	Note                    pgtype.Text
 	PlanSlug                pgtype.Text
@@ -178,6 +180,7 @@ func (q *Queries) GetOrgEntitlement(ctx context.Context, orgID string) (GetOrgEn
 		&i.BasePlanSlug,
 		&i.ContractEndsAt,
 		&i.DisplayNameOverride,
+		&i.DomainNames,
 		&i.IncludedEventsOverride,
 		&i.Note,
 		&i.PlanSlug,
@@ -190,7 +193,7 @@ func (q *Queries) GetOrgEntitlement(ctx context.Context, orgID string) (GetOrgEn
 }
 
 const listBillingEntitlementHistory = `-- name: ListBillingEntitlementHistory :many
-select actor, anchor_day, changed_at, contract_ends_at, display_name_override, id, included_events_override, note, org_id, plan_slug, retention_days_override, trial_ends_at, provider_product_id, base_plan_slug, recordings_monthly_limit, recordings_retention_days from billing_entitlement_history
+select actor, anchor_day, changed_at, contract_ends_at, display_name_override, id, included_events_override, note, org_id, plan_slug, retention_days_override, trial_ends_at, provider_product_id, base_plan_slug, recordings_monthly_limit, recordings_retention_days, domain_names from billing_entitlement_history
 where org_id = $1
 order by changed_at desc, id desc
 limit $2
@@ -227,6 +230,7 @@ func (q *Queries) ListBillingEntitlementHistory(ctx context.Context, arg ListBil
 			&i.BasePlanSlug,
 			&i.RecordingsMonthlyLimit,
 			&i.RecordingsRetentionDays,
+			&i.DomainNames,
 		); err != nil {
 			return nil, err
 		}
