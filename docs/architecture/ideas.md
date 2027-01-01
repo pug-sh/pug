@@ -111,7 +111,7 @@ than half did.
 | Only shows who is keen | The range rules out that they are a quarter ahead, though they look ahead beside everybody who didn't do it. |
 | Makes no difference | The range rules it out, and they don't even look ahead. |
 | Can't tell | Only for coming back: over the whole day the range is above zero and they are ahead by a quarter or more, and at that moment the range rules that out. |
-| Almost everybody does it | More than 8 in 10 do, so too few others are left. |
+| Almost everybody does it | Clearly more than 8 in 10 do, so too few others are left. Of a few people all can have done it by chance. Once it isn't so any more, the idea is open again. |
 | Needs more people | Fewer than 30 of those who did it have others like them, or less than half of them do, or a range is still too wide for an answer. |
 | Stopped holding up | It held up before, and now it only shows who is keen, makes no difference or goes the other way. |
 
