@@ -25,6 +25,19 @@ const (
 	enoughPeople = 10
 )
 
+// These match what doesn't say what somebody did.
+const (
+	// signingIn matches the words of signing in or out, as goals.InWords has them. It only leads to what somebody wanted.
+	signingIn = `(?i)(` + goals.SigningWords + `|\botp\b|\b(signed|logged) (in|out)\b)`
+	// onlyAnswers matches the whole text of a button that only answers a question or goes on, or that has no word at all.
+	onlyAnswers = `(?i)^[^\pL]*(\pL|ok(ay)?|got it|continue|next|previous|back|close|cancel(led)?|done|confirm|yes|no|` +
+		`(accept|allow|reject|decline)( all)?( cookies)?|(i )?agree|dismiss|skip|more|menu|home|am|pm)?[^\pL]*$`
+	// cookieBanner matches the id or the classes of a button in a cookie banner, in any language.
+	cookieBanner = `(?i)cookie|consent|gdpr|onetrust|didomi|\bcky-|cmplz|iubenda|osano|axeptio|\bcc-|brlbs|tarteaucitron|hs-eu|shopify-pc`
+)
+
+var isSigningIn, isOnlyAnswer = regexp.MustCompile(signingIn), regexp.MustCompile(onlyAnswers)
+
 // thing is something people do: an event of a kind, or one with a property's value of its own, such as a page's path.
 type thing struct{ kind, property, value string }
 
@@ -36,8 +49,17 @@ func (t thing) isEvent() bool {
 	return t.kind != "click" && !slices.Contains(arrivalKinds, t.kind)
 }
 
-// saysWhat reports whether one can read from it what somebody did. A page or a button without a name doesn't say.
-func (t thing) saysWhat() bool { return t.isEvent() || readable(t.value) }
+// saysWhat reports whether one can read from it what somebody did.
+func (t thing) saysWhat() bool {
+	name := t.value
+	switch {
+	case t.isEvent():
+		name = t.kind
+	case !readable(name), t.kind == "click" && isOnlyAnswer.MatchString(name):
+		return false
+	}
+	return !isSigningIn.MatchString(goals.InWords(name))
+}
 
 // address matches an email address anywhere in a text, also as a URL has it. It is the app's rule, which offers no such value
 // for an event.
@@ -86,7 +108,7 @@ func tell(day []moment, landing thing, reached int64, others habits) []*ideasv1.
 		if reached != 0 && m.at >= reached {
 			break
 		}
-		if m.thing == landing || m.thing == home || !m.saysWhat() || others.nearlyAll(m.thing) {
+		if m.thing == landing || m.thing == home || others.nearlyAll(m.thing) || !m.saysWhat() {
 			continue
 		}
 		n := slices.IndexFunc(done, func(d *deeds) bool { return d.thing == m.thing })

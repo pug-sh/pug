@@ -309,6 +309,24 @@ func TestGoalPage(t *testing.T) {
 	}
 }
 
+func TestWordsAreTheSameInSQL(t *testing.T) {
+	ch := newClickHouse(t)
+	texts := []string{"tour_booked", "tourBooked", "tour-booked", "/sign-in/", "ABTest", "x__y2Z", "\u00dcberweisen", "", "loggedIn"}
+	got := matched(t, ch, chq.NewQuery().
+		Select(Words("text")).
+		From("(SELECT arrayJoin(['"+strings.Join(texts, "', '")+"']) AS text)"))
+	var want []string
+	for _, text := range texts {
+		want = append(want, InWords(text))
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("SQL has the words %q, want them as Go has them, %q", got, want)
+	}
+	if want := "tour Booked"; InWords("tourBooked") != want {
+		t.Errorf("the words are %q, want %q", InWords("tourBooked"), want)
+	}
+}
+
 func TestComesByItself(t *testing.T) {
 	ch := newClickHouse(t)
 	want := []string{

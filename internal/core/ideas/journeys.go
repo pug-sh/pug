@@ -428,10 +428,11 @@ func things(projectID string, stays []stay) *chq.Query {
 		Select("e.kind AS kind",
 			"multiIf(kind = 'page_view', '$pathname', kind = 'click', 'text', kind != 'screen_view', '', "+
 				screen+" != '', 'screenName', 'screen_name') AS property").
-		// A page is the same with a slash at its path's end, and a text too long for a button's is none.
+		// A page is the same with a slash at its path's end. A text too long for a button's is none, and neither is one in a
+		// cookie banner.
 		SelectExpr("multiIf(kind = 'page_view', replaceRegexpOne(e.pathname, '([^/])/$', '\\\\1'), "+
-			"kind = 'click', if(lengthUTF8("+text+") <= ?, "+text+", ''), kind != 'screen_view', '', "+
-			screen+" != '', "+screen+", "+property("screen_name")+") AS value", goals.MaxActionRunes).
+			"kind = 'click', if(lengthUTF8("+text+") <= ? AND NOT match(concat("+property("id")+", ' ', "+property("class")+"), ?), "+text+", ''), "+
+			"kind != 'screen_view', '', "+screen+" != '', "+screen+", "+property("screen_name")+") AS value", goals.MaxActionRunes, cookieBanner).
 		Where(chq.Or(
 			chq.In("e.kind", arrivalKinds),
 			chq.And(

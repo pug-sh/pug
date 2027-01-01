@@ -116,8 +116,8 @@ func TestTell(t *testing.T) {
 		},
 		{
 			name: "a button whose event came later, and one after an event",
-			did:  []moment{done(10, "click", "Invite"), done(11.001, "invite_sent"), done(11.002, "click", "Done")},
-			want: []string{"click Invite", "invite_sent", "click Done"},
+			did:  []moment{done(10, "click", "Invite"), done(11.001, "invite_sent"), done(11.002, "click", "Copy link")},
+			want: []string{"click Invite", "invite_sent", "click Copy link"},
 		},
 		{
 			name: "no page or screen that a button opened",
@@ -206,8 +206,31 @@ func TestTell(t *testing.T) {
 			name: "nothing without a name of its own",
 			did: []moment{
 				done(1, "page_view"), done(2, "screen_view"), done(3, "click"), done(4, "click", "\u00a0 "), done(5, "app_open"),
-				done(6, "page_view", "/caf\xe9"),
+				done(6, "page_view", "/caf\xe9"), done(7, "screen_view", " "),
 			},
+		},
+		{
+			name: "no button that only answers or goes on",
+			did: []moment{
+				done(5, "click", "OK"), done(10, "click", "Continue \u2192"), done(15, "click", "Accept all cookies"), done(20, "click", "\u00d7"),
+				done(25, "click", "x"), done(26, "click", "12"), done(30, "click", "Continue with the tour"), done(35, "click", "Send"),
+				done(40, "click", "\u8d2d\u4e70"), done(45, "click", "Here is more"),
+			},
+			want: []string{"click Continue with the tour", "click Send", "click \u8d2d\u4e70", "click Here is more"},
+		},
+		{
+			name: "the page that such a button opened",
+			did:  []moment{done(10, "click", "Menu"), done(10.2, "page_view", "/menu")},
+			want: []string{"page_view /menu /menu/"},
+		},
+		{
+			name: "nothing of signing in or out",
+			did: []moment{
+				done(5, "user_logged_in"), done(10, "loginSucceeded"), done(15, "otp_entered"), done(20, "page_view", "/auth/callback"),
+				done(25, "click", "Log in with Google"), done(30, "click", "Forgot password?"), done(35, "screen_view", "SignIn"), done(40, "signup"),
+				done(45, "page_view", "/authors/kim"), done(50, "click", "Sign up"), done(55, "designing_started"),
+			},
+			want: []string{"signup", "page_view /authors/kim /authors/kim/", "click Sign up", "designing_started"},
 		},
 		{
 			name: "nothing with an email address",

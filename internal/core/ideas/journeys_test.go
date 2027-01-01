@@ -170,6 +170,10 @@ func TestFirstDays(t *testing.T) {
 		return says(acts("ada", t, "screen_view"), property, name)
 	}
 	press := func(t time.Time, text string) testutil.Event { return says(acts("ada", t, "click"), "text", text) }
+	on := func(e testutil.Event, property, value string) testutil.Event {
+		e.Custom[property] = value
+		return e
+	}
 	showScenes(t, comesBack(), at(30, 12, 0), []scene{
 		{
 			name: "what they did within 24 hours",
@@ -235,6 +239,14 @@ func TestFirstDays(t *testing.T) {
 				acts("ada", at(10, 9, 7), "click"), back,
 			},
 			want: []string{"10 09:00, back on 1, click " + strings.Repeat("\u767b", 40)},
+		},
+		{
+			name: "no button of a cookie banner, in any language",
+			did: []testutil.Event{
+				sees("ada", at(10, 9, 0), "/"), on(press(at(10, 9, 5), "Alles klar"), "class", "btn cookie-banner__yes"),
+				on(press(at(10, 9, 6), "Nur das N\u00f6tigste"), "id", "onetrust-reject-all-handler"), on(press(at(10, 9, 7), "Termin buchen"), "class", "btn btn-primary"), back,
+			},
+			want: []string{"10 09:00, back on 1, click Termin buchen"},
 		},
 		{
 			name: "what they searched for",

@@ -247,6 +247,9 @@ times. Left out is:
 - What a site or an app sends of itself, and what doesn't say what somebody did: `goals.NotSuggested`,
   `goals.ComesByItself` and `silent`. So are buttons, pages and screens without a name, and any with an
   email address in it.
+- Signing in and out, which only leads to what somebody wanted, and buttons that only answer or go on, such
+  as "OK" and "Next" (`signingIn`, `onlyAnswers`). Pug knows these words in English only. A cookie banner's
+  buttons are known by their `id` and `class`, in any language (`cookieBanner`).
 - What more than 9 in 10 others do too. When the outcome is coming back, the others are the 200 people who
   came last, with their first 24 hours. When it is an event, they are 200 visits of the last 28 days. With
   fewer than ten of them nothing is left out for this.
