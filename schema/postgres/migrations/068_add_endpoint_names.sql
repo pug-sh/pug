@@ -22,6 +22,9 @@ create table edge_names (
   -- When somebody deleted it. Cloudflare then has to delete it too, unless another project needs it, and deletes no name
   -- without this: a mistake in endpoints must not take down every customer's.
   drop_time timestamptz,
+  -- Until then pug asks Cloudflare nothing about the name. Cloudflare takes few calls, and the last ones may still be on their
+  -- way.
+  next_ask_time timestamptz not null default now(),
   create_time timestamptz not null default now()
 );
 

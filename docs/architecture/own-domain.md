@@ -241,6 +241,10 @@ name up.
 With the right record and no right answer yet, the state is `SECURING`. That takes a few minutes. Once pug
 has seen the right record, Cloudflare's proxy may be on.
 
+Pug asks Cloudflare about a name at most once in 30 seconds. A check in between still looks at the record and
+calls pug by the name, so it sees at once when the name works. If it doesn't, the problem is what Cloudflare
+said last. A check while Cloudflare fails says the same, and only pug's log has the failure.
+
 A name that worked becomes `BROKEN` after as many failed checks as a proxy. When its record is gone or
 changed, events don't put that off: they come from visitors who still remember the old one, and soon
 nobody does. If they still come a day later, only the check is wrong.
@@ -248,17 +252,24 @@ nobody does. If they still come a day later, only the check is wrong.
 ### What Cloudflare has
 
 `edge_names` has each name that Cloudflare may have, with the target that pug last saw at it. A row goes in
-before Cloudflare hears of the name, and out once Cloudflare has deleted it. Whoever has Cloudflare do
-either holds the row meanwhile. So Cloudflare never has a name that pug has forgotten.
+before Cloudflare hears of the name, and out once Cloudflare has deleted it. So Cloudflare never has a name
+that pug has forgotten.
+
+Whoever asks Cloudflare anything about a name first sets its `next_ask_time` to 30 seconds from now, and until
+then nobody else does. That covers two calls of at most 10 seconds each, which is all that one of them needs.
+So nobody has a name deleted while Cloudflare sets it up, or takes it again while Cloudflare deletes it. A
+lock would do that too, but it would hold a connection to the database while Cloudflare takes its time, and a
+server has only a few. It also goes easy on Cloudflare's limit, which is for all names together: after 1,200
+calls in five minutes, it takes none for five minutes.
 
 Cloudflare deletes a name only if somebody deleted it here, which `drop_time` says, and if no other project
 of the org has it. That `endpoints` has no row for a name is no reason. Otherwise one mistake in that table
 would take down every customer's name at once.
 
-A delete has Cloudflare do so right away. If that fails or takes more than 10 seconds, the endpoint is gone
-all the same, and the row stays with its `drop_time`. When a whole project is deleted, its names stay at
-Cloudflare. The job will see to both, and it can't yet: until then, don't set the three settings where people
-can delete their data.
+A delete has Cloudflare do so right away. If that fails, takes more than 10 seconds or comes too soon after
+the last question, the endpoint is gone all the same, and the row stays with its `drop_time`. When a whole
+project is deleted, its names stay at Cloudflare. The job will see to both, and it can't yet: until then,
+don't set the three settings where people can delete their data.
 
 ## When an address fails
 

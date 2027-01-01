@@ -69,18 +69,16 @@ set event_time = now(), proxy = coalesce(nullif(@proxy::text, ''), proxy)
 where project_id = @project_id and address = @address
   and (event_time is null or event_time < now() - interval '1 minute');
 
--- name: TakeEdgeName :exec
+-- name: TakeEdgeName :execrows
 -- Notes that the record of an endpoint's name leads to its target, which says whose the name is now, and that the name is
--- needed. It waits while pug drops the name, and does nothing for an endpoint that somebody deletes meanwhile. When all of
--- that is noted already, it waits for nobody.
+-- needed. No row for an endpoint that somebody deletes meanwhile, and while Cloudflare may be deleting the name.
 insert into edge_names (name, target)
 select e.address, e.target from endpoints e
-where e.id = @id and not exists (
-  select 1 from edge_names n where n.name = e.address and n.target = e.target and n.drop_time is null
-)
+where e.id = @id
 for key share
 on conflict (name) do update
-set target = excluded.target, drop_time = null;
+set target = excluded.target, drop_time = null
+where edge_names.drop_time is null or edge_names.next_ask_time <= now();
 
 -- name: MarkEdgeName :exec
 -- Notes that somebody deleted the name, if its record led to target.
@@ -88,19 +86,28 @@ update edge_names
 set drop_time = now()
 where name = @name and target = @target;
 
--- name: HoldEdgeName :execrows
--- Makes whoever drops the name wait for the transaction to end. No row while somebody else holds it, once it is dropped, and
--- when the name's record leads to another target by now.
-select 1 from edge_names
-where name = @name and target = @target
-for update skip locked;
+-- name: StartEdgeNameSetup :execrows
+-- Lets one caller have Cloudflare set the name up. No row if pug asked Cloudflare anything about it within the last 30 seconds,
+-- and after Cloudflare has deleted it.
+update edge_names
+set next_ask_time = now() + interval '30 seconds'
+where name = @name and next_ask_time <= now();
 
--- name: DropEdgeName :execrows
--- Forgets a name that somebody deleted, unless a live project has it with the target to which its record led. Until the
--- transaction ends, a check that takes the name again waits.
-delete from edge_names n
-where n.name = @name and n.drop_time is not null and not exists (
+-- name: StartEdgeNameDrop :one
+-- Lets one caller have Cloudflare delete a name that somebody deleted here, unless a live project has it with the target to
+-- which its record led. No row either if pug asked Cloudflare anything about it within the last 30 seconds: that may have been
+-- to set the name up, and Cloudflare may still be at it.
+update edge_names n
+set next_ask_time = now() + interval '30 seconds'
+where n.name = @name and n.drop_time is not null and n.next_ask_time <= now() and not exists (
   select 1 from endpoints e
   join projects p on p.id = e.project_id
   where e.kind = 'name' and e.address = n.name and e.target = n.target and p.deletion_time is null
-);
+)
+returning n.next_ask_time;
+
+-- name: DeleteEdgeName :exec
+-- Forgets a name that Cloudflare has deleted. If that took so long that a project has the name again, or that somebody else has
+-- asked Cloudflare about it since, it stays.
+delete from edge_names
+where name = @name and drop_time is not null and next_ask_time = @next_ask_time;

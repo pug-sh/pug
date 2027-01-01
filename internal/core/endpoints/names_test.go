@@ -1,9 +1,10 @@
 package endpoints
 
 import (
-	"context"
+	"bytes"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -312,7 +313,14 @@ func newInternet(t *testing.T) *internet {
 	return i
 }
 
-// check has pug check the endpoint, however short ago it last did.
+// later lets pass what it takes for pug to check a name and to ask Cloudflare about it again.
+func (i *internet) later(t *testing.T) {
+	t.Helper()
+	i.exec(t, "update endpoints set check_time = null")
+	i.exec(t, "update edge_names set next_ask_time = now()")
+}
+
+// check has pug check the endpoint some time after everything before.
 func (i *internet) check(t *testing.T, e Endpoint) Endpoint {
 	t.Helper()
 	now, err := i.tryCheck(t, e)
@@ -324,8 +332,9 @@ func (i *internet) check(t *testing.T, e Endpoint) Endpoint {
 
 func (i *internet) tryCheck(t *testing.T, e Endpoint) (Endpoint, error) {
 	t.Helper()
+	i.later(t)
 	var project string
-	if err := i.pg.QueryRow(t.Context(), "update endpoints set check_time = null where id = $1 returning project_id", e.ID).Scan(&project); err != nil {
+	if err := i.pg.QueryRow(t.Context(), "select project_id from endpoints where id = $1", e.ID).Scan(&project); err != nil {
 		t.Fatal(err)
 	}
 	return i.Check(t.Context(), project, i.customer, e.ID)
@@ -437,34 +446,58 @@ func TestCheckNameOfAnotherOrg(t *testing.T) {
 	}
 }
 
-// What Cloudflare doesn't say is no finding.
+// While Cloudflare fails, a check still says what pug finds out by itself, or what Cloudflare said before.
 func TestCheckNameWithoutCloudflare(t *testing.T) {
 	i := newInternet(t)
 	e := i.createName(t, i.project, theName)
-	before := i.check(t, e)
-	i.dns.has(theName + " CNAME " + e.Target)
-	i.cloudflare.refuses(map[string]string{"GET": "500 1000"})
-	if got, err := i.tryCheck(t, e); err == nil {
-		t.Errorf("Cloudflare fails: %+v, want an error", got)
-	}
-	if now := i.list(t, i.project)[0]; now.Problem != before.Problem || now.ProblemCount != before.ProblemCount {
-		t.Errorf("the failed check noted %q for the %d. time", now.Problem, now.ProblemCount)
-	}
-	i.cloudflare.refuses(nil)
-	if got := i.check(t, e); got.Problem != ProblemCertificate {
-		t.Errorf("the next check: %q, want %q", got.Problem, ProblemCertificate)
+	right, proxied := theName+" CNAME "+e.Target, theName+" A 104.16.1.1"
+	i.check(t, e)
+	for _, step := range []struct {
+		name, record string
+		fails        string // how Cloudflare answers, or "" for as it should
+		status       string // of the name's certificate there
+		problem      Problem
+	}{
+		{"the record has only just been right", right, "500 1000", "", ProblemCertificate},
+		{"Cloudflare says more", right, "", "pending_validation", ProblemCAA},
+		{"Cloudflare has had enough", right, "429 10000", "", ProblemCAA},
+		{"Cloudflare has trouble", right, "502 page", "", ProblemCAA},
+		{"it works, and nobody has to ask", right, "500 1000", "active", ""},
+		{"proxied, so the customer's own Cloudflare may be in the way", proxied, "500 1000", "expired", ProblemUnreachable},
+	} {
+		i.dns.has(step.record)
+		if step.status != "" {
+			i.cloudflare.has(theName, "active", step.status, caaProblem)
+		}
+		i.cloudflare.refuses(map[string]string{"GET": step.fails})
+		logs := captureLogs(t)
+		if got := i.check(t, e); got.Problem != step.problem {
+			t.Errorf("%s: %q, want %q", step.name, got.Problem, step.problem)
+		}
+		// Only whoever runs pug can do anything about it.
+		if asked, _ := i.cloudflare.took(); strings.Contains(logs.String(), "it failed: HTTP "+strings.Split(step.fails, " ")[0]) != (asked != "" && step.fails != "") {
+			t.Errorf("%s: asked Cloudflare to %q and logged %q", step.name, asked, logs)
+		}
 	}
 
 	// A server whose settings are gone knows only what was last found.
 	i.checker.names = nil
-	i.cloudflare.took()
 	calls := i.site.calls.Load()
-	if got := i.check(t, e); got.Problem != ProblemCertificate || got.ProblemCount != 2 {
+	if got := i.check(t, e); got.Problem != ProblemUnreachable || got.ProblemCount != 1 {
 		t.Errorf("without the settings: %q for the %d. time, want what was last found", got.Problem, got.ProblemCount)
 	}
 	if methods, _ := i.cloudflare.took(); methods != "" || i.site.calls.Load() != calls {
 		t.Errorf("without the settings, Cloudflare was asked to %q, and the name was called %d times", methods, i.site.calls.Load()-calls)
 	}
+}
+
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var logs bytes.Buffer
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(before) })
+	return &logs
 }
 
 func TestDeleteName(t *testing.T) {
@@ -477,6 +510,7 @@ func TestDeleteName(t *testing.T) {
 		i.check(t, e)
 		i.cloudflare.has(theName, "active", "active")
 		i.cloudflare.took()
+		i.later(t)
 		return e
 	}
 	remove := func(project string, e Endpoint) {
@@ -557,6 +591,7 @@ func TestDeleteNameInTwoProjects(t *testing.T) {
 		first, second := i.createName(t, i.project, theName), i.createName(t, i.other, theName)
 		i.dns.has(theName + " CNAME " + first.Target)
 		i.check(t, first)
+		i.later(t)
 		var wg sync.WaitGroup
 		for project, e := range map[string]Endpoint{i.project: first, i.other: second} {
 			wg.Go(func() {
@@ -624,113 +659,196 @@ func TestDeleteNameDuringItsCall(t *testing.T) {
 	}
 }
 
-// The delete waits while Cloudflare sets the name up, or it wouldn't find the name there yet.
+// The delete doesn't wait while Cloudflare sets the name up. It might not find the name there yet, so that comes later.
 func TestDeleteNameWhileItIsSetUp(t *testing.T) {
 	i := newInternet(t)
 	e := i.createName(t, i.project, theName)
 	i.dns.has(theName + " CNAME " + e.Target)
-	settingUp, goOn, checked, deleted := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
-	i.cloudflare.before(http.MethodPost, func() { close(settingUp); <-goOn })
-	go func() {
-		defer close(checked)
-		if _, err := i.Check(t.Context(), i.project, i.customer, e.ID); !errors.Is(err, ErrNotFound) {
-			t.Errorf("check: %v, want ErrNotFound", err)
-		}
-	}()
-	select {
-	case <-settingUp:
-	case <-checked:
-		t.Fatal("the check is over, and Cloudflare wasn't asked to set the name up")
-	}
-	go func() {
-		defer close(deleted)
+	i.cloudflare.before(http.MethodPost, func() {
 		if err := i.Delete(t.Context(), i.project, e.ID); err != nil {
 			t.Errorf("delete: %v", err)
 		}
-	}()
-	i.waitForLock(t, deleted)
-	close(goOn)
-	<-checked
-	<-deleted
-	if methods, names := i.cloudflare.took(); methods != "GET POST GET DELETE" || len(names) != 0 || len(i.edge(t)) != 0 {
-		t.Errorf("after %q Cloudflare has %v and the edge %v, want nothing after GET POST GET DELETE", methods, names, i.edge(t))
+	})
+	if _, err := i.Check(t.Context(), i.project, i.customer, e.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("check: %v, want ErrNotFound", err)
+	}
+	methods, names := i.cloudflare.took()
+	if edge, want := i.edge(t), []string{theName + " for " + e.Target + ", deleted"}; methods != "GET POST" || !slices.Equal(names, []string{theName}) || !slices.Equal(edge, want) {
+		t.Errorf("after %q Cloudflare has %v and the edge %v, want the name and %v after GET POST", methods, names, edge, want)
+	}
+	i.later(t)
+	i.drop(t.Context(), theName)
+	if methods, names := i.cloudflare.took(); methods != "GET DELETE" || len(names) != 0 || len(i.edge(t)) != 0 {
+		t.Errorf("later, after %q, Cloudflare has %v and the edge %v, want nothing after GET DELETE", methods, names, i.edge(t))
 	}
 }
 
-// While Cloudflare takes its time over a name, a check of it holds a connection to the database. Others that come meanwhile
-// mustn't wait with one each.
+// Two projects have the name, and only one of them has to ask for it.
 func TestCheckNameWhileItIsSetUp(t *testing.T) {
 	i := newInternet(t)
 	first, second := i.createName(t, i.project, theName), i.createName(t, i.other, theName)
 	i.dns.has(theName + " CNAME " + first.Target)
-	settingUp, goOn, checked := make(chan struct{}), make(chan struct{}), make(chan struct{})
-	i.cloudflare.before(http.MethodPost, func() { close(settingUp); <-goOn })
-	go func() {
-		defer close(checked)
-		if got, err := i.Check(t.Context(), i.project, i.customer, first.ID); got.Problem != ProblemCertificate || err != nil {
-			t.Errorf("the first check found %q, %v; want %q", got.Problem, err, ProblemCertificate)
+	i.cloudflare.before(http.MethodPost, func() {
+		if got, err := i.Check(t.Context(), i.other, i.customer, second.ID); got.Problem != ProblemCertificate || err != nil {
+			t.Errorf("the second check found %q, %v; want %q", got.Problem, err, ProblemCertificate)
 		}
-	}()
-	select {
-	case <-settingUp:
-	case <-checked:
-		t.Fatal("the first check is over, and Cloudflare wasn't asked to set the name up")
+	})
+	if got, err := i.Check(t.Context(), i.project, i.customer, first.ID); got.Problem != ProblemCertificate || err != nil {
+		t.Errorf("the first check found %q, %v; want %q", got.Problem, err, ProblemCertificate)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	if got, err := i.Check(ctx, i.other, i.customer, second.ID); got.Problem != ProblemCertificate || err != nil {
-		t.Errorf("the second check found %q, %v; want %q at once", got.Problem, err, ProblemCertificate)
-	}
-	close(goOn)
-	<-checked
 	if methods, _ := i.cloudflare.took(); methods != "GET POST" {
 		t.Errorf("Cloudflare was asked to %s, want GET POST, once", methods)
 	}
 }
 
-// A check that takes a name while pug drops it waits for that, or Cloudflare would delete what it has just found working.
+// Another project enters the name while Cloudflare deletes it. Its check mustn't find working what is gone a moment later.
 func TestCheckNameWhileItIsDropped(t *testing.T) {
 	i := newInternet(t)
-	old := i.createName(t, i.project, theName)
+	old, other := i.createName(t, i.project, theName), i.of(t, i.other)
 	i.dns.has(theName + " CNAME " + old.Target)
 	i.check(t, old)
 	i.cloudflare.has(theName, "active", "active")
-	again := i.createName(t, i.other, theName)
-	// As if the other project had entered it just after the drop began.
-	i.exec(t, "update endpoints set target = 'not.yet' where id = $1", again.ID)
-
-	dropping, goOn, deleted, checked := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
-	i.cloudflare.before(http.MethodDelete, func() { close(dropping); <-goOn })
-	go func() {
-		defer close(deleted)
-		if err := i.Delete(t.Context(), i.project, old.ID); err != nil {
-			t.Errorf("delete: %v", err)
+	i.later(t)
+	calls := i.site.calls.Load()
+	var again Endpoint
+	i.cloudflare.before(http.MethodDelete, func() {
+		var err error
+		if again, err = i.CreateName(t.Context(), other, i.customer, theName); err != nil {
+			t.Errorf("enter the name again: %v", err)
 		}
-	}()
-	select {
-	case <-dropping:
-	case <-deleted:
-		t.Fatal("the delete is over, and Cloudflare wasn't asked to delete the name")
+		if got, err := i.Check(t.Context(), i.other, i.customer, again.ID); got.Problem != ProblemCertificate || err != nil {
+			t.Errorf("a check meanwhile found %q, %v; want %q", got.Problem, err, ProblemCertificate)
+		}
+	})
+	if err := i.Delete(t.Context(), i.project, old.ID); err != nil {
+		t.Fatal(err)
 	}
-	i.exec(t, "update endpoints set target = $2 where id = $1", again.ID, old.Target)
+	if _, names := i.cloudflare.took(); len(names) != 0 || len(i.edge(t)) != 0 || i.site.calls.Load() != calls {
+		t.Errorf("Cloudflare has %v and the edge %v, and the name was called %d times, want none of it", names, i.edge(t), i.site.calls.Load()-calls)
+	}
+	if got := i.check(t, again); got.Problem != ProblemCertificate {
+		t.Errorf("the next check found %q, want %q, since Cloudflare has to begin anew", got.Problem, ProblemCertificate)
+	}
+	if methods, names := i.cloudflare.took(); methods != "GET POST" || !slices.Equal(names, []string{theName}) || !slices.Equal(i.edge(t), []string{theName + " for " + old.Target}) {
+		t.Errorf("after %q Cloudflare has %v and the edge %v, want the name in both after GET POST", methods, names, i.edge(t))
+	}
+}
+
+// Cloudflare took very long to delete the name, and by then somebody may have had it set up again. Pug mustn't forget it.
+func TestDeleteNameTakesTooLong(t *testing.T) {
+	for name, meanwhile := range map[string]string{
+		"a project has it again":     "update edge_names set drop_time = null",
+		"Cloudflare was asked again": "update edge_names set next_ask_time = now() + interval '1 second'",
+	} {
+		i := newInternet(t)
+		e := i.createName(t, i.project, theName)
+		i.dns.has(theName + " CNAME " + e.Target)
+		i.check(t, e)
+		i.later(t)
+		i.cloudflare.before(http.MethodDelete, func() {
+			if _, err := i.pg.Exec(t.Context(), meanwhile); err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+		})
+		if err := i.Delete(t.Context(), i.project, e.ID); err != nil {
+			t.Fatal(err)
+		}
+		if edge := i.edge(t); len(edge) != 1 {
+			t.Errorf("%s: the edge has %v, want the name", name, edge)
+		}
+	}
+}
+
+// However long Cloudflare takes, nobody may hold a connection to the database meanwhile: a server has only a few, and every
+// write of it needs one, a sign-in too.
+func TestNamesWhileCloudflareIsSlow(t *testing.T) {
+	i := newInternet(t)
 	var (
-		got Endpoint
-		err error
+		records []string
+		names   []Endpoint
 	)
-	go func() {
-		defer close(checked)
-		got, err = i.Check(t.Context(), i.other, i.customer, again.ID)
-	}()
-	i.waitForLock(t, checked)
-	close(goOn)
-	<-deleted
-	<-checked
-	if got.Problem != ProblemCertificate || err != nil {
-		t.Errorf("the check found %q, %v; want %q, since Cloudflare has to begin anew", got.Problem, err, ProblemCertificate)
+	for n := range min(MaxNames, int(i.pg.Config().MaxConns)) {
+		e := i.createName(t, i.project, fmt.Sprintf("data%d.example.com", n))
+		names, records = append(names, e), append(records, e.Address+" CNAME "+e.Target)
 	}
-	if _, names := i.cloudflare.took(); !slices.Equal(names, []string{theName}) || !slices.Equal(i.edge(t), []string{theName + " for " + old.Target}) {
-		t.Errorf("Cloudflare has %v and the edge %v, want the name in both", names, i.edge(t))
+	i.dns.has(records...)
+	for _, step := range []struct {
+		name string
+		do   func(Endpoint) error
+	}{
+		{"checks", func(e Endpoint) error { _, err := i.Check(t.Context(), i.project, i.customer, e.ID); return err }},
+		{"deletes", func(e Endpoint) error { return i.Delete(t.Context(), i.project, e.ID) }},
+	} {
+		var all sync.WaitGroup
+		asked, goOn := make(chan struct{}, len(names)), make(chan struct{})
+		i.cloudflare.before(http.MethodGet, func() { asked <- struct{}{}; <-goOn })
+		for _, e := range names {
+			all.Go(func() {
+				if err := step.do(e); err != nil {
+					t.Errorf("%s of %s: %v", step.name, e.Address, err)
+				}
+			})
+		}
+		for n := range names {
+			select {
+			case <-asked:
+			case <-time.After(10 * time.Second):
+				close(goOn)
+				t.Fatalf("only %d of %d %s have asked Cloudflare", n, len(names), step.name)
+			}
+		}
+		if held := i.pg.Stat().AcquiredConns(); held != 0 {
+			t.Errorf("%d %s hold %d of %d connections while Cloudflare answers, want none", len(names), step.name, held, i.pg.Config().MaxConns)
+		}
+		close(goOn)
+		all.Wait()
+		i.later(t)
 	}
+	if _, left := i.cloudflare.took(); len(left) != 0 || len(i.edge(t)) != 0 {
+		t.Errorf("Cloudflare has %v and the edge %v, want nothing", left, i.edge(t))
+	}
+}
+
+// Cloudflare takes 1,200 calls in five minutes, for all names together, and then none for five minutes.
+func TestNameAsksCloudflareSeldom(t *testing.T) {
+	i := newInternet(t)
+	e := i.createName(t, i.project, theName)
+	i.dns.has(theName + " CNAME " + e.Target)
+	want := func(what, methods string) {
+		t.Helper()
+		i.exec(t, "update endpoints set check_time = null")
+		if got, err := i.Check(t.Context(), i.project, i.customer, e.ID); got.Problem != ProblemCertificate || err != nil {
+			t.Errorf("%s: %q, %v; want %q", what, got.Problem, err, ProblemCertificate)
+		}
+		if asked, _ := i.cloudflare.took(); asked != methods {
+			t.Errorf("%s: Cloudflare was asked to %q, want %q", what, asked, methods)
+		}
+	}
+	pass := func(seconds int) {
+		t.Helper()
+		i.exec(t, "update edge_names set next_ask_time = next_ask_time - make_interval(secs => $1)", seconds)
+	}
+	want("the first check", "GET POST")
+	want("another one right after it", "")
+	pass(15)
+	want("one 15 seconds after the first", "")
+	pass(15)
+	i.cloudflare.refuses(map[string]string{"GET": "429 10000"})
+	want("one 30 seconds after the first", "GET")
+	want("one right after Cloudflare refused", "")
+	i.cloudflare.refuses(nil)
+
+	// Nor does a delete ask, or somebody could have Cloudflare asked again and again by entering and deleting a name.
+	if err := i.Delete(t.Context(), i.project, e.ID); err != nil {
+		t.Fatal(err)
+	}
+	if methods, names := i.cloudflare.took(); methods != "" || !slices.Equal(names, []string{theName}) || !slices.Equal(i.edge(t), []string{theName + " for " + e.Target + ", deleted"}) {
+		t.Errorf("after %q Cloudflare has %v and the edge %v, want the name, and that it is deleted", methods, names, i.edge(t))
+	}
+	e = i.createName(t, i.project, theName)
+	want("one of the same name, entered again", "")
+	pass(30)
+	want("one 30 seconds later", "GET")
 }
 
 // waitForLock returns once somebody waits for a lock in the database, or once done closes.

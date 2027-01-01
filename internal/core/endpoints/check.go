@@ -186,6 +186,10 @@ func (s *Service) check(ctx context.Context, projectID, id string) (Endpoint, er
 			return decode(dbread.Endpoint(due)), nil
 		}
 		out, err = s.checker.checkName(ctx, s.pg, decode(dbread.Endpoint(due)))
+		if errors.Is(err, errCloudflare) { // nobody else can do anything about that
+			recordFailure(ctx, "check", err)
+			err = nil
+		}
 	} else {
 		out.problem, out.proxy, err = s.checker.call(ctx, due.Address)
 	}

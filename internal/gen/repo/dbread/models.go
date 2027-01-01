@@ -337,10 +337,11 @@ type DashboardTile struct {
 }
 
 type EdgeName struct {
-	Name       string
-	Target     string
-	DropTime   pgtype.Timestamptz
-	CreateTime pgtype.Timestamptz
+	Name        string
+	Target      string
+	DropTime    pgtype.Timestamptz
+	NextAskTime pgtype.Timestamptz
+	CreateTime  pgtype.Timestamptz
 }
 
 type EmailActionToken struct {

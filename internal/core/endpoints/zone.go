@@ -17,12 +17,16 @@ import (
 )
 
 const (
-	// zoneTimeout is the longest that Cloudflare may take for one call.
+	// zoneTimeout is the longest that Cloudflare may take for one call. setUp and remove make two at most, and nobody else asks
+	// about the name within 30 seconds (StartEdgeNameSetup), so the calls of two never mix.
 	zoneTimeout = 10 * time.Second
 	// codeDuplicate is Cloudflare's for a name that the zone has already, and the codes from codeNameFirst to codeNameLast are
 	// for names that it doesn't take.
 	codeDuplicate, codeNameFirst, codeNameLast = 1406, 1407, 1411
 )
+
+// errCloudflare is in every error of a call to Cloudflare.
+var errCloudflare = errors.New("it failed")
 
 // zone is pug's zone at Cloudflare in which customers' names are set up (Cloudflare for SaaS). Cloudflare gets a name's
 // certificate, answers for it and passes the calls on to pug.
@@ -183,5 +187,5 @@ func (z *zone) failed(what string, err error) error {
 	if said := err.Error(); strings.Contains(said, z.token) {
 		err = errors.New(strings.ReplaceAll(said, z.token, "[redacted]"))
 	}
-	return fmt.Errorf("have Cloudflare %s: %w", what, err)
+	return fmt.Errorf("have Cloudflare %s: %w: %w", what, errCloudflare, err)
 }

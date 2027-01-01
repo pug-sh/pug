@@ -59,6 +59,23 @@ func (q *Queries) CreateEndpoint(ctx context.Context, arg CreateEndpointParams) 
 	return i, err
 }
 
+const deleteEdgeName = `-- name: DeleteEdgeName :exec
+delete from edge_names
+where name = $1 and drop_time is not null and next_ask_time = $2
+`
+
+type DeleteEdgeNameParams struct {
+	Name        string
+	NextAskTime pgtype.Timestamptz
+}
+
+// Forgets a name that Cloudflare has deleted. If that took so long that a project has the name again, or that somebody else has
+// asked Cloudflare about it since, it stays.
+func (q *Queries) DeleteEdgeName(ctx context.Context, arg DeleteEdgeNameParams) error {
+	_, err := q.db.Exec(ctx, deleteEdgeName, arg.Name, arg.NextAskTime)
+	return err
+}
+
 const deleteEndpoint = `-- name: DeleteEndpoint :one
 delete from endpoints
 where project_id = $1 and id = $2
@@ -94,46 +111,6 @@ func (q *Queries) DeleteEndpoint(ctx context.Context, arg DeleteEndpointParams) 
 		&i.FoundTarget,
 	)
 	return i, err
-}
-
-const dropEdgeName = `-- name: DropEdgeName :execrows
-delete from edge_names n
-where n.name = $1 and n.drop_time is not null and not exists (
-  select 1 from endpoints e
-  join projects p on p.id = e.project_id
-  where e.kind = 'name' and e.address = n.name and e.target = n.target and p.deletion_time is null
-)
-`
-
-// Forgets a name that somebody deleted, unless a live project has it with the target to which its record led. Until the
-// transaction ends, a check that takes the name again waits.
-func (q *Queries) DropEdgeName(ctx context.Context, name string) (int64, error) {
-	result, err := q.db.Exec(ctx, dropEdgeName, name)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const holdEdgeName = `-- name: HoldEdgeName :execrows
-select 1 from edge_names
-where name = $1 and target = $2
-for update skip locked
-`
-
-type HoldEdgeNameParams struct {
-	Name   string
-	Target string
-}
-
-// Makes whoever drops the name wait for the transaction to end. No row while somebody else holds it, once it is dropped, and
-// when the name's record leads to another target by now.
-func (q *Queries) HoldEdgeName(ctx context.Context, arg HoldEdgeNameParams) (int64, error) {
-	result, err := q.db.Exec(ctx, holdEdgeName, arg.Name, arg.Target)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const lockNames = `-- name: LockNames :exec
@@ -312,6 +289,43 @@ func (q *Queries) SetProjectEndpoints(ctx context.Context, id string) error {
 	return err
 }
 
+const startEdgeNameDrop = `-- name: StartEdgeNameDrop :one
+update edge_names n
+set next_ask_time = now() + interval '30 seconds'
+where n.name = $1 and n.drop_time is not null and n.next_ask_time <= now() and not exists (
+  select 1 from endpoints e
+  join projects p on p.id = e.project_id
+  where e.kind = 'name' and e.address = n.name and e.target = n.target and p.deletion_time is null
+)
+returning n.next_ask_time
+`
+
+// Lets one caller have Cloudflare delete a name that somebody deleted here, unless a live project has it with the target to
+// which its record led. No row either if pug asked Cloudflare anything about it within the last 30 seconds: that may have been
+// to set the name up, and Cloudflare may still be at it.
+func (q *Queries) StartEdgeNameDrop(ctx context.Context, name string) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, startEdgeNameDrop, name)
+	var next_ask_time pgtype.Timestamptz
+	err := row.Scan(&next_ask_time)
+	return next_ask_time, err
+}
+
+const startEdgeNameSetup = `-- name: StartEdgeNameSetup :execrows
+update edge_names
+set next_ask_time = now() + interval '30 seconds'
+where name = $1 and next_ask_time <= now()
+`
+
+// Lets one caller have Cloudflare set the name up. No row if pug asked Cloudflare anything about it within the last 30 seconds,
+// and after Cloudflare has deleted it.
+func (q *Queries) StartEdgeNameSetup(ctx context.Context, name string) (int64, error) {
+	result, err := q.db.Exec(ctx, startEdgeNameSetup, name)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const startEndpointCheck = `-- name: StartEndpointCheck :one
 update endpoints
 set check_time = now()
@@ -351,21 +365,22 @@ func (q *Queries) StartEndpointCheck(ctx context.Context, arg StartEndpointCheck
 	return i, err
 }
 
-const takeEdgeName = `-- name: TakeEdgeName :exec
+const takeEdgeName = `-- name: TakeEdgeName :execrows
 insert into edge_names (name, target)
 select e.address, e.target from endpoints e
-where e.id = $1 and not exists (
-  select 1 from edge_names n where n.name = e.address and n.target = e.target and n.drop_time is null
-)
+where e.id = $1
 for key share
 on conflict (name) do update
 set target = excluded.target, drop_time = null
+where edge_names.drop_time is null or edge_names.next_ask_time <= now()
 `
 
 // Notes that the record of an endpoint's name leads to its target, which says whose the name is now, and that the name is
-// needed. It waits while pug drops the name, and does nothing for an endpoint that somebody deletes meanwhile. When all of
-// that is noted already, it waits for nobody.
-func (q *Queries) TakeEdgeName(ctx context.Context, id string) error {
-	_, err := q.db.Exec(ctx, takeEdgeName, id)
-	return err
+// needed. No row for an endpoint that somebody deletes meanwhile, and while Cloudflare may be deleting the name.
+func (q *Queries) TakeEdgeName(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, takeEdgeName, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

@@ -97,7 +97,8 @@ func nameTarget(orgID, name, domain string) string {
 }
 
 // checkName looks where the record of e's name leads, and calls pug through the name once that is its target. When nobody
-// answers, it has Cloudflare set the name up. It returns an error when it couldn't find out, which says nothing about the name.
+// answers, it has Cloudflare set the name up, if it hasn't asked Cloudflare about it just before. It returns an error when it
+// couldn't find out, which says nothing about the name. With errCloudflare there is an outcome all the same.
 func (c Checker) checkName(ctx context.Context, pg *pgxpool.Pool, e Endpoint) (outcome, error) {
 	write := dbwrite.New(pg)
 	problem, found, err := c.names.records.look(ctx, e.Address, e.Target)
@@ -108,8 +109,12 @@ func (c Checker) checkName(ctx context.Context, pg *pgxpool.Pool, e Endpoint) (o
 	switch {
 	case recordRight:
 		// Before Cloudflare hears of the name, so that pug never forgets to have it deleted.
-		if err := write.TakeEdgeName(ctx, e.ID); err != nil {
+		taken, err := write.TakeEdgeName(ctx, e.ID)
+		if err != nil {
 			return outcome{}, fmt.Errorf("take a name: %w", err)
+		}
+		if taken == 0 { // what still answers there may be gone in a moment
+			return outcome{problem: e.lastKnown(ProblemCertificate)}, nil
 		}
 	case problem == ProblemProxied:
 		// Once the name works, Cloudflare's proxy may be on. Where the record leads pug can only know from before.
@@ -128,9 +133,20 @@ func (c Checker) checkName(ctx context.Context, pg *pgxpool.Pool, e Endpoint) (o
 	if err != nil || problem == "" || problem == ProblemNoVisitor {
 		return outcome{}, err
 	}
-	missing, err := c.setUpName(ctx, pg, e, recordRight)
+	known := outcome{problem: e.lastKnown(problem)}
+	if recordRight {
+		known.problem = e.lastKnown(ProblemCertificate)
+	}
+	started, err := write.StartEdgeNameSetup(ctx, e.Address)
 	if err != nil {
-		return outcome{}, fmt.Errorf("set up a name: %w", err)
+		return outcome{}, fmt.Errorf("start to set up a name: %w", err)
+	}
+	if started == 0 {
+		return known, nil
+	}
+	missing, err := c.names.zone.setUp(ctx, e.Address, recordRight)
+	if err != nil {
+		return known, fmt.Errorf("set up a name: %w", err)
 	}
 	if missing != "" {
 		problem = missing
@@ -138,37 +154,31 @@ func (c Checker) checkName(ctx context.Context, pg *pgxpool.Pool, e Endpoint) (o
 	return outcome{problem: problem}, nil
 }
 
-// setUpName has Cloudflare set e's name up, one check at a time, and returns what is still in the way.
-func (c Checker) setUpName(ctx context.Context, pg *pgxpool.Pool, e Endpoint, recordRight bool) (missing Problem, err error) {
-	err = pgx.BeginFunc(ctx, pg, func(tx pgx.Tx) error {
-		// Whoever deletes the name now waits, and Cloudflare then deletes what it set up here.
-		held, err := dbwrite.New(tx).HoldEdgeName(ctx, dbwrite.HoldEdgeNameParams{Name: e.Address, Target: e.Target})
-		if err != nil {
-			return err
-		}
-		if held == 0 { // another check is at it, or somebody has deleted the name since
-			missing = ProblemCertificate
-			return nil
-		}
-		missing, err = c.names.zone.setUp(ctx, e.Address, recordRight)
-		return err
-	})
-	return missing, err
+// lastKnown returns what is wrong with a name that doesn't answer, as far as pug knows without asking Cloudflare: the same as
+// before, or found, if only its record was wrong until now, or nothing.
+func (e Endpoint) lastKnown(found Problem) Problem {
+	if e.Problem == "" || e.Problem.inDNS() {
+		return found
+	}
+	return e.Problem
 }
 
-// drop has Cloudflare delete a name that somebody deleted, unless another project has it. Until Cloudflare has, pug remembers
-// that it has to, so a failure is only logged.
+// drop has Cloudflare delete a name that somebody deleted, unless another project has it, or pug has only just asked Cloudflare
+// about it. Until Cloudflare has deleted the name, pug remembers that it has to, so a failure is only logged.
 func (s *Service) drop(ctx context.Context, name string) {
 	// The name is gone from the project already, whether or not anybody waits for the answer.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dropTimeout)
 	defer cancel()
-	err := pgx.BeginFunc(ctx, s.pg, func(tx pgx.Tx) error {
-		dropped, err := s.write.WithTx(tx).DropEdgeName(ctx, name)
-		if err != nil || dropped == 0 {
-			return err
-		}
-		return s.checker.names.zone.remove(ctx, name)
-	})
+	started, err := s.write.StartEdgeNameDrop(ctx, name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return
+	}
+	if err == nil {
+		err = s.checker.names.zone.remove(ctx, name)
+	}
+	if err == nil {
+		err = s.write.DeleteEdgeName(ctx, dbwrite.DeleteEdgeNameParams{Name: name, NextAskTime: started})
+	}
 	if err != nil {
 		recordFailure(ctx, "drop", fmt.Errorf("drop a name: %w", err))
 	}
