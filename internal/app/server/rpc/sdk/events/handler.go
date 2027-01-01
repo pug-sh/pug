@@ -49,6 +49,7 @@ var (
 	deviceNamedCounter               metric.Int64Counter
 	acceptedCounter                  metric.Int64Counter
 	invalidDroppedCounter            metric.Int64Counter
+	reservedLeftOutCounter           metric.Int64Counter
 )
 
 func init() {
@@ -92,6 +93,10 @@ func init() {
 	invalidDroppedCounter, _ = meter.Int64Counter(
 		"events.invalid_dropped_total",
 		metric.WithDescription("Events dropped as invalid_event in dropped_by_reason, keeping the rest of their batch. rule is the first validation rule the event broke, e.g. string.pattern for a kind outside [a-zA-Z0-9_.-], or event_id.unique when it repeats an earlier kept event's event_id. It drops again on every retry, so a sustained count means a tenant is losing events."),
+	)
+	reservedLeftOutCounter, _ = meter.Int64Counter(
+		"events.reserved_name_left_out_total",
+		metric.WithDescription("Properties that BatchCreate left out because of their name, while their events went on. A name that starts with '$' is pug's own and has no place in custom_properties, except $passive, which moves to auto_properties. A $passive that isn't true or false is left out of both. A sustained count means a tenant sends properties that pug doesn't keep."),
 	)
 }
 
@@ -240,6 +245,7 @@ func (s *Server) BatchCreate(
 	}
 
 	projectID := principal.Project.ID
+	settleReserved(ctx, projectID, events)
 	events, invalid := dropInvalid(ctx, projectID, principal.AuthType, events)
 	renamed := normalizeSDK(events)
 	events, crawlerRequests := splitCrawlerRequests(events)
@@ -288,6 +294,38 @@ func (s *Server) BatchCreate(
 	countCrawlerEvents(ctx, crawlerEvents)
 
 	return batchResponse(len(events), drops, invalid), nil
+}
+
+// settleReserved sees to the names in custom_properties that start with '$', which
+// are pug's own and for which dropInvalid would drop the event. A $passive that is
+// true or false moves to auto_properties, where SDKs put it, unless there is one
+// already. Every other such name is left out, and so is a $passive in either map
+// that is anything else.
+func settleReserved(ctx context.Context, projectID string, events []*eventsv1.Event) {
+	leftOut := 0
+	for _, e := range events {
+		if v, sent := e.GetAutoProperties()[autoprop.PropPassive]; sent && !v.HasBoolValue() {
+			delete(e.GetAutoProperties(), autoprop.PropPassive)
+			leftOut++
+		}
+		for name, v := range e.GetCustomProperties() {
+			if !strings.HasPrefix(name, "$") {
+				continue
+			}
+			delete(e.GetCustomProperties(), name)
+			if _, sent := e.GetAutoProperties()[name]; name != autoprop.PropPassive || sent || !v.HasBoolValue() {
+				leftOut++
+				continue
+			}
+			if e.GetAutoProperties() == nil {
+				e.SetAutoProperties(make(map[string]*commonv1.PropertyValue))
+			}
+			e.GetAutoProperties()[name] = v
+		}
+	}
+	if leftOut > 0 {
+		reservedLeftOutCounter.Add(ctx, int64(leftOut), metric.WithAttributes(attribute.String("project_id", projectID)))
+	}
 }
 
 // dropInvalid validates each event on its own, so one that breaks a rule is
