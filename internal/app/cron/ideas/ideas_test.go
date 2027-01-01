@@ -196,17 +196,19 @@ func TestRunRecordsAFailureOnce(t *testing.T) {
 	for name, c := range map[string]struct {
 		breaks func(t *testing.T, s stack)
 		says   string
+		times  int // how often that failed
 	}{
 		"no idea could be tested": {func(t *testing.T, s stack) {
 			if err := s.ch.Conn.Exec(t.Context(), "drop table events"); err != nil {
 				t.Fatal(err)
 			}
-		}, "none of 1 ideas could be tested"},
-		"no place for the time it ran": {func(t *testing.T, s stack) { s.exec(t, "drop table cron_state") }, "cron_state"},
+		}, "none of 1 ideas could be tested", 1},
+		// Each of the two things that the job does has its own.
+		"no place for the times it ran": {func(t *testing.T, s stack) { s.exec(t, "drop table cron_state") }, "cron_state", 2},
 		"a limit before the first test": {func(t *testing.T, s stack) {
 			t.Setenv("PUG_INSIGHTS_MAX_MEMORY_USAGE", "1")
 			t.Setenv("CLICKHOUSE_URL", s.ch.URL+"?max_untracked_memory=0") // or ClickHouse lets the first 4 MiB go
-		}, "how many cores it has"},
+		}, "how many cores it has", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c.breaks(t, setupStack(t))
@@ -216,8 +218,8 @@ func TestRunRecordsAFailureOnce(t *testing.T) {
 					n++
 				}
 			}
-			if n != 1 {
-				t.Errorf("the pass's span has the errors %q, want %q once", got, c.says)
+			if n != c.times {
+				t.Errorf("the pass's span has the errors %q, want %q %d times", got, c.says, c.times)
 			}
 		})
 	}
@@ -236,5 +238,70 @@ func TestRunRecordsAPoolFailureOnce(t *testing.T) {
 				t.Errorf("the pass's span has the errors %q, want the failure once", got)
 			}
 		})
+	}
+}
+
+// searched says whether the project was searched, and whether the job is known to search.
+func (s stack) searched(t *testing.T) (searched, known bool) {
+	t.Helper()
+	if err := s.pg.PgW.QueryRow(t.Context(), "select count(*) > 0 from idea_searches where project_id = $1 and search_time is not null", s.project).Scan(&searched); err != nil {
+		t.Fatal(err)
+	}
+	last, err := cron.NewState(s.pg.PgRO, s.pg.PgW, cron.JobIdeas).LastRun(t.Context(), cron.TaskSearchIdeas)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return searched, !last.IsZero()
+}
+
+// The same run looks for ideas by itself, unless somebody has turned that off. Then the page has to know it.
+func TestRunSearches(t *testing.T) {
+	for setting, want := range map[string]bool{"": true, "true": true, "false": false} {
+		t.Run(setting, func(t *testing.T) {
+			s := setupStack(t)
+			t.Setenv("PUG_IDEA_SEARCH_ENABLED", setting)
+			s.exec(t, "update projects set create_time = now() - interval '3 days' where id = $1", s.project)
+			if err := Run(t.Context()); err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+			s.want(t, true, true)
+			if searched, known := s.searched(t); searched != want || known != want {
+				t.Errorf("searched = %t, known to search = %t, want %t", searched, known, want)
+			}
+		})
+	}
+}
+
+// An idea that can't be tested says nothing about the searches. The run still fails, or nobody would hear of it.
+func TestRunSearchesWhenNoIdeaCanBeTested(t *testing.T) {
+	s := setupStack(t)
+	s.exec(t, "update projects set create_time = now() - interval '3 days' where id = $1", s.project)
+	s.exec(t, `update ideas set event = '{"kind": 1}' where id = $1`, s.idea)
+	if err := Run(t.Context()); err == nil {
+		t.Error("Run = nil, want an error of the idea that can't be read")
+	}
+	s.want(t, false, false)
+	if searched, known := s.searched(t); !searched || !known {
+		t.Errorf("searched = %t, known to search = %t, want both", searched, known)
+	}
+}
+
+// Two searches for one project mustn't run at once, and a run that found the lock taken does nothing at all.
+func TestRunSearchesUnderTheLock(t *testing.T) {
+	s := setupStack(t)
+	s.exec(t, "update projects set create_time = now() - interval '3 days' where id = $1", s.project)
+	holder, err := s.pg.PgW.Begin(t.Context())
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	defer func() { _ = holder.Rollback(t.Context()) }()
+	if acquired, err := dbwrite.New(holder).TryCronLock(t.Context(), int64(cron.LockIdeas)); err != nil || !acquired {
+		t.Fatalf("TryCronLock = %t, %v", acquired, err)
+	}
+	if err := Run(t.Context()); err != nil {
+		t.Errorf("Run = %v, want nil while another pass holds the lock", err)
+	}
+	if searched, known := s.searched(t); searched || known {
+		t.Errorf("searched = %t, known to search = %t, want neither", searched, known)
 	}
 }
