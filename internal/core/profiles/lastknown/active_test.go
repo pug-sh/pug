@@ -352,36 +352,50 @@ func TestActiveBackfillStartsOver(t *testing.T) {
 	}
 }
 
-// TestActiveBackfillTakesBackWhatItWroteForTheErased erases two people once the backfill has read events of theirs. One
-// of them came back after that, and keeps what they did since.
+// TestActiveBackfillTakesBackWhatItWroteForTheErased erases two people as the backfill is about to write their passive
+// events, and two as it is about to write the active ones. One of each came back after that and keeps what came since,
+// but nothing from before.
 func TestActiveBackfillTakesBackWhatItWroteForTheErased(t *testing.T) {
 	for _, merged := range []bool{false, true} {
 		t.Run(fmt.Sprintf("merged=%t", merged), func(t *testing.T) {
 			u := before026(t)
 			var before []testutil.Event
-			for _, who := range []string{"erased", "came-back", "stays"} {
+			for _, who := range []string{"erased", "came-back", "erased-later", "paid-since", "stays"} {
 				before = append(before, did(who, "page_view", "1", inOctober), did(who, "payment_succeeded", "payment", inNovember))
 			}
 			if err := u.insertAsBefore(t.Context(), before...); err != nil {
 				t.Fatal(err)
 			}
 			u.migrate(26)
-			back := inNovember.AddDate(0, 0, 9)
-			erased, looked := false, false
+			back, paid := inNovember.AddDate(0, 0, 9), activity{Active: inOctober, Passive: inNovember, Sessions: 1}
+			step := 0
 			db := u.hooked(func(ctx context.Context, query string) (context.Context, error) {
 				switch {
-				case fillsActive(query, "2026-10"):
+				case step == 0 && fills(query, "2026-11"):
+					step++
 					u.holdDeletes()
 					u.erase("erased")
 					u.erase("came-back")
-					if err := u.insertAsBefore(t.Context(), did("came-back", "page_view", "2", back)); err != nil {
-						return nil, err
+					return ctx, u.insertAsBefore(t.Context(), did("came-back", "page_view", "2", back))
+				case step == 1 && strings.HasPrefix(query, "ALTER TABLE"):
+					step++
+					u.exec("SYSTEM START MERGES distinct_id_activity_states")
+				case step == 2 && fillsActive(query, "2026-10"):
+					step++
+					u.holdDeletes()
+					u.erase("erased-later")
+					u.erase("paid-since")
+					return ctx, u.insertAsBefore(t.Context(), did("paid-since", "payment_succeeded", "payment 2", back))
+				case step == 3 && fillsActive(query, "2026-11"):
+					step++
+				case step == 4:
+					step++
+					written := map[string]activity{
+						"erased": paid, "came-back": {Active: back, Passive: inNovember, Sessions: 2},
+						"erased-later": paid, "paid-since": {Active: inOctober, Passive: back, Sessions: 1}, "stays": paid,
 					}
-					erased = true
-				case erased && !looked && !strings.HasPrefix(query, fill):
-					looked = true
-					if got := u.activities("states")["erased"]; !got.Active.Equal(inOctober) {
-						t.Fatalf("the backfill wrote nothing for erased, so this proves nothing: %v", got)
+					if diff := cmp.Diff(written, u.activities("states")); diff != "" {
+						t.Fatalf("the backfill wrote something else for the erased, so this proves nothing (-want +got):\n%s", diff)
 					}
 					if merged {
 						u.settle()
@@ -393,10 +407,14 @@ func TestActiveBackfillTakesBackWhatItWroteForTheErased(t *testing.T) {
 			if err := lastknown.BackfillActive(t.Context(), db); err != nil {
 				t.Fatalf("BackfillActive: %v", err)
 			}
+			if step != 5 {
+				t.Fatalf("%d of 5 steps came", step)
+			}
 			u.settle()
 			want := map[string]activity{
-				"came-back": {Active: back, Sessions: 1},
-				"stays":     {Active: inOctober, Passive: inNovember, Sessions: 1},
+				"came-back":  {Active: back, Sessions: 1},
+				"paid-since": {Active: back, Sessions: 1}, // until their next event
+				"stays":      paid,
 			}
 			if diff := cmp.Diff(want, u.activities("states")); diff != "" {
 				t.Errorf("once the deletes are done (-want +got):\n%s", diff)

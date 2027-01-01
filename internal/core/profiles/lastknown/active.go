@@ -34,7 +34,8 @@ func BackfillActive(ctx context.Context, db *sql.DB) error {
 	erased := erasures{}
 	failed := tellActive(ctx, db, erased)
 	return finish(ctx, db, failed, erased, []string{
-		// All that an erased person's rows still hold is from after they came back.
+		// Of an erased person, the other columns hold only what came since. Their last event
+		// counts as an active one until the next, since nothing says any more which it was.
 		"last_active_state = last_seen_state",
 		"active_sessions_state = sessions_state",
 		emptied("last_passive_state"),
