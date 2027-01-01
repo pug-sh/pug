@@ -176,7 +176,8 @@ export message CookielessVisitor {
 
 // Arrival is how somebody came.
 export message Arrival {
-  // The properties $channel, $referrerDomain, $utmSource and $utmCampaign that they came with. Empty in an app.
+  // The properties $channel, $referrerDomain, $utmSource and $utmCampaign of the event they came with. Mostly empty in an
+  // app.
   string channel = 1;
   string referrer_domain = 2;
   string utm_source = 3;

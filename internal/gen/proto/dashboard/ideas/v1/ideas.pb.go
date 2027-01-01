@@ -1762,7 +1762,8 @@ func (x *Arrival) ClearLanding() {
 type Arrival_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// The properties $channel, $referrerDomain, $utmSource and $utmCampaign that they came with. Empty in an app.
+	// The properties $channel, $referrerDomain, $utmSource and $utmCampaign of the event they came with. Mostly empty in an
+	// app.
 	Channel        *string
 	ReferrerDomain *string
 	UtmSource      *string

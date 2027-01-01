@@ -469,10 +469,12 @@ func (s *Service) habits(ctx context.Context, projectID string, others []stay) (
 
 // way is how somebody came, and what they did from then on.
 type way struct {
-	session, country, region, city      string // of the first event
-	channel, referrer, source, campaign string // of the first page
-	landing                             thing
-	day                                 []moment
+	// Of the event that they came with.
+	session, country, region, city      string
+	channel, referrer, source, campaign string
+
+	landing thing
+	day     []moment
 }
 
 // ways reads what each of some people did during their stay, which begins as they come.
@@ -506,11 +508,7 @@ func (s *Service) ways(ctx context.Context, projectID string, people []*person) 
 		before, m.at = r, r.at
 		w := &all[r.who-1]
 		if w.day == nil {
-			w.session, w.country, w.region, w.city = with.session, with.country, with.region, with.city
-		}
-		isPage := func(m moment) bool { return m.kind == "page_view" }
-		if isPage(m) && !slices.ContainsFunc(w.day, isPage) {
-			w.channel, w.referrer, w.source, w.campaign = with.channel, with.referrer, with.source, with.campaign
+			*w = with
 		}
 		if w.landing.kind == "" && slices.Contains(landingKinds, m.kind) {
 			w.landing = m.thing

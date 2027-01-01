@@ -383,11 +383,14 @@ func TestHowTheyCame(t *testing.T) {
 		page, from(sees("page", at(10, 9, 5), "/docs"), "Direct", "", "", ""),
 		acts("screen", at(10, 9, 0), "app_open"), screen("screen", "Home"),
 		acts("nothing", at(10, 9, 0), "app_open"),
+		acts("first the app", at(10, 9, 0), "app_open"), screen("first the app", "Home"), from(sees("first the app", at(10, 9, 5), "/docs"), "Email", "", "newsletter", "spring"),
+		from(acts("a link to the app", at(10, 9, 0), "app_open"), "", "", "newsletter", "spring"), screen("a link to the app", "Home"),
 		acts("nameless", at(10, 9, 0), "app_open"), screen("nameless", " "),
 		sees("address", at(10, 9, 0), "/u/ada@example.com"),
 		from(sees("garbled", at(10, 9, 0), "/"), "Paid Search", "", "caf\xe9", "caf\xe9"),
 		with(with(with(sees("cookieless-a", at(10, 9, 0), "/"), "$country", "India"), "$region", "Karnataka"), "$city", "Bengaluru"),
 		acts("page", at(10, 9, 10), "signup"), acts("screen", at(10, 9, 10), "signup"), acts("nothing", at(10, 9, 10), "signup"),
+		acts("first the app", at(10, 9, 10), "signup"), acts("a link to the app", at(10, 9, 10), "signup"),
 		acts("nameless", at(10, 9, 10), "signup"), acts("address", at(10, 9, 10), "signup"), acts("garbled", at(10, 9, 10), "signup"),
 		acts("cookieless-a", at(10, 9, 10), "signup"), sent, acts("sent by a server", at(10, 9, 10), "signup"),
 	})
@@ -416,13 +419,15 @@ func TestHowTheyCame(t *testing.T) {
 	home := is("screenName", "Home")
 	home.SetSource(commonv1.PropertySource_PROPERTY_SOURCE_CUSTOM)
 	for name, want := range map[string]*ideasv1.Arrival{
-		"page":         arrival("Email", "mail.example.com", "newsletter", "spring", pages("/pricing", "/pricing/")),
-		"screen":       arrival("", "", "", "", does("screen_view", home)),
-		"nothing":      arrival("", "", "", "", nil),
-		"nameless":     arrival("", "", "", "", nil),
-		"address":      arrival("", "", "", "", nil),
-		"garbled":      arrival("Paid Search", "", "caf\ufffd", "caf\ufffd", pages("/")),
-		"cookieless-a": arrival("", "", "", "", pages("/")),
+		"page":              arrival("Email", "mail.example.com", "newsletter", "spring", pages("/pricing", "/pricing/")),
+		"screen":            arrival("", "", "", "", does("screen_view", home)),
+		"nothing":           arrival("", "", "", "", nil),
+		"first the app":     arrival("", "", "", "", does("screen_view", home)),
+		"a link to the app": arrival("", "", "newsletter", "spring", does("screen_view", home)),
+		"nameless":          arrival("", "", "", "", nil),
+		"address":           arrival("", "", "", "", nil),
+		"garbled":           arrival("Paid Search", "", "caf\ufffd", "caf\ufffd", pages("/")),
+		"cookieless-a":      arrival("", "", "", "", pages("/")),
 	} {
 		if !proto.Equal(got[name].GetArrival(), want) {
 			t.Errorf("%s came by %v, want %v", name, got[name].GetArrival(), want)
