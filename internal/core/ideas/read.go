@@ -236,16 +236,32 @@ const sameDay = "s.at >= c.came AND s.at <= c.ends"
 // they had come before, whether they reached the outcome, and when what they do no longer counts, which is then or at the
 // end of the day.
 func (q question) addVisits(query *chq.Query) {
-	kinds := []string{q.outcome.GetKind()}
-	if slices.Contains(arrivalKinds, q.outcome.GetKind()) {
-		kinds = arrivalKinds // or it isn't known who only landed on the outcome's page
-	}
 	query.
 		With("arriving", q.scan(q.from, q.until, arrivalKinds...)).
 		With("came", chq.NewQuery().
 			Select("person", "day", "min(at) AS came", "minIf((at, event), opens) AS landing").
 			From("arriving").
-			GroupBy("person", "day")).
+			GroupBy("person", "day"))
+	q.addReached(query)
+	query.
+		With("starts", chq.NewQuery().
+			Select("c.person AS person", "c.day AS day", "c.came AS came", "c.landing AS landing").
+			SelectExpr("toUInt8(multiIf(startsWith(c.person, ?), ?, n.first_day = c.day, ?, ?)) AS visitor",
+				cookieless.IDPrefix, unknowable, firstTime, cameBefore).
+			SelectExpr("toUnixTimestamp64Milli(toDateTime64(toDate(c.day + 1), 3, ?)) AS next_day", q.zone().String()).
+			Select("(r.reached_at > 0 AND r.reached_at < next_day) AS reached", "if(reached, r.reached_at, next_day) AS ends").
+			From("came AS c LEFT ANY JOIN reached AS r ON r.person = c.person LEFT ANY JOIN newcomers AS n ON n.person = c.person").
+			// What people do after they first reached it can't have led them there.
+			Where(chq.RawCond("(r.reached_at = 0 OR r.reached_at >= c.came)")))
+}
+
+// addReached adds reached: everybody who reached the outcome before the window's end, and when they first did.
+func (q question) addReached(query *chq.Query) {
+	kinds := []string{q.outcome.GetKind()}
+	if slices.Contains(arrivalKinds, q.outcome.GetKind()) {
+		kinds = arrivalKinds // or it isn't known who only landed on the outcome's page
+	}
+	query.
 		With("reaching", q.scan(time.UnixMilli(0), q.until, kinds...).
 			SelectExpr("ifNull("+q.reaches.SQL()+", 0) AS reaches", q.reaches.Args()...)).
 		With("outcomes", chq.NewQuery().
@@ -260,16 +276,7 @@ func (q question) addVisits(query *chq.Query) {
 		With("reached", chq.NewQuery().
 			Select("person", "min(o.1) AS reached_at").
 			From("outcomes ARRAY JOIN arrayFilter(x -> x.2 != arrival AND x.2 != landing, first_ones) AS o").
-			GroupBy("person")).
-		With("starts", chq.NewQuery().
-			Select("c.person AS person", "c.day AS day", "c.came AS came", "c.landing AS landing").
-			SelectExpr("toUInt8(multiIf(startsWith(c.person, ?), ?, n.first_day = c.day, ?, ?)) AS visitor",
-				cookieless.IDPrefix, unknowable, firstTime, cameBefore).
-			SelectExpr("toUnixTimestamp64Milli(toDateTime64(toDate(c.day + 1), 3, ?)) AS next_day", q.zone().String()).
-			Select("(r.reached_at > 0 AND r.reached_at < next_day) AS reached", "if(reached, r.reached_at, next_day) AS ends").
-			From("came AS c LEFT ANY JOIN reached AS r ON r.person = c.person LEFT ANY JOIN newcomers AS n ON n.person = c.person").
-			// What people do after they first reached it can't have led them there.
-			Where(chq.RawCond("(r.reached_at = 0 OR r.reached_at >= c.came)")))
+			GroupBy("person"))
 }
 
 // addNewPeople adds starts as addVisits does, for newcomers. Their first day is 24 hours long, and the outcome is to come

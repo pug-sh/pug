@@ -204,11 +204,11 @@ type scene struct {
 	want     []string // in words
 }
 
-// readScenes reads all scenes at once, since a query takes as long for one. Each has people of its own, and what they do is
-// moved by a second for each scene before theirs.
-func readScenes(t *testing.T, scenes []scene, ideas []stored, w window, words ...string) counted {
+// stage puts all scenes into one project, since a query takes as long for one. Each has people of its own, and what they do
+// is moved by a second for each scene before theirs.
+func stage(t *testing.T, ch driver.Conn, scenes []scene) string {
 	t.Helper()
-	ch, id := newClickHouse(t), uuid.NewString()
+	id := uuid.NewString()
 	var inserts [][]testutil.Event // one keeps only one copy of an event
 	for i, c := range scenes {
 		own := fmt.Sprint(" of scene ", i)
@@ -228,6 +228,13 @@ func readScenes(t *testing.T, scenes []scene, ideas []stored, w window, words ..
 	for _, events := range inserts {
 		insert(t, ch, id, events)
 	}
+	return id
+}
+
+func readScenes(t *testing.T, scenes []scene, ideas []stored, w window, words ...string) counted {
+	t.Helper()
+	ch := newClickHouse(t)
+	id := stage(t, ch, scenes)
 	read, n := reads(insights.NewExecutor(ch)).see(t, id, ideas, w)
 	agree(t, read, n)
 	for i, c := range scenes {
