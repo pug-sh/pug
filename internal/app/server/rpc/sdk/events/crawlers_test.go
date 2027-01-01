@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -18,7 +19,9 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/app/server/rpc"
+	"github.com/pug-sh/pug/internal/autoprop"
 	"github.com/pug-sh/pug/internal/core/authz"
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	coreevents "github.com/pug-sh/pug/internal/core/events"
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
 	"github.com/pug-sh/pug/internal/crawler"
@@ -253,6 +256,22 @@ func TestCrawlerRequestStatusCode(t *testing.T) {
 		if status := typedProps(got[0])["$status_code"]; status != tt.want {
 			t.Errorf("%s: $status_code = %q, want %q", name, status, tt.want)
 		}
+	}
+}
+
+// TestCrawlerRequestKeepsItsMark sends a request that says it is passive and one that says nothing. Pug writes a crawler
+// event's properties itself, but this one is the sender's to decide.
+func TestCrawlerRequestKeepsItsMark(t *testing.T) {
+	marked := visit(gptBotUA, "https://example.com/", "")
+	marked.GetAutoProperties()[autoprop.PropPassive] = boolValue(true)
+	_, got := sendCrawlerRequests(t, &stubRanges{}, rpc.AuthTypePrivateKey, marked, visit(gptBotUA, "https://example.com/", ""))
+	var passive []bool
+	for _, e := range got {
+		row, _ := chq.SplitPromotedAutoProperties(e.GetKind(), e.GetAutoProperties())
+		passive = append(passive, row.Passive)
+	}
+	if want := []bool{true, false}; !slices.Equal(passive, want) {
+		t.Errorf("stored as passive: %v, want %v", passive, want)
 	}
 }
 
