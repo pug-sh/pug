@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -716,17 +715,6 @@ func init() {
 	rootCmd.AddCommand(postgresCmd)
 	rootCmd.AddCommand(natsCmd)
 	rootCmd.AddCommand(clickhouseCmd)
-}
-
-// redactURL replaces the user:password@ portion of a URL with xxxxx:xxxxx@.
-// URLs without userinfo and URLs that fail to parse are returned unchanged.
-func redactURL(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil || u.User == nil {
-		return raw
-	}
-	u.User = url.UserPassword("xxxxx", "xxxxx")
-	return u.String()
 }
 
 func main() {

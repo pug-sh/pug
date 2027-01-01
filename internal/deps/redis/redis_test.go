@@ -1,8 +1,10 @@
 package redis
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +18,18 @@ import (
 
 	"github.com/pug-sh/pug/internal/testutil"
 )
+
+func TestNewFromConfig_KeepsThePasswordOutOfLogs(t *testing.T) {
+	var logs bytes.Buffer
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(before) })
+
+	_, err := NewFromConfig(t.Context(), &Config{URL: "redis://:hunter2#@127.0.0.1:1"})
+	if err == nil || !strings.Contains(logs.String(), "REDIS_URL") || strings.Contains(fmt.Sprint(err, logs.String()), "hunter2") {
+		t.Errorf("err = %v, want one without the password, and a log that names REDIS_URL:\n%s", err, logs.String())
+	}
+}
 
 // TestTracingOmitsCommandArguments pins that the client's spans never carry a
 // command's arguments. Callers pass secrets as arguments (the cookieless salt
