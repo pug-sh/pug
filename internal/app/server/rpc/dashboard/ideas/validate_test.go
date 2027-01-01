@@ -96,4 +96,30 @@ func TestRequestRules(t *testing.T) {
 			}
 		}
 	}
+
+	for _, c := range []struct {
+		what    string
+		outcome *ideasv1.Outcome
+		size    int32
+		token   string
+		ok      bool
+	}{
+		{"journeys", back, 0, "", true},
+		{"a page of 20", back, 20, "", true},
+		{"a page of 21", back, 21, "", false},
+		{"a page of -1", back, -1, "", false},
+		{"the next page", back, 0, "1772600000_4", true},
+		{"the last one there can be", back, 0, "999999999999_99", true},
+		{"a token of something else", back, 0, "4", false},
+		{"a token with more behind it", back, 0, "1772600000_4 ", false},
+		{"a token with a line break", back, 0, "1772600000_4\n", false},
+		{"a position no list has", back, 0, "1772600000_100", false},
+		{"journeys to no outcome", nil, 0, "", false},
+		{"journeys to an empty outcome", &ideasv1.Outcome{}, 0, "", false},
+	} {
+		r := ideasv1.ListJourneysRequest_builder{Outcome: c.outcome, PageSize: &c.size, PageToken: &c.token}.Build()
+		if err := protovalidate.Validate(r); (err == nil) != c.ok {
+			t.Errorf("%s: %v, want valid = %t", c.what, err, c.ok)
+		}
+	}
 }

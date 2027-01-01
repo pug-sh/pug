@@ -101,8 +101,8 @@ func authorizeSelfWrite(ctx context.Context, req connect.AnyRequest) error {
 // customer principal authenticated with a dashboard JWT, and person-only ones
 // any customer principal. For other project entries, a project key already
 // establishes the caller's scope. Customer principals are checked for org
-// membership and the specified permission, and then, on a change, for the approval
-// of the app they connected.
+// membership and the specified permission, or both of two, and then, on a change, for
+// the approval of the app they connected.
 func authorizeRoleGated(
 	ctx context.Context,
 	authorizer *authz.Authorizer,
@@ -140,8 +140,15 @@ func authorizeRoleGated(
 	if _, err := requirePermission(ctx, authorizer, lookup, orgID, spec.Resource(), spec.Action()); err != nil {
 		return err
 	}
+	changes := spec.Action() != authz.ActionRead
+	if resource, action, ok := spec.Also(); ok {
+		if _, err := requirePermission(ctx, authorizer, lookup, orgID, resource, action); err != nil {
+			return err
+		}
+		changes = changes || action != authz.ActionRead
+	}
 	// After the role, since connecting the app again wouldn't help a viewer.
-	if spec.Action() != authz.ActionRead {
+	if changes {
 		if err := checkApproval(principal, req); err != nil {
 			return err
 		}

@@ -103,10 +103,12 @@ func project(t *testing.T, ch driver.Conn, events []testutil.Event) string {
 	return id
 }
 
+// insert has each event come in as it happened, unless it says when it did.
 func insert(t *testing.T, ch driver.Conn, project string, events []testutil.Event) {
 	t.Helper()
 	for i := range events {
 		events[i].ProjectID = project
+		events[i].InsertTime = cmp.Or(events[i].InsertTime, events[i].OccurTime)
 	}
 	testutil.InsertEvents(t.Context(), t, ch, events...)
 }
@@ -204,11 +206,11 @@ type scene struct {
 	want     []string // in words
 }
 
-// readScenes reads all scenes at once, since a query takes as long for one. Each has people of its own, and what they do is
-// moved by a second for each scene before theirs.
-func readScenes(t *testing.T, scenes []scene, ideas []stored, w window, words ...string) counted {
+// stage puts all scenes into one project, since a query takes as long for one. Each has people of its own, and what they do
+// is moved by a second for each scene before theirs.
+func stage(t *testing.T, ch driver.Conn, scenes []scene) string {
 	t.Helper()
-	ch, id := newClickHouse(t), uuid.NewString()
+	id := uuid.NewString()
 	var inserts [][]testutil.Event // one keeps only one copy of an event
 	for i, c := range scenes {
 		own := fmt.Sprint(" of scene ", i)
@@ -228,6 +230,13 @@ func readScenes(t *testing.T, scenes []scene, ideas []stored, w window, words ..
 	for _, events := range inserts {
 		insert(t, ch, id, events)
 	}
+	return id
+}
+
+func readScenes(t *testing.T, scenes []scene, ideas []stored, w window, words ...string) counted {
+	t.Helper()
+	ch := newClickHouse(t)
+	id := stage(t, ch, scenes)
 	read, n := reads(insights.NewExecutor(ch)).see(t, id, ideas, w)
 	agree(t, read, n)
 	for i, c := range scenes {
@@ -351,6 +360,11 @@ func TestReadVisitsThatOpenAPage(t *testing.T) {
 			did:    []testutil.Event{sees("ada", at(10, 9, 0), "/pricing"), sees("ada", at(10, 9, 5), "/")},
 			copies: mostCopies - 1,
 			want:   []string{"10 09:00"},
+		},
+		{
+			name: "landing on it as an app opens isn't either",
+			did:  []testutil.Event{acts("ada", at(10, 9, 0), "app_open"), sees("ada", at(10, 9, 1), "/pricing")},
+			want: []string{"10 09:00"},
 		},
 		{
 			name:   "opening it again is, however often the landing is stored",
