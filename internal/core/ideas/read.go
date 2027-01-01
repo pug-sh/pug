@@ -255,15 +255,17 @@ func (q question) addVisits(query *chq.Query) {
 			Where(chq.RawCond("(r.reached_at = 0 OR r.reached_at >= c.came)")))
 }
 
-// addReached adds reached: everybody who reached the outcome before the window's end, and when they first did.
-func (q question) addReached(query *chq.Query) {
+// addReached adds reached: everybody who reached the outcome before the window's end, and when they first did. Only events
+// that meet all of only count.
+func (q question) addReached(query *chq.Query, only ...chq.Condition) {
 	kinds := []string{q.outcome.GetKind()}
 	if slices.Contains(arrivalKinds, q.outcome.GetKind()) {
 		kinds = arrivalKinds // or it isn't known who only landed on the outcome's page
 	}
 	query.
 		With("reaching", q.scan(time.UnixMilli(0), q.until, kinds...).
-			SelectExpr("ifNull("+q.reaches.SQL()+", 0) AS reaches", q.reaches.Args()...)).
+			SelectExpr("ifNull("+q.reaches.SQL()+", 0) AS reaches", q.reaches.Args()...).
+			Where(only...)).
 		With("outcomes", chq.NewQuery().
 			Select("person",
 				fmt.Sprintf("groupArraySortedIf(%d)((at, event), reaches) AS first_ones", mostCopies+1),

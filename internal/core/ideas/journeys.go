@@ -253,12 +253,13 @@ func (s *Service) whoReached(ctx context.Context, projectID string, event *commo
 	}
 	from := midnight(now, firstLook)
 	query := profiles.WithIdentityUnion(chq.NewQuery(), projectID)
-	question{projectID: projectID, window: window{from, now}, outcome: event, reaches: reaches}.addReached(query)
+	question{projectID: projectID, window: window{from, now}, outcome: event, reaches: reaches}.addReached(query,
+		chq.RawCond("NOT startsWith(e.distinct_id, ?)", cookieless.IDPrefix))
 	query.
 		With("newest", chq.NewQuery().
 			Select("person", "reached_at").
 			From("reached").
-			Where(chq.Gte("reached_at", from.UnixMilli()), chq.RawCond("NOT startsWith(person, ?)", cookieless.IDPrefix)).
+			Where(chq.Gte("reached_at", from.UnixMilli())).
 			OrderBy("reached_at DESC", "person").
 			Limit(mostLookedAt)).
 		Select("n.person", "n.reached_at", fmt.Sprintf("groupUniqArrayIf(%d)(i.distinct_id, i.distinct_id != '') AS ids", mostIDs+1)).
