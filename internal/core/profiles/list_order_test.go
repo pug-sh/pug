@@ -14,7 +14,7 @@ func TestListOrderValidate(t *testing.T) {
 	valid := []profiles.ListOrder{{}}
 	for _, sort := range []profiles.ListSort{
 		profiles.ListSortCreateTime, profiles.ListSortFirstSeen, profiles.ListSortLastSeen,
-		profiles.ListSortPageviews, profiles.ListSortTotalEvents, profiles.ListSortSessions,
+		profiles.ListSortLastPassiveEvent, profiles.ListSortLastEvent, profiles.ListSortPageviews, profiles.ListSortTotalEvents, profiles.ListSortSessions,
 		profiles.ListSortEventCount, profiles.ListSortEventValue,
 	} {
 		valid = append(valid, profiles.ListOrder{Sort: sort}, profiles.ListOrder{Sort: sort, Ascending: true})

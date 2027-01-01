@@ -530,6 +530,17 @@ func TestConvertActivitySummary(t *testing.T) {
 	if got.GetLastSeen().AsTime() != now {
 		t.Fatalf("LastSeen = %v, want %v", got.GetLastSeen().AsTime(), now)
 	}
+	if got.HasLastPassiveEventTime() {
+		t.Fatalf("LastPassiveEventTime = %v, want none", got.GetLastPassiveEventTime().AsTime())
+	}
+
+	away := convertActivitySummary(&coreprofiles.ProfileActivitySummary{FirstSeen: now, LastPassiveEvent: now, TotalEvents: 1})
+	if away.GetLastPassiveEventTime().AsTime() != now {
+		t.Fatalf("LastPassiveEventTime = %v, want %v", away.GetLastPassiveEventTime().AsTime(), now)
+	}
+	if away.HasLastSeen() {
+		t.Fatalf("LastSeen of whoever has passive events alone = %v, want none", away.GetLastSeen().AsTime())
+	}
 }
 
 // TestGet_ReturnsProfile pins the GetByID happy path through the

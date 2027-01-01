@@ -13,9 +13,14 @@ import (
 type ListSort string
 
 const (
-	ListSortCreateTime  ListSort = "create_time"
-	ListSortFirstSeen   ListSort = "first_seen"
-	ListSortLastSeen    ListSort = "last_seen"
+	ListSortCreateTime ListSort = "create_time"
+	ListSortFirstSeen  ListSort = "first_seen"
+	ListSortLastSeen   ListSort = "last_seen"
+	// ListSortLastPassiveEvent orders by ProfileActivitySummary.LastPassiveEvent, and
+	// ListSortLastEvent by the later of that and LastSeen.
+	ListSortLastPassiveEvent ListSort = "last_passive_event"
+	ListSortLastEvent        ListSort = "last_event"
+
 	ListSortPageviews   ListSort = "pageviews"
 	ListSortTotalEvents ListSort = "total_events"
 	ListSortSessions    ListSort = "sessions"
@@ -137,21 +142,30 @@ type listKeyExprs struct {
 // for an order List cannot serve. A time keys on epoch milliseconds: an Int64
 // binds exactly, while a time.Time bound to a ? placeholder is formatted to
 // whole seconds and would seek from the start of the cursor's second. A person
-// with no activity row reads the epoch for first and last seen (the LEFT
+// with no activity row reads the epoch for every time of an event (the LEFT
 // JOIN's default for a missing row, which the coalesce repeats) and has no
-// value there, while their counts read 0, a value.
+// value there, while their counts read 0, a value. So does a person whose
+// events are all of the other kind, in the last time of one kind.
 func listKeyExprsFor(o ListOrder) (listKeyExprs, error) {
 	if o.Sort != ListSortProperty && o.Property != (ListProperty{}) {
 		return listKeyExprs{}, fmt.Errorf("%w: sort %q takes no property", ErrInvalidListOrder, o.Sort)
 	}
-	const hasActivity = "coalesce(p.total_events, 0) > 0"
+	const (
+		hasActivity = "coalesce(p.total_events, 0) > 0"
+		lastSeen    = "coalesce(p.last_seen, toDateTime64(0, 3))"
+		lastPassive = "coalesce(p.last_passive, toDateTime64(0, 3))"
+	)
 	switch o.Sort {
 	case "", ListSortCreateTime:
 		return listKeyExprs{intKey: "toUnixTimestamp64Milli(p.create_time)"}, nil
 	case ListSortFirstSeen:
 		return listKeyExprs{has: hasActivity, intKey: "toUnixTimestamp64Milli(coalesce(p.first_seen, toDateTime64(0, 3)))"}, nil
 	case ListSortLastSeen:
-		return listKeyExprs{has: hasActivity, intKey: "toUnixTimestamp64Milli(coalesce(p.last_seen, toDateTime64(0, 3)))"}, nil
+		return lastTimeKeyExprs(lastSeen), nil
+	case ListSortLastPassiveEvent:
+		return lastTimeKeyExprs(lastPassive), nil
+	case ListSortLastEvent:
+		return listKeyExprs{has: hasActivity, intKey: "toUnixTimestamp64Milli(greatest(" + lastSeen + ", " + lastPassive + "))"}, nil
 	case ListSortPageviews:
 		return listKeyExprs{intKey: "toInt64(coalesce(p.pageviews, 0))"}, nil
 	case ListSortTotalEvents:
@@ -167,6 +181,13 @@ func listKeyExprsFor(o ListOrder) (listKeyExprs, error) {
 	default:
 		return listKeyExprs{}, fmt.Errorf("%w: unknown sort %q", ErrInvalidListOrder, o.Sort)
 	}
+}
+
+// lastTimeKeyExprs keys on the last time of one kind of event, which is the epoch
+// for a person who has none.
+func lastTimeKeyExprs(at string) listKeyExprs {
+	ms := "toUnixTimestamp64Milli(" + at + ")"
+	return listKeyExprs{has: ms + " != 0", intKey: ms}
 }
 
 // propertyKeyExprs returns a property order's key expressions. The value reads

@@ -83,6 +83,11 @@ func TestList_PageSize(t *testing.T) {
 			token := ""
 			for i, c := range tc.calls {
 				conn.queries.Store(0)
+				// A list's start also asks whether the project has passive events.
+				queries := len(c.messages)
+				if token == "" {
+					queries++
+				}
 				var messages []int
 				for _, page := range receiveListPages(t, ctx, client, profilesv1.ListRequest_builder{
 					PageToken: proto.String(token),
@@ -98,8 +103,8 @@ func TestList_PageSize(t *testing.T) {
 				if !slices.Equal(messages, c.messages) {
 					t.Fatalf("call %d: people per message = %v, want %v", i, messages, c.messages)
 				}
-				if got := int(conn.queries.Load()); got != len(messages) {
-					t.Errorf("call %d: ran %d queries for %d messages, want one each", i, got, len(messages))
+				if got := int(conn.queries.Load()); got != queries {
+					t.Errorf("call %d: ran %d queries for %d messages, want %d", i, got, len(messages), queries)
 				}
 			}
 			if !slices.Equal(listed, everyone[:len(listed)]) {

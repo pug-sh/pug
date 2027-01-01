@@ -34,6 +34,8 @@ func TestProfileListSort(t *testing.T) {
 		{profilesv1.ProfileListSort_PROFILE_LIST_SORT_CREATE_TIME, coreprofiles.ListSortCreateTime},
 		{profilesv1.ProfileListSort_PROFILE_LIST_SORT_FIRST_SEEN, coreprofiles.ListSortFirstSeen},
 		{profilesv1.ProfileListSort_PROFILE_LIST_SORT_LAST_SEEN, coreprofiles.ListSortLastSeen},
+		{profilesv1.ProfileListSort_PROFILE_LIST_SORT_LAST_PASSIVE_EVENT, coreprofiles.ListSortLastPassiveEvent},
+		{profilesv1.ProfileListSort_PROFILE_LIST_SORT_LAST_EVENT, coreprofiles.ListSortLastEvent},
 		{profilesv1.ProfileListSort_PROFILE_LIST_SORT_PAGEVIEWS, coreprofiles.ListSortPageviews},
 		{profilesv1.ProfileListSort_PROFILE_LIST_SORT_TOTAL_EVENTS, coreprofiles.ListSortTotalEvents},
 		{profilesv1.ProfileListSort_PROFILE_LIST_SORT_SESSIONS, coreprofiles.ListSortSessions},
@@ -197,10 +199,11 @@ func TestList_RejectsUnsupportedSortProperty(t *testing.T) {
 // must continue in the requested order. Each person's last seen runs opposite
 // to its first seen, so a dropped sort or direction streams the list
 // reversed. A cursor carrying create time instead of last seen seeks past the
-// remaining person. Resuming under the default sort checks that a sort-less
-// request accepts the token a sort-less request was issued. Person i's
-// $osVersion is i, which sorts by number only where 10 follows 9. Everyone did
-// as many events, so by event their ids order them.
+// remaining person. A push arrives in between, in an order of its own. Resuming
+// under the default sort checks that a sort-less request accepts the token a
+// sort-less request was issued. Person i's $osVersion is i, which sorts by
+// number only where 10 follows 9. Everyone did as many events, so by event
+// their ids order them.
 func TestList_SortedPagesResumeFromToken(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -211,18 +214,22 @@ func TestList_SortedPagesResumeFromToken(t *testing.T) {
 	projectID := xid.New().String()
 
 	// anon-000 to anon-100: person i is first seen at base+i ms and last seen at
-	// base+1000-i ms. base sits mid-second, so a token that drops milliseconds
+	// base+1000-i ms. The latest push is person 50's, and after person 0's comes
+	// person 100's. base sits mid-second, so a token that drops milliseconds
 	// skips the remaining person under either sort.
 	base := time.Now().UTC().Truncate(time.Second).Add(-time.Hour + 500*time.Millisecond)
 	ids := make([]string, pageSize+1)
 	var events []testutil.Event
 	for i := range ids {
 		ids[i] = fmt.Sprintf("anon-%03d", i)
-		for _, ms := range []int{i, 1000 - i} {
+		for _, e := range []struct {
+			kind string
+			ms   int
+		}{{"page_view", i}, {"notification_received", 200 + (i+50)%len(ids)}, {"page_view", 1000 - i}} {
 			events = append(events, testutil.Event{
-				EventID: uuid.NewString(), ProjectID: projectID, DistinctID: ids[i], Kind: "page_view",
+				EventID: uuid.NewString(), ProjectID: projectID, DistinctID: ids[i], Kind: e.kind,
 				SessionID: uuid.NewString(), Auto: map[string]string{"$osVersion": strconv.Itoa(i)},
-				OccurTime: base.Add(time.Duration(ms) * time.Millisecond),
+				OccurTime: base.Add(time.Duration(e.ms) * time.Millisecond),
 			})
 		}
 	}
@@ -242,6 +249,12 @@ func TestList_SortedPagesResumeFromToken(t *testing.T) {
 		{"default", &profilesv1.ListRequest{}, newestFirst},
 		{"last seen", profilesv1.ListRequest_builder{Sort: lastSeen}.Build(), ids},
 		{"last seen ascending", profilesv1.ListRequest_builder{Sort: lastSeen, SortDirection: ascending}.Build(), newestFirst},
+		{"last passive event", profilesv1.ListRequest_builder{
+			Sort: profilesv1.ProfileListSort_PROFILE_LIST_SORT_LAST_PASSIVE_EVENT.Enum(),
+		}.Build(), slices.Concat(newestFirst[50:], newestFirst[:50])},
+		{"last event", profilesv1.ListRequest_builder{
+			Sort: profilesv1.ProfileListSort_PROFILE_LIST_SORT_LAST_EVENT.Enum(),
+		}.Build(), ids},
 		{"os version ascending", profilesv1.ListRequest_builder{
 			Sort:          profilesv1.ProfileListSort_PROFILE_LIST_SORT_PROPERTY.Enum(),
 			SortDirection: ascending,
