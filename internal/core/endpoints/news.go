@@ -32,12 +32,15 @@ func (e Endpoint) News(now time.Time) News {
 	switch e.State(now) {
 	case Waiting, Securing:
 	case Broken:
+		if e.Problem.ours() {
+			return ""
+		}
 		if e.Told == toldStopped && e.Telling {
 			return NewsStopped
 		}
 		// A site that only refuses pug's calls may still let its visitors through, until none has come for a day.
 		mayWork := e.Problem == ProblemRefused && now.Sub(e.ProblemTime) < eventsLast
-		if e.Told == toldWorks && !mayWork && !e.Problem.ours() && e.unused(now) < usedWithin && now.Sub(e.StopToldTime) >= stopsApart {
+		if e.Told == toldWorks && !mayWork && e.unused(now) < usedWithin && now.Sub(e.StopToldTime) >= stopsApart {
 			return NewsStopped
 		}
 	case Ready, Working, Quiet:

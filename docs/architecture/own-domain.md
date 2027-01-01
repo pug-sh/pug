@@ -299,8 +299,9 @@ same people about them at the same times. It differs from proxies in this:
 
 - **Nobody is emailed about `CERTIFICATE` and `INTERNAL`.** Only pug can do anything about them, or Cloudflare
   for it. Such a name is checked in every pass, however long it takes, and each time the job logs a warning
-  with the endpoint's ID: "a name's record is right, and the name doesn't lead to pug yet". A few in a row are
-  a name that is being set up. An hour of them for one endpoint is worth an alert.
+  with the endpoint's ID: "a name's record is right, and the name doesn't lead to pug yet". It does so even
+  when so many names fail at once that it notes nothing. A few in a row are a name that is being set up. An
+  hour of them for one endpoint is worth an alert.
 - **Names and proxies count apart** when the job asks whether the fault is pug's own, since they come to pug by
   different ways.
 - **When DNS doesn't answer,** a name has no record as far as pug can tell. Three such checks in a row are

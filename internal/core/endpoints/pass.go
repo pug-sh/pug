@@ -119,6 +119,10 @@ func (w *Watcher) Pass(ctx context.Context, due Due, now time.Time) (res PassRes
 	}
 
 	for _, f := range found {
+		if f.problem.ours() { // for a few minutes that is as it should be, and nobody else hears of it when it lasts
+			slog.WarnContext(ctx, "a name's record is right, and the name doesn't lead to pug yet", slog.String("endpoint_id", f.before.ID),
+				slog.String("project_id", f.projectID), slog.String("problem", string(f.problem)))
+		}
 		sure := sure[f.before.isName()]
 		switch {
 		case f.problem == "":
@@ -148,10 +152,6 @@ func (w *Watcher) Pass(ctx context.Context, due Due, now time.Time) (res PassRes
 			if err := w.write.MarkEdgeName(ctx, dbwrite.MarkEdgeNameParams{Name: e.Address, Target: e.Target}); err != nil {
 				errs = append(errs, fmt.Errorf("give up the name of endpoint %s: %w", e.ID, err))
 			}
-		}
-		if e.Problem.ours() { // for a few minutes that is as it should be, and nobody else hears of it when it lasts
-			slog.WarnContext(ctx, "a name's record is right, and the name doesn't lead to pug yet", slog.String("endpoint_id", e.ID),
-				slog.String("project_id", f.projectID), slog.String("problem", string(e.Problem)))
 		}
 		emails, err := w.tell(ctx, f.projectID, e, now)
 		res.Emails += emails

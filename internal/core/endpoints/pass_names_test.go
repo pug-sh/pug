@@ -53,9 +53,13 @@ func TestPassTellsPeopleOfNames(t *testing.T) {
 
 	g.exec(t, "update endpoints set event_time = now()")
 	i.dns.has(theName + " CNAME shops.example.net")
+	logs := captureLogs(t)
 	g.wantPass(t, "its record leads elsewhere")
 	g.wantPass(t, "for the second time")
 	g.wantPass(t, "for the third time", "STOPPED to ada@example.com")
+	if strings.Contains(logs.String(), "doesn't lead to pug yet") {
+		t.Errorf("the log has it as a fault of pug's own: %s", logs)
+	}
 	if n := g.jobs[0].GetEndpointNews(); n.GetProblem() != "other_target" || n.GetFoundTarget() != "shops.example.net" || n.GetTarget() != e.Target {
 		t.Errorf("queued %v, want where its record leads, and where it has to", n)
 	}
@@ -114,6 +118,29 @@ func TestPassKeepsItsOwnFaults(t *testing.T) {
 			i.site.answers(answer)
 			g.wantPass(t, "it works again, and nobody heard that it didn't")
 		})
+	}
+}
+
+// When nobody answers by any name, the fault is pug's own. So nobody hears of it and nothing is noted, and the log still has each.
+func TestPassLogsItsOwnFaultsWhenUnsure(t *testing.T) {
+	g, i := newNameGuard(t)
+	var records, lines []string
+	for n := range 3 {
+		project, name := g.addProject(t, g.addOrg(t)), fmt.Sprintf("data%d.example.com", n)
+		e := i.setUp(t, project, name, records...)
+		records = append(records, name+" CNAME "+e.Target)
+		lines = append(lines, `msg="a name's record is right, and the name doesn't lead to pug yet" endpoint_id=`+e.ID+" project_id="+project+" problem=internal")
+	}
+	i.site.answers(with(522, ""))
+	g.later(t, 5*time.Minute)
+	logs := captureLogs(t)
+	if res, err := g.pass(t); res != (PassResult{Due: 3, Unsure: 3}) || err == nil || !strings.Contains(err.Error(), "names of 3 of the 3 orgs") {
+		t.Errorf("Pass = %+v, %v; want it unsure about all three, and an error", res, err)
+	}
+	for _, line := range lines {
+		if n := strings.Count(logs.String(), line); n != 1 {
+			t.Errorf("the log has it %d times, want once: %s in %s", n, line, logs)
+		}
 	}
 }
 
