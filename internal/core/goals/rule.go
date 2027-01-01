@@ -2,6 +2,7 @@ package goals
 
 import (
 	"maps"
+	"regexp"
 	"slices"
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
@@ -27,9 +28,9 @@ const (
 	// shareText matches one that offers to share the page: "Share on WhatsApp",
 	// but not "Join our share market course".
 	shareText = `(?i)\bshare (on|to|via|with|by|this|it)\b`
-	// maxActionRunes is the longest click text that can read as a call to
+	// MaxActionRunes is the longest click text that can read as a call to
 	// action: a button's, not a paragraph's.
-	maxActionRunes = 40
+	MaxActionRunes = 40
 	// contactLink matches a click's href that calls or writes to somebody, or
 	// books a time. The browser SDK sends "redacted" for a number, an address or
 	// the code of a chat or group. A link that only shares the page names nobody
@@ -44,8 +45,18 @@ const (
 	shareLink = `(?i)^((mailto|sms|whatsapp):|https?://(wa\.me|((api|web|www)\.)?whatsapp\.com/send)/?)$`
 	// notAGoalForm matches the words of the page or action of a form for signing
 	// in or out or for searching, which visitors send with no step toward
-	// anything. It doesn't match designing, authors, authentic or research.
-	notAGoalForm = `(?i)((sign|log)(in|out)([^g]|$)|\b(sign|log) (in|out)\b|auth(\b|enticat|ori[sz]|[nz]\b)|password|(^|[^e])search)`
+	// anything. It doesn't match research.
+	notAGoalForm = `(?i)(` + SigningWords + `|(^|[^e])search)`
+	// SigningWords are a pattern's alternatives for the words of signing in or out.
+	// They don't match designing, authors or authentic.
+	SigningWords = `(sign|log)(in|out)([^g]|$)|\b(sign|log) (in|out)\b|auth(\b|enticat|ori[sz]|[nz]\b)|password`
+	// byItselfName matches the words of a kind that a site or an app sends of
+	// itself while somebody is there: a heartbeat, the time they spent, or a page
+	// view by another name. Where such a word can be something people do too, it
+	// has to be the whole name, or its end: engagement_ring_viewed,
+	// remove_background and workout_session_started are none.
+	byItselfName = `(?i)(\bheart ?beats?\b|\btime spent\b|\b(engage(d|ment)|active time)$|` +
+		`^(app |user )?((fore|back)ground(ed)?( (time|period|duration))?|session (start|end)(s|ed)?|(page|screen) ?view(s|ed)?)$)`
 )
 
 // goalPageName matches the last part of a page's path when it thanks a visitor or
@@ -62,11 +73,26 @@ var stepKinds = []string{
 // one whose kind isn't among them.
 var catalogKinds = slices.Sorted(maps.Keys(wellknown.Events()))
 
+// betweenWords matches what stands between two words, or the two letters there when
+// only a capital begins the second one.
+const betweenWords = `([a-z])([A-Z])|[^A-Za-z]+`
+
 // Words is the SQL of an expression's words with one space between them, so that
 // a pattern's \b finds where a word starts and ends: tour_booked, tourBooked and
 // tour-booked are all "tour booked".
 func Words(expr string) string {
-	return "replaceRegexpAll(" + expr + `, '([a-z])([A-Z])|[^A-Za-z]+', '\\1 \\2')`
+	return "replaceRegexpAll(" + expr + `, '` + betweenWords + `', '\\1 \\2')`
+}
+
+var wordEnds = regexp.MustCompile(betweenWords)
+
+// InWords does for a text what Words does in SQL.
+func InWords(text string) string { return wordEnds.ReplaceAllString(text, "$1 $2") }
+
+// ComesByItself matches a kind that a site or an app sends of itself, going by
+// its name. It says nothing of what somebody did. kind is SQL for it.
+func ComesByItself(kind string) chq.Condition {
+	return chq.RawCond("match(trimBoth("+Words(kind)+"), ?)", byItselfName)
 }
 
 // conversion matches a kind that is a next step whatever its event says: a
@@ -89,7 +115,7 @@ func wantedClick() chq.Condition {
 	text, href := chq.PropertyExprAliased("text", "e"), chq.PropertyExprAliased("href", "e")
 	return chq.Or(
 		chq.And(
-			chq.RawCond("lengthUTF8("+text+") BETWEEN 1 AND ?", maxActionRunes),
+			chq.RawCond("lengthUTF8("+text+") BETWEEN 1 AND ?", MaxActionRunes),
 			chq.RawCond("match("+text+", ?)", callToAction),
 			chq.RawCond("NOT match("+text+", ?)", shareText),
 			chq.RawCond("NOT match("+href+", ?)", shareLink),

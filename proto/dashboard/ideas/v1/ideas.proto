@@ -5,6 +5,7 @@ package dashboard.ideas.v1;
 import "buf/validate/validate.proto";
 import "common/v1/filters.proto";
 import "google/protobuf/timestamp.proto";
+import "shared/profiles/v1/profiles.proto";
 import option "google/protobuf/cpp_features.proto";
 
 option features.default_symbol_visibility = STRICT;
@@ -34,6 +35,14 @@ service IdeasService {
   // Test tests an idea now and stores what it found. It can take most of a minute, and fails with the reasons of an
   // insight query, such as QUERY_TOO_SLOW. The idea then keeps the test it had, and can be tested again.
   rpc Test(TestRequest) returns (TestResponse);
+  // ListJourneys returns a few people who got to an outcome, each with what they did on the way there, for a project that
+  // has too few people for a test. Whoever got there last comes first, so the team itself, a young project's first
+  // visitors, comes at the end. Those who did nothing worth telling come after everybody else. When the outcome is coming
+  // back, those who came back in the second week come before those who did on any other day after their first. It looks at
+  // the last 90 days and stores nothing. It names people, so it takes the right to read profiles as well, and it leaves
+  // out visitors without cookies, whom nobody is to single out. It fails with the reasons of an insight query, and with
+  // IDEA_EVENT_INVALID for an outcome with more than 8 KiB of filters.
+  rpc ListJourneys(ListJourneysRequest) returns (ListJourneysResponse);
 }
 
 export message ListRequest {}
@@ -114,6 +123,69 @@ export message TestRequest {
 export message TestResponse {
   // The idea with its new test.
   Idea idea = 1;
+}
+
+export message ListJourneysRequest {
+  Outcome outcome = 1 [(buf.validate.field).required = true];
+  // At most 20. 0 means 4.
+  int32 page_size = 2 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 20
+  }];
+  // Opaque: the previous response's next_page_token, sent with the same outcome.
+  string page_token = 3 [(buf.validate.field).string.pattern = "^$|^[0-9]{1,12}_[0-9]{1,2}$"];
+}
+
+export message ListJourneysResponse {
+  // Empty when nobody got there, or only visitors without cookies.
+  repeated Journey journeys = 1;
+  // Empty when there is nobody else. All pages together have at most 40 people.
+  string next_page_token = 2;
+}
+
+// Journey is how somebody got to an outcome: their first day when it is coming back, and that day until they did it when
+// it is an event.
+export message Journey {
+  shared.profiles.v1.Profile profile = 1;
+  // The session they came with. Empty when it is unknown, as when a server sent their page view.
+  string session_id = 2;
+  // When they came: for the first time, or for the first time that day when the outcome is an event.
+  google.protobuf.Timestamp start_time = 3;
+  // On how many days they came again, in the project's reporting time zone, from 24 hours after start_time on. 0 when the
+  // outcome is an event.
+  int32 return_day_count = 4;
+  // When they did the event, for the first time ever. Unset when the outcome is coming back.
+  google.protobuf.Timestamp outcome_time = 5;
+  Arrival arrival = 6;
+  // What they did after they came, at most 4 things, in the order they first did them: those that tell them from other
+  // visitors, events of the project's own before buttons, pages and screens. Empty when they did nothing worth telling. A
+  // button that an event came with is left out, and so is a page that an event or a pressed button came with.
+  repeated Step steps = 7;
+}
+
+// Arrival is how somebody came.
+export message Arrival {
+  // The properties $channel, $referrerDomain, $utmSource and $utmCampaign of the event they came with. Mostly empty in an
+  // app.
+  string channel = 1;
+  string referrer_domain = 2;
+  string utm_source = 3;
+  string utm_campaign = 4;
+  // The page or screen they landed on, in the form of Step.event. It is none of the steps. Unset when they only opened an
+  // app, and when it has no name or one with an email address in it.
+  common.v1.EventFilter landing = 5;
+}
+
+// Step is something that somebody did, once or several times.
+export message Step {
+  // What it was, as Goals suggests it, so that it can be a goal's event or an idea's: a page by its $pathname, a button by
+  // its text, a screen by its name, and anything else by its kind alone. A search also has its query when they searched for
+  // one thing only.
+  common.v1.EventFilter event = 1;
+  // How many times they did it, between the same two moments as all steps.
+  int32 count = 2;
+  // When they first did it.
+  google.protobuf.Timestamp first_time = 3;
 }
 
 // An idea says that people who do something reach an outcome more often than others like them.
