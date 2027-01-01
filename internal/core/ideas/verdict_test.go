@@ -212,6 +212,56 @@ func TestMostOnlyLand(t *testing.T) {
 	}
 }
 
+// A push comes while people are away, so none of their steps is a chance for it. Of those who leave early fewer come back, and
+// they have more of the day left in which it can come.
+func TestWhatComesByItself(t *testing.T) {
+	const (
+		holds = ideasv1.Verdict_VERDICT_HOLDS_UP
+		same  = ideasv1.Verdict_VERDICT_NO_DIFFERENCE
+		keen  = ideasv1.Verdict_VERDICT_ONLY_KEEN
+		hour  = 60 * minute
+	)
+	// Who took so many steps and came back so often, and after how long a push came to 1 in 10 of them.
+	away := []struct{ people, steps, back int }{{6_000, 1, 10}, {3_000, 4, 30}, {3_000, 12, 50}}
+	comeBack := func(after uint32, lift float64) crowd {
+		c := crowd{rates: everybody(1)}
+		for _, of := range away {
+			day := append([]step{page(0)}, taken(of.steps, of.steps)...)
+			pushed := append(day, click(uint32(of.steps)*second+after, 0).passive())
+			c = c.with(9*of.people/10, of.back, "iOS", day...).with(of.people/10, int(lift*float64(of.back)), "iOS", pushed...)
+		}
+		return c
+	}
+	// Some order right away, some when they look in again after three hours, and most not at all. Half of those who are still
+	// away after two hours get a reminder, and so many of these 2,000 order.
+	order := func(reminded int) crowd {
+		cart, reminder := []step{page(0), click(minute)}, click(minute+2*hour, 0).passive()
+		return crowd{rates: everybody(1)}.until(3*minute, 3_000, 100, "iOS", append(cart, click(2*minute))...).
+			until(20*hour, 1_800, 0, "iOS", cart...).until(3*hour+minute, 200, 100, "iOS", append(cart, click(3*hour))...).
+			until(20*hour, 2_000-reminded, 0, "iOS", append(cart, reminder)...).
+			until(3*hour+minute, reminded, 100, "iOS", append(cart, reminder, click(3*hour))...)
+	}
+	tests := []struct {
+		name      string
+		crowd     crowd
+		comesBack bool
+		want      []ideasv1.Verdict
+	}{
+		{"a push hours later means nothing", comeBack(5*hour, 1), true, []ideasv1.Verdict{same, keen}},
+		{"it brings them back", comeBack(5*hour, 1.5), true, []ideasv1.Verdict{holds}},
+		{"a reminder means nothing for an order", order(200), false, []ideasv1.Verdict{same, keen}},
+		{"it leads to one", order(320), false, []ideasv1.Verdict{holds}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := look(tt.crowd, asked{tries: 1, comesBack: tt.comesBack, written: today}, today).everybody
+			if !slices.Contains(tt.want, got.verdict) {
+				t.Errorf("verdict = %v, want one of %v, by %v", got.verdict, tt.want, got.comparison)
+			}
+		})
+	}
+}
+
 // What people mostly do late in a visit is done by those who stay. So over the whole day they are a little ahead, also beside
 // others who count for each step. With enough people that is clear, and it still means nothing.
 func TestWhatIsDoneLate(t *testing.T) {

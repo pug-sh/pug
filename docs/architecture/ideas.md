@@ -101,6 +101,18 @@ To go the other way, an idea has to be behind in both as well, and over the whol
 the others counts once, with those who only landed. Anybody can do something as they leave, but nobody
 leaves twice, however many steps they take. So whoever does that would look worse than they are.
 
+**What comes by itself**, such as a push or a renewal (`events.passive`), is nothing that people do. In a
+test it is neither an arrival nor a step, so it makes nobody more active. An idea can be about it all the
+same, but then a step is no chance for it. It comes while people are away, mostly after the last thing
+they did that day, and beside everybody who had done as much and then went on, it would look bad, whatever
+it does. So the others are those who had been as active, then took no step for as long, and hadn't got it
+by then. How long is in classes, each twice as wide as the one before, and in each of them it is as long as
+those who got it had waited on average. Each of the others counts once, also over the whole day, and there
+those who only landed are among them.
+
+An app can send such an event as something that people do, or the other way round (`$passive`). For each
+idea, pug goes by what it was for most people.
+
 **Two known limits.** Pug sees how keen somebody is only by how much they do. What keen people pick more
 often than others who have done as much looks good, though it means nothing. And of something that more
 than half of all visitors do, pug may say that it can't tell, since hardly anybody keen is left who never
@@ -249,8 +261,8 @@ It stores nothing (`journeys.go`, and `journey.go` for what is told of a day).
 
 It never begins with whoever came back most often. In a small project that is the team itself, and it was
 also there first, so it comes at the end. Who reached an event, and when, is the same as in a test
-(`addReached`), except that a test still counts a page that opened by itself. Unlike in a test, people of
-a project's first 28 days and of the last 14 are there too, since nothing is compared.
+(`addReached`). Unlike in a test, people of a project's first 28 days and of the last 14 are there too, since
+nothing is compared.
 
 **What is told** is at most four things, in the order in which they first did them, each with how many
 times. Left out is:

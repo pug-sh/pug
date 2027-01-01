@@ -149,7 +149,8 @@ func (s *Service) read(ctx context.Context, projectID string, ideas []stored, w 
 
 // scan is the project's events in a time, of these kinds when there are any, with who did each, and when. All times are
 // in milliseconds. Somebody arrives once a day, which is the project's, counted from 1970 on. New people do it once in all, so
-// all their events have the same day. Bots are left out.
+// all their events have the same day. Bots are left out, and so is a page that opened by itself: nobody came by it or went to
+// it. What else came while they were away stays, since an outcome can be a payment, and an idea can be about a push.
 func (q question) scan(from, until time.Time, kinds ...string) *chq.Query {
 	isOne := func(of []string) string { return "e.kind IN ('" + strings.Join(of, "', '") + "')" }
 	query := chq.NewQuery()
@@ -163,13 +164,14 @@ func (q question) scan(from, until time.Time, kinds ...string) *chq.Query {
 			profiles.IdentityUserKeyExpr()+" AS person",
 			"toUnixTimestamp64Milli(e.occur_time) AS at",
 			"toUInt32(cityHash64(e.event_id)) AS event",
-			"e.kind AS kind", "e.os AS os", "e.channel AS channel",
+			"e.kind AS kind", "if(e.passive, '', e.os) AS os", "e.channel AS channel",
 			isOne(arrivalKinds)+" AS arrives", isOne(landingKinds)+" AS opens",
 		).
 		From(profiles.IdentityJoinedEvents()).
 		Where(
 			chq.Eq("e.project_id", q.projectID),
 			chq.BotFilter(false, "e"),
+			chq.RawCond("NOT (e.passive AND "+isOne(arrivalKinds)+")"),
 			chq.Gte("e.occur_time", from),
 			chq.Lt("e.occur_time", until),
 			chq.When(len(kinds) > 0, chq.In("e.kind", kinds)),
@@ -201,7 +203,7 @@ func (q question) query() *chq.Query {
 		q.addNewPeople(query)
 		last = last.Add(day) // the first day of whoever came last
 	}
-	matches := []string{fmt.Sprintf("if(opens, %d, 0)", uint64(opened))}
+	matches := []string{fmt.Sprintf("if(opens, %d, 0)", uint64(opened)), fmt.Sprintf("if(e.passive, %d, 0)", uint64(passive))}
 	var args []any
 	for i, did := range q.did {
 		matches = append(matches, fmt.Sprintf("if(ifNull(%s, 0), %d, 0)", did.SQL(), uint64(1)<<i))
@@ -215,7 +217,10 @@ func (q question) query() *chq.Query {
 	const did = "bitAnd(groupBitOrIf(s.matches, s.at < c.ends AND (s.at, s.event) != c.landing), " +
 		"bitNot(bitAnd(groupBitOrIf(s.matches, (s.at, s.event) = c.landing), ?))) AS did"
 	return query.
-		With("steps", q.scan(q.from, last).SelectExpr("toUInt64("+strings.Join(matches, " + ")+") AS matches", args...)).
+		With("steps", q.scan(q.from, last).
+			SelectExpr("toUInt64("+strings.Join(matches, " + ")+") AS matches", args...).
+			// What came while they were away is no step, so it goes along only for an idea that is about it.
+			Where(chq.RawCond("(NOT e.passive OR bitAnd(matches, ?) > 0)", uint64(passive-1)))).
 		With("arrivals", chq.NewQuery().
 			Select(
 				"s.person AS person", "s.day AS day",
@@ -354,6 +359,7 @@ func (s *Service) withoutCookies(ctx context.Context, q question) (int64, error)
 		Where(
 			chq.Eq("e.project_id", q.projectID),
 			chq.BotFilter(false, "e"),
+			chq.RawCond("NOT e.passive"),
 			chq.Gte("e.occur_time", q.from),
 			chq.Lt("e.occur_time", q.until),
 			chq.In("e.kind", arrivalKinds),
@@ -443,6 +449,7 @@ func (s *Service) countingFrom(ctx context.Context, projectID string, now time.T
 		Where(
 			chq.Eq("e.project_id", projectID),
 			chq.BotFilter(false, "e"),
+			chq.RawCond("NOT e.passive"),
 			chq.Gte("e.occur_time", now.Add(-longest)),
 			chq.Lt("e.occur_time", now),
 			chq.In("e.kind", arrivalKinds),
