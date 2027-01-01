@@ -22,6 +22,15 @@ from endpoints e
 join projects p on p.id = e.project_id
 where e.kind = 'name' and p.org_id = @org_id and p.deletion_time is null;
 
+-- name: OrgHasNames :one
+-- Whether a live project of the org has a name.
+select exists (
+  select 1
+  from endpoints e
+  join projects p on p.id = e.project_id
+  where e.kind = 'name' and p.org_id = @org_id and p.deletion_time is null
+);
+
 -- name: ListDueEndpoints :many
 -- The endpoints of live projects that a pass has to check, the longest waiting first, and names only with names. A pass every
 -- five minutes checks each one, since the last check is then at least four minutes old. One that has failed for a day is

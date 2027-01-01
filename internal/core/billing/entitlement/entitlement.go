@@ -153,6 +153,7 @@ func recordFromRow(row dbread.GetOrgEntitlementRow) Record {
 		BasePlanSlug:        row.BasePlanSlug.String,
 		ContractEndsAt:      row.ContractEndsAt.Time,
 		DisplayNameOverride: row.DisplayNameOverride.String,
+		DomainNames:         row.DomainNames.Bool,
 		Note:                row.Note.String,
 		PlanSlug:            row.PlanSlug.String,
 		ProviderProductID:   row.ProviderProductID.String,
@@ -185,6 +186,7 @@ type Change struct {
 	RetentionDays     *int64
 	RecordingsLimit   *int64
 	RecordingsDays    *int64
+	DomainNames       *bool
 	DisplayName       *string
 	AnchorDay         *int
 	ContractEndsAt    *time.Time
@@ -461,6 +463,7 @@ func recordFromWriteRow(row dbwrite.BillingEntitlement) Record {
 		BasePlanSlug:        row.BasePlanSlug.String,
 		ContractEndsAt:      row.ContractEndsAt.Time,
 		DisplayNameOverride: row.DisplayNameOverride.String,
+		DomainNames:         row.DomainNames,
 		Note:                row.Note,
 		PlanSlug:            row.PlanSlug,
 		ProviderProductID:   row.ProviderProductID.String,
@@ -488,6 +491,7 @@ func applyChange(cur Record, c Change) Record {
 	next.RetentionDaysOverride = orKeep(c.RetentionDays, cur.RetentionDaysOverride)
 	next.RecordingsLimitOverride = orKeep(c.RecordingsLimit, cur.RecordingsLimitOverride)
 	next.RecordingsDaysOverride = orKeep(c.RecordingsDays, cur.RecordingsDaysOverride)
+	next.DomainNames = orKeep(c.DomainNames, cur.DomainNames)
 	next.DisplayNameOverride = orKeep(c.DisplayName, cur.DisplayNameOverride)
 	next.AnchorDay = orKeep(c.AnchorDay, cur.AnchorDay)
 	next.ContractEndsAt = orKeep(c.ContractEndsAt, cur.ContractEndsAt)
@@ -502,6 +506,7 @@ func applyChange(cur Record, c Change) Record {
 		next.IncludedEventsOverride = orKeep(c.IncludedEvents, 0)
 		next.RecordingsLimitOverride = orKeep(c.RecordingsLimit, 0)
 		next.RecordingsDaysOverride = orKeep(c.RecordingsDays, 0)
+		next.DomainNames = orKeep(c.DomainNames, false)
 		next.DisplayNameOverride = orKeep(c.DisplayName, "")
 		// Dropped with them: a product id left behind would keep offering a buy button
 		// for the deal that just ended.
@@ -526,6 +531,7 @@ func upsertParams(orgID string, rec Record) dbwrite.UpsertBillingEntitlementPara
 		BasePlanSlug:            postgres.NewOptionalText(rec.BasePlanSlug),
 		ContractEndsAt:          postgres.NewOptionalTimestamptz(rec.ContractEndsAt),
 		DisplayNameOverride:     postgres.NewOptionalText(rec.DisplayNameOverride),
+		DomainNames:             rec.DomainNames,
 		IncludedEventsOverride:  postgres.NewOptionalInt8(rec.IncludedEventsOverride),
 		Note:                    rec.Note,
 		OrgID:                   orgID,
@@ -544,6 +550,7 @@ func appendHistory(ctx context.Context, w *dbwrite.Queries, orgID, actor string,
 		BasePlanSlug:            postgres.NewOptionalText(rec.BasePlanSlug),
 		ContractEndsAt:          postgres.NewOptionalTimestamptz(rec.ContractEndsAt),
 		DisplayNameOverride:     postgres.NewOptionalText(rec.DisplayNameOverride),
+		DomainNames:             rec.DomainNames,
 		ID:                      xid.New().String(),
 		IncludedEventsOverride:  postgres.NewOptionalInt8(rec.IncludedEventsOverride),
 		Note:                    rec.Note,
@@ -597,6 +604,7 @@ func (s *Service) History(ctx context.Context, orgID string) ([]HistoryEntry, er
 			BasePlanSlug:        row.BasePlanSlug.String,
 			ContractEndsAt:      row.ContractEndsAt.Time,
 			DisplayNameOverride: row.DisplayNameOverride.String,
+			DomainNames:         row.DomainNames,
 			Note:                row.Note,
 			PlanSlug:            row.PlanSlug.String,
 			ProviderProductID:   row.ProviderProductID.String,

@@ -175,6 +175,12 @@ export message GetBillingStatusResponse {
   // what it charges, and for a period split by another plan than the org's current
   // one (a deal's base plan). Never render its absence as 0.
   google.protobuf.Int64Value current_period_amount_cents = 19;
+  // Whether this org's projects have names on their own domains, and it couldn't add
+  // one now: it has neither a live subscription nor an operator's yes. The names keep
+  // working. This says nothing about the past: an org that never paid can have names
+  // from before they took a plan. False with billing off, and on a server that runs
+  // no names.
+  bool names_without_plan = 20;
 }
 
 export message CreateCheckoutSessionRequest {

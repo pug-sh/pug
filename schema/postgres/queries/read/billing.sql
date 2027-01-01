@@ -7,6 +7,7 @@ select
   e.base_plan_slug,
   e.contract_ends_at,
   e.display_name_override,
+  e.domain_names,
   e.included_events_override,
   e.note,
   e.plan_slug,

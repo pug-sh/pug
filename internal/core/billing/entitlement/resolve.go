@@ -5,8 +5,9 @@
 // nothing: every rate lives on the provider's product.
 //
 // An allowance drives a banner and never a rejected event, so a wrong row costs a
-// wrong number on a page. Nothing on the ingestion path imports this package, and
-// nothing here issues a ClickHouse query.
+// wrong number on a page. DomainNames only decides whether the dashboard adds a name.
+// Nothing on the ingestion path imports this package, and nothing here issues a
+// ClickHouse query.
 package entitlement
 
 import (
@@ -54,6 +55,10 @@ type Record struct {
 	RetentionDaysOverride   int64
 	RecordingsLimitOverride int64
 	RecordingsDaysOverride  int64
+
+	// DomainNames is an operator's yes to an org that pays for nothing: it may add names
+	// on its own domains all the same.
+	DomainNames bool
 }
 
 // Entitlement is the resolved answer: the plan as this org holds it, with any
@@ -80,6 +85,9 @@ type Entitlement struct {
 	// RecordingsDays is how long the org's recordings are kept: its own length while
 	// its terms apply, else DefaultRecordingsDays.
 	RecordingsDays int64
+	// DomainNames is whether the org may add names on its own domains: with billing on
+	// only with a live subscription or an operator's yes. The names it has stay either way.
+	DomainNames bool
 	// TierUpTo is the tier layout this org's usage is split by. nil when nothing
 	// splits it: billing off, free (nothing bills it), or an unknown plan. Empty is a
 	// plan of one unbounded tier.
@@ -136,6 +144,7 @@ func Resolve(orgCreateTime time.Time, rec Record, sub *Subscription, now time.Ti
 	// flag. Safe precisely because the number enforces nothing.
 	if !cfg.Enabled {
 		ent.Slug, ent.DisplayName, ent.Status = SlugFree, FreeDisplayName, StatusFree
+		ent.DomainNames = true
 		ent.RetentionDays = retentionDays(rec, nil, cfg)
 		// No deal can be live here, so only --until ends the org's own length.
 		ent.RecordingsDays = DefaultRecordingsDays
@@ -168,9 +177,11 @@ func Resolve(orgCreateTime time.Time, rec Record, sub *Subscription, now time.Ti
 		applyOverrides(&ent, own)
 	}
 	ent.RetentionDays = retentionDays(rec, ent.RetentionDays, cfg)
-	// Not under resolved: the plan has no part in either.
+	// Not under resolved: no plan has a part in these. Any live subscription brings names,
+	// also one to a plan that the catalog no longer knows.
 	ent.RecordingsLimit = recordingsLimit(own.RecordingsLimitOverride, FreeRecordings)
 	ent.RecordingsDays = recordingsDays(own.RecordingsDaysOverride)
+	ent.DomainNames = sub != nil || own.DomainNames
 	return ent
 }
 
@@ -269,8 +280,8 @@ func ContractEndExclusive(lastDay time.Time) time.Time {
 }
 
 // termsApply reports whether the org holds what its row negotiated: the allowance,
-// the name, and the recordings' number and length. The events' retention override is
-// apart, and applies on its own.
+// the name, the recordings' number and length, and the yes to names on its domains. The
+// events' retention override is apart, and applies on its own.
 func termsApply(rec Record, sub *Subscription, now time.Time) bool {
 	liveDeal := sub != nil && sub.PlanSlug == SlugCustom
 	switch {

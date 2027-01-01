@@ -20,8 +20,9 @@ service EndpointsService {
   // List returns the project's endpoints by address.
   rpc List(ListRequest) returns (ListResponse);
   // Create enters a proxy or a name. It gets ENDPOINT_ADDRESS_INVALID for an address that its kind can't have, and for any
-  // name while names_enabled is false, ENDPOINT_TAKEN for one that the project has already, and ENDPOINT_LIMIT_REACHED in a
-  // project with 20 proxies or an organization with 10 names. A name that several of its projects have counts once.
+  // name while names_enabled is false, ENDPOINT_NAME_NEEDS_PLAN for any name while names_need_plan is true, ENDPOINT_TAKEN for
+  // one that the project has already, and ENDPOINT_LIMIT_REACHED in a project with 20 proxies or an organization with 10
+  // names. A name that several of its projects have counts once.
   rpc Create(CreateRequest) returns (CreateResponse);
   // Check has Pug call an endpoint, and returns how it is doing since. For a name it looks at the DNS record before, and sets
   // the name up once that is right. It takes a moment as a rule, and up to 10 seconds for a proxy or 45 for a name. Within 5
@@ -45,6 +46,9 @@ export message ListResponse {
   bool regular_checks = 3;
   // Whether names can be entered here. It is false on a server where nobody has set up what they need.
   bool names_enabled = 4;
+  // Whether the organization needs a paid plan before it can add a name. The names it has go on working, and proxies need no
+  // plan. It is false where nobody pays for Pug, and while names_enabled is.
+  bool names_need_plan = 5;
 }
 
 export message CreateRequest {

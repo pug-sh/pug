@@ -21,8 +21,11 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/app/server/rpc"
+	"github.com/pug-sh/pug/internal/apperr"
 	coreauth "github.com/pug-sh/pug/internal/core/auth"
 	"github.com/pug-sh/pug/internal/core/authz"
+	corebilling "github.com/pug-sh/pug/internal/core/billing"
+	"github.com/pug-sh/pug/internal/core/billing/entitlement"
 	coreendpoints "github.com/pug-sh/pug/internal/core/endpoints"
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
 	coreprojects "github.com/pug-sh/pug/internal/core/projects"
@@ -40,26 +43,31 @@ type office struct {
 	client         endpointsv1connect.EndpointsServiceClient
 	service        *coreendpoints.Service
 	pg             *pgxpool.Pool
+	org            string
 	project, other string            // the shop, and another project of its org
 	tokens         map[string]string // by person
 	lastPass       func() (time.Time, error)
 	names          bool // whether names can be entered
+	needsPlan      bool // whether that takes a plan that the org doesn't have
 }
 
-func open(t *testing.T) *office { return openWith(t, coreendpoints.Config{}) }
+// runsNames are the settings of a server that runs names.
+var runsNames = coreendpoints.Config{NamesDomain: "names.example.net", NamesZoneID: "zone", NamesToken: "token"}
 
-func openWith(t *testing.T, cfg coreendpoints.Config) *office {
+func open(t *testing.T) *office { return openWith(t, coreendpoints.Config{}, corebilling.Config{}) }
+
+func openWith(t *testing.T, cfg coreendpoints.Config, billing corebilling.Config) *office {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("requires Postgres and Redis")
 	}
 	o := &office{
-		pg: testutil.SetupPostgres(t).PgW, project: xid.New().String(), other: xid.New().String(), tokens: map[string]string{},
+		pg: testutil.SetupPostgres(t).PgW, org: xid.New().String(), project: xid.New().String(), other: xid.New().String(), tokens: map[string]string{},
 		lastPass: func() (time.Time, error) { return time.Time{}, nil }, names: cfg.NamesDomain != "",
 	}
-	org, key := xid.New().String(), []byte("test key")
-	o.exec(t, "insert into orgs (id, display_name) values ($1, 'Acme')", org)
-	o.exec(t, "insert into projects (id, org_id, display_name) values ($1, $3, 'Shop'), ($2, $3, 'Blog')", o.project, o.other, org)
+	key := []byte("test key")
+	o.exec(t, "insert into orgs (id, display_name) values ($1, 'Acme')", o.org)
+	o.exec(t, "insert into projects (id, org_id, display_name) values ($1, $3, 'Shop'), ($2, $3, 'Blog')", o.project, o.other, o.org)
 	for _, person := range []struct {
 		name, email string
 		role        coreorgs.Role
@@ -72,7 +80,7 @@ func openWith(t *testing.T, cfg coreendpoints.Config) *office {
 	} {
 		id := xid.New().String()
 		o.exec(t, "insert into customers (id, display_name, email, password_hash, picture_uri) values ($1, '', $2, '', '')", id, person.email)
-		o.exec(t, "insert into org_members (org_id, customer_id, role) values ($1, $2, $3)", org, id, person.role.String())
+		o.exec(t, "insert into org_members (org_id, customer_id, role) values ($1, $2, $3)", o.org, id, person.role.String())
 		token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{
 			Issuer: coreauth.Issuer, Subject: id, Audience: jwt.ClaimStrings{coreauth.Audience},
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
@@ -101,8 +109,12 @@ func openWith(t *testing.T, cfg coreendpoints.Config) *office {
 		t.Fatal(err)
 	}
 	o.service = coreendpoints.NewService(o.pg, redis, coreprojects.NewService(o.pg, o.pg, repo), checker)
+	entitlements, err := entitlement.NewService(o.pg, o.pg, billing)
+	if err != nil {
+		t.Fatal(err)
+	}
 	path, handler := endpointsv1connect.NewEndpointsServiceHandler(
-		NewServer(o.service, func(context.Context) (time.Time, error) { return o.lastPass() }), rpc.HandlerOptions(otel, authorizer, coreorgs.NewService(o.pg, o.pg, nil)))
+		NewServer(o.service, entitlements, func(context.Context) (time.Time, error) { return o.lastPass() }), rpc.HandlerOptions(otel, authorizer, coreorgs.NewService(o.pg, o.pg, nil)))
 	mux := http.NewServeMux()
 	mux.Handle(path, authn.NewMiddleware(rpc.WithJWTAuth(key, dbread.New(o.pg))).Wrap(handler))
 	server := httptest.NewServer(rpc.WithCorrelationID(mux))
@@ -160,6 +172,7 @@ func (o *office) wantList(t *testing.T, person string, unlisted bool, want ...*e
 	got, err := ask(t, o, person, o.project, o.client.List, &endpointsv1.ListRequest{})
 	wanted := endpointsv1.ListResponse_builder{
 		Endpoints: want, UnlistedProxy: proto.Bool(unlisted), RegularChecks: proto.Bool(false), NamesEnabled: proto.Bool(o.names),
+		NamesNeedPlan: proto.Bool(o.needsPlan),
 	}.Build()
 	if err != nil || !proto.Equal(got, wanted) {
 		t.Errorf("the %s lists %v, %v; want %v", person, got, err, wanted)
@@ -243,7 +256,7 @@ func TestAProxyFromStartToEnd(t *testing.T) {
 
 // None of this asks Cloudflare, which would be the real one: it hears of a name only from a check.
 func TestANameFromStartToEnd(t *testing.T) {
-	o := openWith(t, coreendpoints.Config{NamesDomain: "names.example.net", NamesZoneID: "zone", NamesToken: "token"})
+	o := openWith(t, runsNames, corebilling.Config{})
 	o.wantList(t, "viewer", false)
 	created, err := o.createName(t, "admin", " https://Data.Example.com/ ")
 	if err != nil {
@@ -285,7 +298,7 @@ func TestNameErrors(t *testing.T) {
 	wantRefusal(t, "a name on a server without them", err, connect.CodeInvalidArgument, "ENDPOINT_ADDRESS_INVALID",
 		"This server runs no names on your domain. Enter the address of a proxy instead, such as www.example.com/data.")
 
-	o := openWith(t, coreendpoints.Config{NamesDomain: "names.example.net", NamesZoneID: "zone", NamesToken: "token"})
+	o := openWith(t, runsNames, corebilling.Config{})
 	_, err = o.createName(t, "admin", "example.com")
 	wantRefusal(t, "the domain itself", err, connect.CodeInvalidArgument, "ENDPOINT_ADDRESS_INVALID",
 		"Enter a name below your domain, without a path, such as data.example.com. It can't be one where your site is, such as www.example.com.")
@@ -299,6 +312,75 @@ func TestNameErrors(t *testing.T) {
 	}
 	_, err = o.createName(t, "admin", "n1.example.com")
 	wantRefusal(t, "the same again", err, connect.CodeAlreadyExists, "ENDPOINT_TAKEN", "This project already has an endpoint at this address.")
+}
+
+const needsPlan = "Names on your own domain come with a paid plan. You can get one in Settings, under Usage & billing."
+
+// Only adding a name takes a plan. What is there goes on when the plan ends, or the customer's site would lose its events.
+func TestAddingANameTakesAPlan(t *testing.T) {
+	o := openWith(t, runsNames, corebilling.Config{Enabled: true})
+	o.needsPlan = true
+	o.wantList(t, "viewer", false)
+	for _, address := range []string{"data.example.com", "not a name"} { // the plan first, before anybody corrects a name for nothing
+		_, err := o.createName(t, "admin", address)
+		wantRefusal(t, address+" without a plan", err, connect.CodeFailedPrecondition, "ENDPOINT_NAME_NEEDS_PLAN", needsPlan)
+	}
+	proxy, err := o.create(t, "admin", "www.example.com/data")
+	if err != nil {
+		t.Errorf("a proxy without a plan: %v", err)
+	}
+	o.wantList(t, "viewer", false, proxy)
+
+	o.exec(t, `insert into billing_subscriptions (currency, id, org_id, plan_slug, price_cents, provider, provider_customer_id,
+		provider_status, provider_sub_id, provider_updated_at, status)
+		values ('USD', $1, $2, $3, 0, 'dodo', 'cus', 'active', 'sub', now(), 'active')`, xid.New().String(), o.org, entitlement.SlugUsage)
+	o.needsPlan = false
+	o.wantList(t, "viewer", false, proxy)
+	name, err := o.createName(t, "admin", "data.example.com")
+	if err != nil {
+		t.Fatalf("a name with a plan: %v", err)
+	}
+
+	o.exec(t, "update billing_subscriptions set status = 'cancelled' where org_id = $1", o.org)
+	o.needsPlan = true
+	o.wantList(t, "viewer", false, name, proxy)
+	_, err = o.createName(t, "admin", "shop.example.com")
+	wantRefusal(t, "another name after the plan ended", err, connect.CodeFailedPrecondition, "ENDPOINT_NAME_NEEDS_PLAN", needsPlan)
+	o.exec(t, "update endpoints set check_time = now() + interval '1 hour' where id = $1", name.GetId()) // so that no name server is asked
+	if got, err := o.check(t, "admin", o.project, name.GetId()); err != nil || !proto.Equal(got, name) {
+		t.Errorf("checking a name after the plan ended: %v, %v; want %v", got, err, name)
+	}
+	if err := o.delete(t, "admin", o.project, name.GetId()); err != nil {
+		t.Errorf("removing a name after the plan ended: %v", err)
+	}
+	o.wantList(t, "viewer", false, proxy)
+}
+
+// A server that runs no names has none to sell.
+func TestNoPlanBringsNamesToAServerWithoutThem(t *testing.T) {
+	o := openWith(t, coreendpoints.Config{}, corebilling.Config{Enabled: true})
+	o.wantList(t, "viewer", false)
+	_, err := o.createName(t, "admin", "data.example.com")
+	wantRefusal(t, "a name on a server without them", err, connect.CodeInvalidArgument, "ENDPOINT_ADDRESS_INVALID",
+		"This server runs no names on your domain. Enter the address of a proxy instead, such as www.example.com/data.")
+}
+
+// Whether a name takes a plan is never guessed.
+func TestNamesWaitForTheEntitlement(t *testing.T) {
+	o := openWith(t, runsNames, corebilling.Config{Enabled: true})
+	o.exec(t, "drop table billing_subscriptions cascade")
+	_, err := ask(t, o, "viewer", o.project, o.client.List, &endpointsv1.ListRequest{})
+	wantRefusal(t, "List without the entitlement", err, connect.CodeInternal, "INTERNAL", "internal error")
+	_, err = o.createName(t, "admin", "data.example.com")
+	wantRefusal(t, "a name without the entitlement", err, connect.CodeInternal, "INTERNAL", "internal error")
+}
+
+// The entitlement comes from the replica, which may not have an org yet that somebody has just made.
+func TestAnOrgThatTheReplicaLacks(t *testing.T) {
+	refused, ok := errors.AsType[*apperr.Error](endpointError(entitlement.ErrOrgNotFound))
+	if !ok || refused.Code() != connect.CodeNotFound || refused.Reason() != apperr.ReasonOrgNotFound {
+		t.Errorf("an org that isn't there: %v, want NOT_FOUND %s", refused, apperr.ReasonOrgNotFound)
+	}
 }
 
 func TestUnlistedProxy(t *testing.T) {
