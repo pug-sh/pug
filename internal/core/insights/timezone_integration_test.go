@@ -16,7 +16,7 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
-// toStartOfWeek and toStartOfMonth return a Date, which the driver reads as the server's midnight, not
+// toMonday and toStartOfMonth return a Date, which the driver reads as the server's midnight, not
 // the project's: west of the server, a month then reads as the one before.
 func TestIntegration_WeekAndMonthBucketsStartAtTheProjectsMidnight(t *testing.T) {
 	if testing.Short() {
@@ -43,7 +43,7 @@ func TestIntegration_WeekAndMonthBucketsStartAtTheProjectsMidnight(t *testing.T)
 		granularity insightsv1.Granularity
 		want        time.Time
 	}{
-		{"week", insightsv1.Granularity_GRANULARITY_WEEK, time.Date(2024, 3, 10, 0, 0, 0, 0, kolkata)},
+		{"week", insightsv1.Granularity_GRANULARITY_WEEK, time.Date(2024, 3, 11, 0, 0, 0, 0, kolkata)},
 		{"month", insightsv1.Granularity_GRANULARITY_MONTH, time.Date(2024, 3, 1, 0, 0, 0, 0, kolkata)},
 	}
 	for _, c := range cases {

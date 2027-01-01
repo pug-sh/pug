@@ -18,7 +18,7 @@ import (
 func Dates(name commonv1.RollingRange, now time.Time, loc *time.Location) (from, to time.Time, ok bool) {
 	minute := now.Truncate(time.Minute).In(loc)
 	y, m, d := minute.Date()
-	monday := d - (int(minute.Weekday())+6)%7
+	monday := d - tzx.SinceMonday(minute)
 	day := func(m time.Month, d int) time.Time { return tzx.DayStart(loc, y, m, d) }
 	// The day after the same date n months ago, or after that month's last day if it has no such date.
 	monthsAgo := func(n time.Month) time.Time {
@@ -111,7 +111,7 @@ func FirstBar(granularity insightsv1.Granularity, from, to time.Time, loc *time.
 	case insightsv1.Granularity_GRANULARITY_DAY:
 		start = tzx.DayStart(loc, y, m, d)
 	case insightsv1.Granularity_GRANULARITY_WEEK:
-		start = tzx.DayStart(loc, y, m, d-int(local.Weekday())) // from Sunday, as ClickHouse has them
+		start = tzx.DayStart(loc, y, m, d-tzx.SinceMonday(local))
 	case insightsv1.Granularity_GRANULARITY_MONTH:
 		start = tzx.DayStart(loc, y, m, 1)
 	}

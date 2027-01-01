@@ -277,7 +277,7 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
   - `usual` follows `Explain`'s rules too ([findings.md](findings.md#whether-it-is-unusual-at-all)).
     Over exactly one hour, day or week of the chart that is the range the chart draws there, and
     `usual_low` and `usual_high` say from where to where it reaches. So it is for most notes over
-    one day, and for the 7 days after a note on a Sunday without a time. Where they are unset, it is
+    one day, and for the 7 days after a note on a Monday without a time. Where they are unset, it is
     the range of the weeks that count, widened, and a client shows those weeks' own figures. A figure
     that is not usual though it lies among either is in a fall that pug noted.
   - With nothing to compare, `comparison` is unset and nothing fails: that is most notes pug

@@ -119,6 +119,24 @@ func TestDayStart(t *testing.T) {
 	}
 }
 
+func TestSinceMonday(t *testing.T) {
+	sunday := time.Date(2026, 3, 8, 18, 30, 0, 0, time.UTC)
+	for i, want := range []int{6, 0, 1, 2, 3, 4, 5, 6, 0} {
+		day := sunday.AddDate(0, 0, i)
+		if got := SinceMonday(day); got != want {
+			t.Errorf("%s: %d days since Monday, want %d", day.Format("Mon 2 Jan"), got, want)
+		}
+	}
+
+	kolkata, err := time.LoadLocation("Asia/Kolkata")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := SinceMonday(sunday.In(kolkata)); got != 0 {
+		t.Errorf("%s in Kolkata: %d days since Monday, want 0", sunday.In(kolkata).Format("Mon 15:04"), got)
+	}
+}
+
 func TestOffsetsAligned(t *testing.T) {
 	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
 	cases := []struct {

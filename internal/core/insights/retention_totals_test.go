@@ -106,7 +106,7 @@ func TestRetentionTotalsBuckets(t *testing.T) {
 		{"a past range goes on to today", day, at(2026, 1, 1, 0), at(2026, 1, 3, 0), at(2026, 1, 10, 15), 10, at(2026, 1, 10, 0), 9},
 		{"for 90 days", day, at(2026, 1, 1, 0), at(2026, 1, 31, 0), at(2026, 12, 1, 0), 121, at(2026, 5, 1, 0), 91},
 		{"for 48 hours", hour, at(2026, 1, 1, 0), at(2026, 1, 1, 3), at(2026, 12, 1, 0), 52, at(2026, 1, 3, 3), 49},
-		{"for 52 weeks", week, at(2026, 1, 4, 0), at(2026, 1, 11, 0), at(2027, 12, 1, 0), 54, at(2027, 1, 10, 0), 53},
+		{"for 52 weeks", week, at(2026, 1, 5, 0), at(2026, 1, 12, 0), at(2027, 12, 1, 0), 54, at(2027, 1, 11, 0), 53},
 		{"for 24 months", month, at(2024, 1, 1, 0), at(2024, 2, 1, 0), at(2026, 12, 1, 0), 26, at(2026, 2, 1, 0), 25},
 		{"a range to come has none", day, at(2026, 1, 1, 0), at(2026, 1, 10, 0), at(2025, 12, 31, 23), 0, time.Time{}, 0},
 	} {
@@ -152,7 +152,7 @@ func TestRetentionDayBuckets(t *testing.T) {
 		{"days", days1To3And4To7, day, at(1, 3, 0), at(1, 9, 0), []int{2, 1}, at(1, 9, 0)},
 		{"days long ago", days1To3And4To7, day, at(1, 2, 12), at(12, 1, 0), []int{2, 2}, at(1, 10, 0)},
 		{"24-hour days long ago", both, day, at(1, 2, 12), at(12, 1, 0), []int{2, 2}, at(1, 10, 12)},
-		{"days by week", days1To3And4To7, week, at(1, 11, 0), at(1, 14, 0), []int{2, 1}, at(1, 14, 0)},
+		{"days by week", days1To3And4To7, week, at(1, 12, 0), at(1, 15, 0), []int{2, 1}, at(1, 15, 0)},
 	} {
 		buckets, over, until := retentionDayBuckets(c.spec, c.granularity, at(1, 1, 0), c.to, c.now)
 		if len(buckets) != len(over) || !slices.Equal(over, c.over) || !until.Equal(c.until) {
