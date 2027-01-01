@@ -12,6 +12,7 @@ import (
 	"github.com/pug-sh/pug/internal/autoprop"
 	"github.com/pug-sh/pug/internal/cookieless"
 	"github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/crawler"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	"github.com/pug-sh/pug/internal/testutil"
 )
@@ -135,6 +136,81 @@ func TestPreview(t *testing.T) {
 				c.want.Each = make([]Counts, len(asked))
 			}
 			if got, err := s.Preview(t.Context(), project, asked, now); err != nil || !reflect.DeepEqual(got, c.want) {
+				t.Errorf("preview = %+v, %v, want %+v", got, err, c.want)
+			}
+		})
+	}
+}
+
+// TestPreviewOfBots previews what only bots do. A chart shows it only with bots, those of its other events included.
+func TestPreviewOfBots(t *testing.T) {
+	if testing.Short() {
+		t.Skip("requires ClickHouse")
+	}
+	ch := testutil.SetupClickHouse(t).Conn
+	s := NewService(nil, insights.NewExecutor(ch))
+	now := time.Date(2026, 3, 20, 12, 0, 0, 0, time.UTC)
+	sent := func(who, kind string, auto map[string]string) testutil.Event {
+		return testutil.Event{
+			EventID: uuid.NewString(), ProjectID: "preview-bots", DistinctID: who, Kind: kind, SessionID: uuid.NewString(), Auto: auto, OccurTime: now.Add(-time.Hour),
+		}
+	}
+	testutil.InsertEvents(t.Context(), t, ch,
+		sent("ada", "page_view", map[string]string{autoprop.PropPlatform: "web"}),
+		sent("bob", "page_view", map[string]string{autoprop.PropBot: "true", autoprop.PropBotReason: "GPTBot", autoprop.PropCrawlerCompany: "OpenAI"}),
+		sent(crawler.DistinctIDPrefix+"gptbot", crawler.EventKind, map[string]string{autoprop.PropBot: "true", autoprop.PropBotReason: "GPTBot"}),
+	)
+
+	view, request := did("page_view"), did(crawler.EventKind)
+	by := func(kind, property string, operator commonv1.FilterOperator, value string) *commonv1.EventFilter {
+		filter := commonv1.PropertyFilter_builder{Property: proto.String(property), Operator: operator.Enum()}.Build()
+		if value != "" {
+			filter.SetValue(value)
+		}
+		return commonv1.EventFilter_builder{Kind: proto.String(kind), Filters: []*commonv1.PropertyFilter{filter}}.Build()
+	}
+	for _, c := range []struct {
+		name   string
+		events []*commonv1.EventFilter
+		want   Preview
+	}{
+		{"what people do", []*commonv1.EventFilter{view}, Preview{Total: Counts{1, 1}, Each: []Counts{{1, 1}}}},
+		{"requests of crawlers", []*commonv1.EventFilter{request}, Preview{Total: Counts{1, 1}, Each: []Counts{{1, 1}}}},
+		{"requests or views", []*commonv1.EventFilter{view, request}, Preview{Total: Counts{3, 3}, Each: []Counts{{2, 2}, {1, 1}}}},
+		{
+			"views of bots",
+			[]*commonv1.EventFilter{by("page_view", autoprop.PropBot, commonv1.FilterOperator_FILTER_OPERATOR_EQUALS, "true")},
+			Preview{Total: Counts{1, 1}, Each: []Counts{{1, 1}}},
+		},
+		{
+			// A person's has the property too, as "false".
+			"views that say whether they are a bot's",
+			[]*commonv1.EventFilter{by("page_view", autoprop.PropBot, commonv1.FilterOperator_FILTER_OPERATOR_IS_SET, "")},
+			Preview{Total: Counts{1, 1}, Each: []Counts{{1, 1}}},
+		},
+		{
+			"views that aren't a person's",
+			[]*commonv1.EventFilter{by("page_view", autoprop.PropBot, commonv1.FilterOperator_FILTER_OPERATOR_NOT_EQUALS, "false")},
+			Preview{Total: Counts{1, 1}, Each: []Counts{{1, 1}}},
+		},
+		{
+			"views by why they are a bot's",
+			[]*commonv1.EventFilter{by("page_view", autoprop.PropBotReason, commonv1.FilterOperator_FILTER_OPERATOR_IS_SET, "")},
+			Preview{Total: Counts{1, 1}, Each: []Counts{{1, 1}}},
+		},
+		{
+			"views by the company behind the bot",
+			[]*commonv1.EventFilter{by("page_view", autoprop.PropCrawlerCompany, commonv1.FilterOperator_FILTER_OPERATOR_EQUALS, "OpenAI")},
+			Preview{Total: Counts{1, 1}, Each: []Counts{{1, 1}}},
+		},
+		{
+			"views of all but one bot, which are people's too",
+			[]*commonv1.EventFilter{by("page_view", autoprop.PropBotReason, commonv1.FilterOperator_FILTER_OPERATOR_NOT_EQUALS, "HeadlessChrome")},
+			Preview{Total: Counts{1, 1}, Each: []Counts{{1, 1}}},
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got, err := s.Preview(t.Context(), "preview-bots", c.events, now); err != nil || !reflect.DeepEqual(got, c.want) {
 				t.Errorf("preview = %+v, %v, want %+v", got, err, c.want)
 			}
 		})

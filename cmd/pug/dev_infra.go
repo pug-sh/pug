@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -19,17 +20,22 @@ import (
 
 const infraProbeTimeout = 3 * time.Second
 
+// A parser's own error can quote the password.
+var errAddress = errors.New("not a valid address")
+
 type infraHealth struct {
 	label string
-	url   string
-	err   error
+	// Only host, port and database, since a password can be anywhere else in a URL. It is the
+	// variable's name if the URL can't be parsed.
+	address string
+	err     error
 }
 
 func probeInfrastructure(ctx context.Context) []infraHealth {
 	targets := []struct {
 		label  string
 		envKey string
-		probe  func(context.Context, string) error
+		probe  func(context.Context, string) (string, error)
 	}{
 		{"PostgreSQL", "DATABASE_URL", probePostgres},
 		{"ClickHouse", "CLICKHOUSE_URL", probeClickHouse},
@@ -46,18 +52,14 @@ func probeInfrastructure(ctx context.Context) []infraHealth {
 	for i, target := range targets {
 		url := os.Getenv(target.envKey)
 		if url == "" {
-			results[i].label = target.label
 			continue
 		}
 
 		wg.Add(1)
-		go func(i int, label, url string, probe func(context.Context, string) error) {
+		go func(i int, label, url string, probe func(context.Context, string) (string, error)) {
 			defer wg.Done()
-			results[i] = infraHealth{
-				label: label,
-				url:   url,
-				err:   probe(probeCtx, url),
-			}
+			address, err := probe(probeCtx, url)
+			results[i] = infraHealth{label: label, address: address, err: err}
 		}(i, target.label, url, target.probe)
 	}
 
@@ -65,7 +67,7 @@ func probeInfrastructure(ctx context.Context) []infraHealth {
 
 	ordered := make([]infraHealth, 0, len(targets))
 	for _, r := range results {
-		if r.url == "" {
+		if r.label == "" {
 			continue
 		}
 		ordered = append(ordered, r)
@@ -76,7 +78,7 @@ func probeInfrastructure(ctx context.Context) []infraHealth {
 func printInfrastructure(ctx context.Context) {
 	fmt.Println(bold + "Infrastructure:" + reset)
 	for _, h := range probeInfrastructure(ctx) {
-		fmt.Println("  "+green+h.label+":"+reset, redactURL(h.url), formatInfraHealth(h.err))
+		fmt.Println("  "+green+h.label+":"+reset, h.address, formatInfraHealth(h.err))
 	}
 	fmt.Println()
 }
@@ -110,35 +112,55 @@ func shortProbeError(err error) string {
 	return msg
 }
 
-func probePostgres(ctx context.Context, dbURL string) error {
+func probePostgres(ctx context.Context, dbURL string) (string, error) {
 	cfg, err := pgxpool.ParseConfig(dbURL)
 	if err != nil {
-		return err
+		return "DATABASE_URL", errAddress
 	}
+	address := fmt.Sprintf("%s:%d/%s", cfg.ConnConfig.Host, cfg.ConnConfig.Port, cfg.ConnConfig.Database)
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
-		return err
+		return address, err
 	}
 	defer pool.Close()
-	return pool.Ping(ctx)
+	return address, pool.Ping(ctx)
 }
 
-func probeClickHouse(ctx context.Context, chURL string) error {
+func probeClickHouse(ctx context.Context, chURL string) (string, error) {
 	opts, err := ch.ParseDSN(chURL)
 	if err != nil {
-		return err
+		return "CLICKHOUSE_URL", errAddress
 	}
+	address := strings.Join(opts.Addr, ",") + "/" + opts.Auth.Database
 	conn, err := ch.Open(opts)
 	if err != nil {
-		return err
+		return address, err
 	}
 	defer func() {
 		_ = conn.Close()
 	}()
-	return conn.Ping(ctx)
+	return address, conn.Ping(ctx)
 }
 
-func probeNATS(_ context.Context, natsURL string) error {
+func probeNATS(_ context.Context, natsURL string) (string, error) {
+	var hosts []string
+	for server := range strings.SplitSeq(natsURL, ",") {
+		server = strings.TrimSpace(server)
+		if !strings.Contains(server, "://") {
+			server = "nats://" + server
+		}
+		u, err := url.Parse(server)
+		if err != nil {
+			return "NATS_URL", errAddress
+		}
+		hosts = append(hosts, u.Host)
+	}
+	address := strings.Join(hosts, ",")
+	if len(hosts) > 1 && strings.Contains(natsURL, "@") {
+		// A comma in a password splits it too, and its start then reads as a host and port.
+		address = "NATS_URL"
+	}
+
 	opts := []nats.Option{
 		nats.Name("pug-dev-probe"),
 		nats.Timeout(infraProbeTimeout),
@@ -153,16 +175,16 @@ func probeNATS(_ context.Context, natsURL string) error {
 
 	conn, err := nats.Connect(natsURL, opts...)
 	if err != nil {
-		return err
+		return address, err
 	}
 	conn.Close()
-	return nil
+	return address, nil
 }
 
-func probeRedis(ctx context.Context, redisURL string) error {
+func probeRedis(ctx context.Context, redisURL string) (string, error) {
 	opts, err := redis.ParseURL(redisURL)
 	if err != nil {
-		return err
+		return "REDIS_URL", errAddress
 	}
 	opts.DialerRetries = 1
 	opts.DialTimeout = time.Second
@@ -174,5 +196,5 @@ func probeRedis(ctx context.Context, redisURL string) error {
 	defer func() {
 		_ = client.Close()
 	}()
-	return client.Ping(ctx).Err()
+	return fmt.Sprintf("%s/%d", opts.Addr, opts.DB), client.Ping(ctx).Err()
 }

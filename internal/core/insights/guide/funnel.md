@@ -7,6 +7,9 @@ How many people go from one event to the next, and where they stop.
 - `spec.events` are the steps in their order, at most 20. `event.kind` names a step's event, and all
   of `event.filters` have to fit, so two pages are two steps with `page_view` and a filter on
   `$pathname` each.
+- A step can be a saved event, one name for several events that mean the same, such as "Signed up".
+  `list_saved_events` has the project's. Set `event.kind` to "@" and its id. Any of its events then
+  takes somebody to the step, and `event.filters` narrow all of them.
 - People take the steps in this order, whatever else they do in between. An event stands for one
   step at most.
 - `conversion_window` is how long somebody has from the first step to the last, in seconds, such as
@@ -44,6 +47,7 @@ How many people go from one event to the next, and where they stop.
   not by the first. The series with `before_breakdown_step` is whoever began and never got there.
 - `total` in `steps` is how many people got to a step, so divide it by that of the first step, or by
   that of the step before to see where they stop.
+- `event_names` says what each saved event is called, by its `event.kind`. Say that, never the id.
 - Whoever starts several times counts once, at the furthest step that any start got to.
 - `final_time` says when the counts are final: until then, whoever took the first step at the end of
   `time_range` can still get further. It is absent once they are, and also for a `time_range` up to

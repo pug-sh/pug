@@ -42,6 +42,36 @@ func TestFormatInfraHealth(t *testing.T) {
 	}
 }
 
+func TestProbeInfrastructure_ShowsNoPassword(t *testing.T) {
+	for _, tc := range []struct{ env, url, want string }{
+		{"DATABASE_URL", "postgres://pug:hunter2@127.0.0.1:1/pug", "127.0.0.1:1/pug"},
+		{"DATABASE_URL", "postgres://pug:hunter2#@127.0.0.1:1/pug", "127.0.0.1:1/pug"},
+		{"DATABASE_URL", "host=127.0.0.1 port=1 user=pug password=hunter2 dbname=pug", "127.0.0.1:1/pug"},
+		{"DATABASE_URL", "postgres://pug:hunter2@127.0.0.1:one/pug", "DATABASE_URL"},
+		{"CLICKHOUSE_URL", "clickhouse://127.0.0.1:1/pug?username=pug&password=hunter2", "127.0.0.1:1/pug"},
+		{"CLICKHOUSE_URL", "clickhouse://pug:hunter2#@127.0.0.1:1/pug", "CLICKHOUSE_URL"},
+		{"NATS_URL", "nats://pug:hunter2@127.0.0.1:1, hunter2@127.0.0.1:2", "NATS_URL"},
+		{"NATS_URL", "nats://127.0.0.1:1, 127.0.0.1:2", "127.0.0.1:1,127.0.0.1:2"},
+		{"NATS_URL", "nats://127.0.0.1:1234,hunter2@127.0.0.1:1", "NATS_URL"},
+		{"NATS_URL", "nats://pug:hunter2#@127.0.0.1:1", "NATS_URL"},
+		{"REDIS_URL", "redis://:hunter2@127.0.0.1:1/3", "127.0.0.1:1/3"},
+		{"REDIS_URL", "redis://:hunter2#@127.0.0.1:1", "REDIS_URL"},
+	} {
+		for _, env := range []string{"DATABASE_URL", "CLICKHOUSE_URL", "NATS_URL", "REDIS_URL"} {
+			t.Setenv(env, "")
+		}
+		t.Setenv(tc.env, tc.url)
+		got := probeInfrastructure(t.Context())
+		if len(got) != 1 {
+			t.Fatalf("%s=%s: got %d results, want 1", tc.env, tc.url, len(got))
+		}
+		health := formatInfraHealth(got[0].err)
+		if got[0].address != tc.want || !strings.Contains(health, "unreachable") || strings.Contains(health, "hunter2") {
+			t.Errorf("%s=%s: got %s %s, want %s and why it can't be reached", tc.env, tc.url, got[0].address, health, tc.want)
+		}
+	}
+}
+
 func TestShortProbeError(t *testing.T) {
 	if got := shortProbeError(context.DeadlineExceeded); got != "timeout" {
 		t.Fatalf("deadline = %q, want timeout", got)
