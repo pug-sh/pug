@@ -87,8 +87,7 @@ func emptyActive(ctx context.Context, db *sql.DB) error {
 	// the table later waits behind it, such as the deletes of erasure.
 	killing, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 	defer cancel()
-	if _, killErr := db.ExecContext(killing, "KILL MUTATION WHERE database = currentDatabase() AND table = '"+statesTable+
-		"' AND position(command, '"+emptied("last_active_state")+"') > 0"); killErr != nil {
+	if _, killErr := db.ExecContext(killing, stopEmptyingQuery()); killErr != nil {
 		err = errors.Join(err, fmt.Errorf("stop it: %w", killErr))
 	}
 	return fmt.Errorf("empty the active events of whoever had a passive one: %w", err)
@@ -101,6 +100,12 @@ func emptyQuery() string {
 		updates[i] = "UPDATE " + emptied(c.name) + " WHERE " + tellable(c.enough)
 	}
 	return "ALTER TABLE " + statesTable + "\n" + strings.Join(updates, ",\n") + "\nSETTINGS mutations_sync = 1"
+}
+
+// stopEmptyingQuery is the statement that stops what emptyQuery began.
+func stopEmptyingQuery() string {
+	return "KILL MUTATION WHERE database = currentDatabase() AND table = '" + statesTable +
+		"' AND position(command, '" + emptied("last_active_state") + "') > 0"
 }
 
 // keepUntold fills in the active columns of whoever had a passive event wherever events

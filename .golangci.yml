@@ -273,6 +273,12 @@ linters:
         text: G101
         linters:
           - gosec
+      # And it reads the "pass" in passive as a password's, in a name for SQL such
+      # as lastPassive.
+      - source: '[pP]assive'
+        text: G101
+        linters:
+          - gosec
       # startProducerSpan/startConsumerSpan hand the span back to the caller,
       # where the deferred End() lives; spancheck can't follow it across the helper.
       - path: ^internal/deps/nats/otel\.go$
