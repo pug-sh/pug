@@ -194,6 +194,14 @@ sends none.
 `ListResponse.regular_checks` says whether the job has run in the last hour. Settings promises an email
 only then.
 
+## When an address fails
+
+With `fallbackEndpoint`, browser SDK v0.1.17 and later send to a second address, mostly pug's own, when the
+first doesn't answer as pug. The events keep arriving, so nobody would notice that the customer's address is
+blocked or down. The SDK marks these calls with `fallback=1` in the query, and
+`sdk.fallback_requests_total` counts them by project. A few are normal: a page whose script came from
+cdn.pugs.dev, and that is left before its first answer, sends there at once.
+
 ## Older servers
 
 A server without `ProxiedInterceptor` ignores the header, so while a release rolls out, enter a proxy
