@@ -61,7 +61,12 @@ func databaseAt(t *testing.T, setup func(*testing.T) *testutil.TestClickHouse, v
 	if _, err := provider.DownTo(t.Context(), version); err != nil {
 		t.Fatalf("DownTo(%d): %v", version, err)
 	}
-	return upgrade{TestClickHouse: ch, t: t, db: db, provider: provider}
+	u := upgrade{TestClickHouse: ch, t: t, db: db, provider: provider}
+	if version < 24 {
+		// Migration 025 adds it, and today's insert of an event names it.
+		u.exec("ALTER TABLE events ADD COLUMN passive Bool")
+	}
+	return u
 }
 
 // migrate applies the next migration, which must be version.

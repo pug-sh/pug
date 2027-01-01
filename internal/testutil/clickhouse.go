@@ -446,7 +446,7 @@ func insertEvents(ctx context.Context, t *testing.T, conn driver.Conn, stmt stri
 			customAny[k] = v
 		}
 
-		promoted, restAuto := chq.SplitPromotedAutoAnyProperties(autoAny)
+		promoted, restAuto := chq.SplitPromotedAutoAnyProperties(e.Kind, autoAny)
 		args := []any{e.EventID, e.ProjectID, e.DistinctID, e.Kind,
 			stringMapToVariantMap(restAuto), stringMapToVariantMap(customAny)}
 		args = append(args, promoted.AppendArgs()...)

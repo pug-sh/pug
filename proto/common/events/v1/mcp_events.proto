@@ -60,6 +60,7 @@ message McpToolCalledProperties {
 message McpToolsListedProperties {
   option (common.events.v1.kind) = "mcp_tools_listed";
   option (common.events.v1.platforms) = PLATFORM_SERVER;
+  option (common.events.v1.passive) = true;
   int32 tool_count = 1 [(buf.validate.field).int32.gte = 0];
   string server_name = 2;
   string client_name = 3;

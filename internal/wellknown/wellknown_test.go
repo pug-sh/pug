@@ -27,6 +27,20 @@ func TestEvents(t *testing.T) {
 	}
 }
 
+// An event is passive if it can come while the person isn't there. One that only comes while they are isn't, even if they
+// did nothing for it.
+func TestPassive(t *testing.T) {
+	for kind, want := range map[string]bool{
+		"notification_received": true, "payment_succeeded": true, "mcp_tools_listed": true,
+		"page_view": false, "scroll": false, "ad_impression": false, "app_crashed": false, "mcp_tool_called": false,
+		"order_shipped": false, // not in the catalog
+	} {
+		if got := Passive(kind); got != want {
+			t.Errorf("Passive(%q) = %t, want %t", kind, got, want)
+		}
+	}
+}
+
 // Clients pair the names of ad_spend with $utmSource and so on, and one chart can add up the amounts of ad_impression
 // and purchase. What a company spends has no place in an app or on a page.
 func TestAdEvents(t *testing.T) {

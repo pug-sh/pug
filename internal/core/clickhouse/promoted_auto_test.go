@@ -18,7 +18,7 @@ func TestSplitPromotedAutoProperties(t *testing.T) {
 		"$browser":  commonv1.PropertyValue_builder{StringValue: proto.String("Chrome")}.Build(),
 		"$timezone": commonv1.PropertyValue_builder{StringValue: proto.String("America/New_York")}.Build(),
 	}
-	row, rest := clickhouse.SplitPromotedAutoProperties(src)
+	row, rest := clickhouse.SplitPromotedAutoProperties("page_view", src)
 	if row.Country != "US" || row.Browser != "Chrome" {
 		t.Fatalf("unexpected promoted row: %+v", row)
 	}
@@ -83,7 +83,7 @@ func TestSplitPromotedAutoPropertiesVerifiedBot(t *testing.T) {
 		src := map[string]*commonv1.PropertyValue{
 			"$verified_bot": commonv1.PropertyValue_builder{BoolValue: proto.Bool(false)}.Build(),
 		}
-		row, rest := clickhouse.SplitPromotedAutoProperties(src)
+		row, rest := clickhouse.SplitPromotedAutoProperties("page_view", src)
 		if row.VerifiedBot == nil || *row.VerifiedBot != false {
 			t.Fatalf("got VerifiedBot=%v, want &false", row.VerifiedBot)
 		}
@@ -95,7 +95,7 @@ func TestSplitPromotedAutoPropertiesVerifiedBot(t *testing.T) {
 		src := map[string]*commonv1.PropertyValue{
 			"$verified_bot": commonv1.PropertyValue_builder{BoolValue: proto.Bool(true)}.Build(),
 		}
-		row, rest := clickhouse.SplitPromotedAutoProperties(src)
+		row, rest := clickhouse.SplitPromotedAutoProperties("page_view", src)
 		if row.VerifiedBot == nil || *row.VerifiedBot != true {
 			t.Fatalf("got VerifiedBot=%v, want &true", row.VerifiedBot)
 		}
@@ -107,7 +107,7 @@ func TestSplitPromotedAutoPropertiesVerifiedBot(t *testing.T) {
 		src := map[string]*commonv1.PropertyValue{
 			"$verified_bot": commonv1.PropertyValue_builder{StringValue: proto.String("true")}.Build(),
 		}
-		row, _ := clickhouse.SplitPromotedAutoProperties(src)
+		row, _ := clickhouse.SplitPromotedAutoProperties("page_view", src)
 		if row.VerifiedBot == nil || *row.VerifiedBot != true {
 			t.Fatalf("got VerifiedBot=%v, want &true", row.VerifiedBot)
 		}
@@ -116,7 +116,7 @@ func TestSplitPromotedAutoPropertiesVerifiedBot(t *testing.T) {
 		src := map[string]*commonv1.PropertyValue{
 			"$verified_bot": commonv1.PropertyValue_builder{StringValue: proto.String("maybe")}.Build(),
 		}
-		row, rest := clickhouse.SplitPromotedAutoProperties(src)
+		row, rest := clickhouse.SplitPromotedAutoProperties("page_view", src)
 		if row.VerifiedBot != nil {
 			t.Fatalf("expected nil VerifiedBot for unparseable input, got &%v", *row.VerifiedBot)
 		}
@@ -130,7 +130,7 @@ func TestSplitPromotedAutoPropertiesVerifiedBot(t *testing.T) {
 // dispatch used by the seed and test helpers.
 func TestSplitPromotedAutoAnyPropertiesVerifiedBot(t *testing.T) {
 	t.Run("bool", func(t *testing.T) {
-		row, rest := clickhouse.SplitPromotedAutoAnyProperties(map[string]any{"$verified_bot": true})
+		row, rest := clickhouse.SplitPromotedAutoAnyProperties("page_view", map[string]any{"$verified_bot": true})
 		if row.VerifiedBot == nil || *row.VerifiedBot != true {
 			t.Fatalf("got VerifiedBot=%v, want &true", row.VerifiedBot)
 		}
@@ -139,13 +139,13 @@ func TestSplitPromotedAutoAnyPropertiesVerifiedBot(t *testing.T) {
 		}
 	})
 	t.Run("string false", func(t *testing.T) {
-		row, _ := clickhouse.SplitPromotedAutoAnyProperties(map[string]any{"$verified_bot": "false"})
+		row, _ := clickhouse.SplitPromotedAutoAnyProperties("page_view", map[string]any{"$verified_bot": "false"})
 		if row.VerifiedBot == nil || *row.VerifiedBot != false {
 			t.Fatalf("got VerifiedBot=%v, want &false", row.VerifiedBot)
 		}
 	})
 	t.Run("non-bool non-string routes to rest", func(t *testing.T) {
-		row, rest := clickhouse.SplitPromotedAutoAnyProperties(map[string]any{"$verified_bot": 42})
+		row, rest := clickhouse.SplitPromotedAutoAnyProperties("page_view", map[string]any{"$verified_bot": 42})
 		if row.VerifiedBot != nil {
 			t.Fatalf("expected nil VerifiedBot for rejected int, got &%v", *row.VerifiedBot)
 		}
@@ -161,7 +161,7 @@ func TestSplitPromotedAutoVariantMapVerifiedBot(t *testing.T) {
 	src := map[string]chcol.Variant{
 		"$verified_bot": chcol.NewVariantWithType(true, "Bool"),
 	}
-	row, rest := clickhouse.SplitPromotedAutoVariantMap(src)
+	row, rest := clickhouse.SplitPromotedAutoVariantMap("page_view", src)
 	if row.VerifiedBot == nil || *row.VerifiedBot != true {
 		t.Fatalf("got VerifiedBot=%v, want &true", row.VerifiedBot)
 	}
@@ -191,7 +191,7 @@ func TestWebAnalyticsPromotedKeysRoundTrip(t *testing.T) {
 	for k, v := range vals {
 		src[k] = commonv1.PropertyValue_builder{StringValue: proto.String(v)}.Build()
 	}
-	row, rest := clickhouse.SplitPromotedAutoProperties(src)
+	row, rest := clickhouse.SplitPromotedAutoProperties("page_view", src)
 	if len(rest) != 0 {
 		t.Fatalf("expected every web-analytics key promoted, remainder: %#v", rest)
 	}
@@ -252,7 +252,7 @@ func TestScanDestAndAppendArgsAddressTheSameFields(t *testing.T) {
 	for i, col := range cols {
 		s, ok := args[i].(string)
 		if !ok {
-			continue // bot_score / verified_bot / mobile / bot are not string columns
+			continue // bot_score, verified_bot, mobile, bot and passive are not string columns
 		}
 		if s != col {
 			t.Errorf("slot %d is column %q: wrote it via ScanDest but AppendArgs emits %q there; the two address different fields", i, col, s)
@@ -274,7 +274,7 @@ func TestPromotedStringAutoPropertiesSurfacesPickerKeys(t *testing.T) {
 }
 
 func TestSplitPromotedAutoPropertiesBot(t *testing.T) {
-	row, rest := clickhouse.SplitPromotedAutoProperties(map[string]*commonv1.PropertyValue{
+	row, rest := clickhouse.SplitPromotedAutoProperties("page_view", map[string]*commonv1.PropertyValue{
 		"$bot":        commonv1.PropertyValue_builder{BoolValue: proto.Bool(true)}.Build(),
 		"$bot_reason": commonv1.PropertyValue_builder{StringValue: proto.String("HeadlessChrome")}.Build(),
 	})
@@ -293,5 +293,46 @@ func TestPromotedAutoRowMergeBot(t *testing.T) {
 	}
 	if _, ok := (&clickhouse.PromotedAutoRow{}).MergeIntoAutoProperties(nil)["$bot"]; ok {
 		t.Fatal("expected $bot absent for an untagged row")
+	}
+}
+
+// An event's own $passive comes before what the catalog says of its kind, whoever writes the row.
+func TestSplitPromotedAutoPassive(t *testing.T) {
+	for _, tt := range []struct {
+		kind    string
+		passive any // the event's own $passive, nil for none
+		want    bool
+	}{
+		{"page_view", nil, false},
+		{"payment_succeeded", nil, true},
+		{"payment_succeeded", false, false},
+		{"order_shipped", true, true},
+	} {
+		typed := map[string]*commonv1.PropertyValue{}
+		plain := map[string]any{}
+		variants := map[string]chcol.Variant{}
+		if b, sent := tt.passive.(bool); sent {
+			typed["$passive"] = commonv1.PropertyValue_builder{BoolValue: proto.Bool(b)}.Build()
+			plain["$passive"] = b
+			variants["$passive"] = chcol.NewVariantWithType(b, "Bool")
+		}
+		fromTyped, restTyped := clickhouse.SplitPromotedAutoProperties(tt.kind, typed)
+		fromPlain, restPlain := clickhouse.SplitPromotedAutoAnyProperties(tt.kind, plain)
+		fromVariants, restVariants := clickhouse.SplitPromotedAutoVariantMap(tt.kind, variants)
+		if fromTyped.Passive != tt.want || fromPlain.Passive != tt.want || fromVariants.Passive != tt.want {
+			t.Errorf("%s with $passive %v: passive is %t, %t and %t, want %t", tt.kind, tt.passive, fromTyped.Passive, fromPlain.Passive, fromVariants.Passive, tt.want)
+		}
+		if len(restTyped)+len(restPlain)+len(restVariants) > 0 {
+			t.Errorf("%s: $passive stays in the map: %v, %v, %v", tt.kind, restTyped, restPlain, restVariants)
+		}
+	}
+}
+
+func TestPromotedAutoRowMergePassive(t *testing.T) {
+	if m := (&clickhouse.PromotedAutoRow{Passive: true}).MergeIntoAutoProperties(nil); m["$passive"] != "true" {
+		t.Errorf("a passive event reads as %v", m)
+	}
+	if m := (&clickhouse.PromotedAutoRow{}).MergeIntoAutoProperties(nil); len(m) > 0 {
+		t.Errorf("an active event reads as %v", m)
 	}
 }

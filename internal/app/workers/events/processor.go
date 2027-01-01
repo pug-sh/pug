@@ -110,7 +110,7 @@ func decode(ctx context.Context, data []byte) (decoded, error) {
 				With("kind", e.GetKind())
 		}
 
-		promoted, autoProps := chq.SplitPromotedAutoProperties(e.GetAutoProperties())
+		promoted, autoProps := chq.SplitPromotedAutoProperties(e.GetKind(), e.GetAutoProperties())
 		row := []any{
 			e.GetEventId(),
 			batch.GetProjectId(),

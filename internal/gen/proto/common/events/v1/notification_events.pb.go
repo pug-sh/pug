@@ -358,11 +358,11 @@ var File_common_events_v1_notification_events_proto protoreflect.FileDescriptor
 
 const file_common_events_v1_notification_events_proto_rawDesc = "" +
 	"\n" +
-	"*common/events/v1/notification_events.proto\x12\x10common.events.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1ecommon/events/v1/options.proto\"\x91\x01\n" +
+	"*common/events/v1/notification_events.proto\x12\x10common.events.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1ecommon/events/v1/options.proto\"\x95\x01\n" +
 	"\x1eNotificationReceivedProperties\x12'\n" +
 	"\vcampaign_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
 	"campaignId\x12+\n" +
-	"\x11notification_type\x18\x02 \x01(\tR\x10notificationType:\x19\x82\xb5\x18\x15notification_received\"\x8f\x01\n" +
+	"\x11notification_type\x18\x02 \x01(\tR\x10notificationType:\x1d\x82\xb5\x18\x15notification_received\x98\xb5\x18\x01\"\x8f\x01\n" +
 	"\x1dNotificationClickedProperties\x12'\n" +
 	"\vcampaign_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
 	"campaignId\x12+\n" +

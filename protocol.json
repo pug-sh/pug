@@ -2,7 +2,7 @@
 "sdk.events.v1": {"minor": 2, "status": "served", "internal": ["EventBatch"], "digest": "sha256:3476df14dd16e19cbfe09838cbed8c5e4dd8f89f692aa1e5d2b7bbba75ae7ec7"},
 "sdk.profiles.v1": {"minor": 2, "status": "served", "configurable": "the profile workers", "internal": ["ProfileIdentifyMessage"], "digest": "sha256:70c4964eb13cd1e119eea70b03c57987f28bc81d7b2908e9b3825afd56e2815f"},
 "sdk.recordings.v1": {"minor": 1, "status": "served", "configurable": "S3-compatible storage", "digest": "sha256:826beb255e0aa5455adfe04d1b9dd6b086bc5cef282641680d34ca601259653e"},
-"shared.activity.v1": {"minor": 5, "status": "served", "digest": "sha256:24487a0ec551a14a92a280dbd2a2cbfd67b3556902658f5db718801b4d40d279"},
+"shared.activity.v1": {"minor": 6, "status": "served", "digest": "sha256:d1dd8d6caa2dacc7e58ab7201b42eee3cd43500af6e429176e37191a29d3fb22"},
 "shared.alerts.v1": {"minor": 1, "status": "served", "digest": "sha256:55fbdbb39349bc7a5ccd5fea89c9dc96a9248abd2bee6239d81cffb1671bed95"},
 "shared.annotations.v1": {"minor": 6, "status": "served", "digest": "sha256:ad55cdc045299dd8d93e51c7f167806fb2deea338b4fe483124ce197f5d297e2"},
 "shared.dashboards.v1": {"minor": 28, "status": "served", "digest": "sha256:89c6dc7cc9ce635816ca2296e6e654325ac741a75c22fe82086c7a6dcc279145"},
@@ -10,7 +10,7 @@
 "shared.goals.v1": {"minor": 3, "status": "served", "digest": "sha256:d189c285477c3d8c97be543229a2a0be0243b0ecde4a05c24912a4c55421e3e8"},
 "shared.ideas.v1": {"minor": 3, "status": "served", "digest": "sha256:61d57289526acb9601738742f762ef82e32a1b70326d3d9da0f44890d3f7e823"},
 "shared.insights.v1": {"minor": 26, "status": "served", "digest": "sha256:b846ab028fc5bf74d57e9170a942ded1f4b9b79043b2b94af3d691f9478e71a1"},
-"shared.profiles.v1": {"minor": 14, "status": "served", "digest": "sha256:8a1506eed0b9e13121981b4099c93480a6ad38a8ae0da6c4b747a1dfb1576db6"},
+"shared.profiles.v1": {"minor": 15, "status": "served", "digest": "sha256:be193615206949c7a6d825dfe88d7ed905e5d4bada7c816818fb9b5f77eedacf"},
 "shared.projects.v1": {"minor": 2, "status": "served", "digest": "sha256:a8d3017a79c294b6763b0371cbbc566aaa93233c48d1330af8a911f151d176a7"},
 "shared.savedevents.v1": {"minor": 3, "status": "served", "digest": "sha256:35d417f0f8633e918f72554d2860f85ff9203c91d96161b73568db4a3384882f"},
 "shared.trackinghealth.v1": {"minor": 4, "status": "served", "digest": "sha256:68e4471570b606a6780affe904c4d06079510a0174754eacf3f78c6c793de906"}

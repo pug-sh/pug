@@ -3351,13 +3351,13 @@ const file_common_events_v1_commerce_events_proto_rawDesc = "" +
 	"\x03sku\x18\b \x01(\tR\x03sku\x12!\n" +
 	"\fproduct_name\x18\t \x01(\tR\vproductName\x12%\n" +
 	"\x0epayment_method\x18\n" +
-	" \x01(\tR\rpaymentMethod:\f\x82\xb5\x18\bpurchase\"\xbf\x01\n" +
+	" \x01(\tR\rpaymentMethod:\f\x82\xb5\x18\bpurchase\"\xc3\x01\n" +
 	"\x17OrderRefundedProperties\x12!\n" +
 	"\border_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\aorderId\x12&\n" +
 	"\x06amount\x18\x02 \x01(\x01B\x0e\xbaH\v\x12\t!\x00\x00\x00\x00\x00\x00\x00\x00R\x06amount\x12-\n" +
 	"\bcurrency\x18\x03 \x01(\tB\x11\xbaH\x0er\f2\n" +
 	"^[A-Z]{3}$R\bcurrency\x12\x16\n" +
-	"\x06reason\x18\x04 \x01(\tR\x06reason:\x12\x82\xb5\x18\x0eorder_refundedBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
+	"\x06reason\x18\x04 \x01(\tR\x06reason:\x16\x82\xb5\x18\x0eorder_refunded\x98\xb5\x18\x01BTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_commerce_events_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_common_events_v1_commerce_events_proto_goTypes = []any{

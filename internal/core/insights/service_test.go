@@ -614,7 +614,7 @@ func seedServiceEvents(t *testing.T, ctx context.Context, ch *testutil.TestClick
 	}
 
 	for _, e := range events {
-		promoted, restAuto := chq.SplitPromotedAutoVariantMap(e.auto)
+		promoted, restAuto := chq.SplitPromotedAutoVariantMap(e.kind, e.auto)
 		args := []any{uuid.New().String(), projectID, e.user, e.kind, restAuto, e.custom}
 		args = append(args, promoted.AppendArgs()...)
 		args = append(args, now, uuid.New().String())
