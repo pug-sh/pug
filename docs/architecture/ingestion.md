@@ -74,7 +74,7 @@ The API answers once NATS has a batch, and the events worker stores it in ClickH
 1. `pug events failed` lists the DLQ and says why each batch failed. With a batch's number it describes that one. It reads only NATS, so it works while ClickHouse is down.
 2. Fix the cause. If a bug in pug refused the batch, update the worker first.
 3. `pug events restore --dry-run` says which servers it uses and what a restore would do, and `pug events restore` does it.
-4. A batch that the DLQ had no room for, or whose worker was killed during the last try, is only in `events`. `pug events restore --since <time>` looks at everything accepted since then.
+4. Sometimes the DLQ has no copy of a batch, and the batch is only in `events`. This happens when the DLQ is full or NATS didn't take the copy. The worker then logs `DLQ publish failed` with the batch's number as `stream_sequence`, and `nats.dlq_messages_total` counts it as `outcome=dropped`. It also happens when the worker is killed during the last try. Do step 3 first, which makes room in a full DLQ. Then `pug events restore <number>` restores that one batch, and `pug events restore --since <time>` everything accepted since then, so pick a time a few minutes before the trouble began.
 5. The same command with `--dry-run` checks the result: `0 to store`.
 
 **What a restore does**
