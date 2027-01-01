@@ -161,6 +161,7 @@ message PurchaseProperties {
 
 message OrderRefundedProperties {
   option (common.events.v1.kind) = "order_refunded";
+  option (common.events.v1.passive) = true;
   string order_id = 1 [(buf.validate.field).required = true];
   double amount = 2 [(buf.validate.field).double.gt = 0];
   string currency = 3 [(buf.validate.field).string.pattern = "^[A-Z]{3}$"];

@@ -1173,7 +1173,7 @@ const file_common_events_v1_mcp_events_proto_rawDesc = "" +
 	"serverName\x12\x1f\n" +
 	"\vclient_name\x18\a \x01(\tR\n" +
 	"clientName\x12%\n" +
-	"\x0eclient_version\x18\b \x01(\tR\rclientVersion:\x18\x82\xb5\x18\x0fmcp_tool_called\x92\xb5\x18\x01\x05\"\xc6\x01\n" +
+	"\x0eclient_version\x18\b \x01(\tR\rclientVersion:\x18\x82\xb5\x18\x0fmcp_tool_called\x92\xb5\x18\x01\x05\"\xca\x01\n" +
 	"\x18McpToolsListedProperties\x12&\n" +
 	"\n" +
 	"tool_count\x18\x01 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\ttoolCount\x12\x1f\n" +
@@ -1181,7 +1181,7 @@ const file_common_events_v1_mcp_events_proto_rawDesc = "" +
 	"serverName\x12\x1f\n" +
 	"\vclient_name\x18\x03 \x01(\tR\n" +
 	"clientName\x12%\n" +
-	"\x0eclient_version\x18\x04 \x01(\tR\rclientVersion:\x19\x82\xb5\x18\x10mcp_tools_listed\x92\xb5\x18\x01\x05\"\xc8\x02\n" +
+	"\x0eclient_version\x18\x04 \x01(\tR\rclientVersion:\x1d\x82\xb5\x18\x10mcp_tools_listed\x92\xb5\x18\x01\x05\x98\xb5\x18\x01\"\xc8\x02\n" +
 	"\x19McpResourceReadProperties\x12+\n" +
 	"\rresource_name\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\fresourceName\x12\x19\n" +
 	"\bis_error\x18\x02 \x01(\bR\aisError\x12\x1d\n" +

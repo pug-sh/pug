@@ -5217,7 +5217,7 @@ const file_common_events_v1_chat_events_proto_rawDesc = "" +
 	"\x0fcharacter_count\x18\x05 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x0echaracterCount\x122\n" +
 	"\x10attachment_count\x18\x06 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x0fattachmentCount\x12\x1b\n" +
 	"\tthread_id\x18\a \x01(\tR\bthreadId\x12*\n" +
-	"\x11parent_message_id\x18\b \x01(\tR\x0fparentMessageId:\x15\x82\xb5\x18\x11chat_message_sent\"\x89\x03\n" +
+	"\x11parent_message_id\x18\b \x01(\tR\x0fparentMessageId:\x15\x82\xb5\x18\x11chat_message_sent\"\x8d\x03\n" +
 	"\x1dChatMessageReceivedProperties\x12/\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x0econversationId\x12\x1d\n" +
 	"\n" +
@@ -5227,7 +5227,7 @@ const file_common_events_v1_chat_events_proto_rawDesc = "" +
 	"\x0fcharacter_count\x18\x05 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x0echaracterCount\x122\n" +
 	"\x10attachment_count\x18\x06 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x0fattachmentCount\x12\x1b\n" +
 	"\tthread_id\x18\a \x01(\tR\bthreadId\x12*\n" +
-	"\x11parent_message_id\x18\b \x01(\tR\x0fparentMessageId:\x19\x82\xb5\x18\x15chat_message_received\"\x93\x02\n" +
+	"\x11parent_message_id\x18\b \x01(\tR\x0fparentMessageId:\x1d\x82\xb5\x18\x15chat_message_received\x98\xb5\x18\x01\"\x93\x02\n" +
 	"\x1bChatMessageFailedProperties\x12/\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x0econversationId\x12\x1d\n" +
 	"\n" +

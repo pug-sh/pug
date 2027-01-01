@@ -58,11 +58,18 @@ type ProfilesServiceClient interface {
 	// linked to a user returns that user's profile. If an id matches more than
 	// one profile, the pug profile id is used first, then the linked anonymous
 	// id, then the external_id.
+	// In the activity summary, last_seen is when the person was last there. Events
+	// that can come while they aren't, such as a push that arrives or a renewed
+	// subscription, are passive: they don't move it, and last_passive_event_time
+	// is the time of the last one.
 	// Traffic tagged as a bot at ingest is excluded from the activity summary
 	// unless include_bots is true.
 	Get(context.Context, *connect.Request[v1.GetRequest]) (*connect.Response[v1.GetResponse], error)
 	// GetByExternalId returns a single user profile looked up by the external_id your
 	// application assigned to its end user, rather than by pug's internal profile id.
+	// In the activity summary, last_seen leaves out passive events, which can come
+	// while the person isn't there, and last_passive_event_time is the time of the
+	// last one.
 	// Traffic tagged as a bot at ingest is excluded from the activity summary
 	// unless include_bots is true.
 	GetByExternalId(context.Context, *connect.Request[v1.GetByExternalIdRequest]) (*connect.Response[v1.GetByExternalIdResponse], error)
@@ -191,11 +198,18 @@ type ProfilesServiceHandler interface {
 	// linked to a user returns that user's profile. If an id matches more than
 	// one profile, the pug profile id is used first, then the linked anonymous
 	// id, then the external_id.
+	// In the activity summary, last_seen is when the person was last there. Events
+	// that can come while they aren't, such as a push that arrives or a renewed
+	// subscription, are passive: they don't move it, and last_passive_event_time
+	// is the time of the last one.
 	// Traffic tagged as a bot at ingest is excluded from the activity summary
 	// unless include_bots is true.
 	Get(context.Context, *connect.Request[v1.GetRequest]) (*connect.Response[v1.GetResponse], error)
 	// GetByExternalId returns a single user profile looked up by the external_id your
 	// application assigned to its end user, rather than by pug's internal profile id.
+	// In the activity summary, last_seen leaves out passive events, which can come
+	// while the person isn't there, and last_passive_event_time is the time of the
+	// last one.
 	// Traffic tagged as a bot at ingest is excluded from the activity summary
 	// unless include_bots is true.
 	GetByExternalId(context.Context, *connect.Request[v1.GetByExternalIdRequest]) (*connect.Response[v1.GetByExternalIdResponse], error)

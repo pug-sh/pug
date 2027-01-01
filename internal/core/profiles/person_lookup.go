@@ -76,6 +76,9 @@ func (s *Service) getPerson(ctx context.Context, projectID, id string, includeBo
 	profile.ProjectID = projectID
 	profile.CreateTime = profile.Activity.FirstSeen
 	profile.UpdateTime = profile.Activity.LastSeen
+	if passive := profile.Activity.LastPassiveEvent; passive.After(profile.UpdateTime) {
+		profile.UpdateTime = passive
+	}
 	return profile, nil
 }
 

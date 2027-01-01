@@ -991,12 +991,12 @@ const file_common_events_v1_support_events_proto_rawDesc = "" +
 	"\x1eSupportTicketCreatedProperties\x12#\n" +
 	"\tticket_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\bticketId\x12\x1a\n" +
 	"\bcategory\x18\x02 \x01(\tR\bcategory\x12\x1a\n" +
-	"\bpriority\x18\x03 \x01(\tR\bpriority:\x1a\x82\xb5\x18\x16support_ticket_created\"\x89\x01\n" +
+	"\bpriority\x18\x03 \x01(\tR\bpriority:\x1a\x82\xb5\x18\x16support_ticket_created\"\x8d\x01\n" +
 	"\x1fSupportTicketResolvedProperties\x12#\n" +
 	"\tticket_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\bticketId\x12$\n" +
 	"\n" +
 	"resolution\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\n" +
-	"resolution:\x1b\x82\xb5\x18\x17support_ticket_resolved\"\x85\x01\n" +
+	"resolution:\x1f\x82\xb5\x18\x17support_ticket_resolved\x98\xb5\x18\x01\"\x85\x01\n" +
 	"\x1cSupportChatStartedProperties\x12/\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x0econversationId\x12\x1a\n" +
 	"\x05topic\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\x05topic:\x18\x82\xb5\x18\x14support_chat_started\"\x9e\x01\n" +

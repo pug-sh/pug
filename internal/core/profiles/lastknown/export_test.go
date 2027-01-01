@@ -18,5 +18,13 @@ func SetErasureMargin(d time.Duration) (restore func()) {
 	return func() { erasureMargin = was }
 }
 
+// SetEmptyTimeout changes how long BackfillActive waits until ClickHouse has emptied what it fills in, and returns what
+// puts it back.
+func SetEmptyTimeout(d time.Duration) (restore func()) {
+	was := emptyTimeout
+	emptyTimeout = d
+	return func() { emptyTimeout = was }
+}
+
 // ErasedBy is erasedBy.
 var ErasedBy = erasedBy

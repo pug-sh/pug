@@ -40,7 +40,7 @@ func TestPromotedColumnOrderPinned(t *testing.T) {
 			StringValue: proto.String(c.Column),
 		}.Build()
 	}
-	row, rest := SplitPromotedAutoProperties(src)
+	row, rest := SplitPromotedAutoProperties("page_view", src)
 	if len(rest) != 0 {
 		t.Fatalf("every promoted string key must be split out of the map, remainder: %#v", rest)
 	}
@@ -52,7 +52,7 @@ func TestPromotedColumnOrderPinned(t *testing.T) {
 	for i, col := range cols {
 		s, ok := args[i].(string)
 		if !ok {
-			continue // bot_score / verified_bot / mobile / bot are not string columns
+			continue // bot_score, verified_bot, mobile, bot and passive are not string columns
 		}
 		if s != col {
 			t.Errorf("column %q (slot %d) receives the value belonging to column %q: the property, field and slot chain is crossed", col, i, s)
@@ -124,7 +124,7 @@ func TestPromotedBoolColumnsReachTheirSlots(t *testing.T) {
 			continue
 		}
 		slot := slices.Index(cols, col.Column)
-		row, rest := SplitPromotedAutoProperties(map[string]*commonv1.PropertyValue{
+		row, rest := SplitPromotedAutoProperties("page_view", map[string]*commonv1.PropertyValue{
 			col.Property: commonv1.PropertyValue_builder{BoolValue: proto.Bool(true)}.Build(),
 		})
 		if len(rest) != 0 {

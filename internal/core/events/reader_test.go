@@ -2631,8 +2631,9 @@ func TestGetProfileStats(t *testing.T) {
 		if stats == nil {
 			t.Fatal("expected non-nil stats")
 		}
-		if !stats.LastSeen.Equal(at) {
-			t.Errorf("LastSeen: got %v, want %v", stats.LastSeen, at)
+		// A renewal doesn't say that they were there either.
+		if want := at.Add(-time.Hour); !stats.LastSeen.Equal(want) {
+			t.Errorf("LastSeen: got %v, want %v", stats.LastSeen, want)
 		}
 		if stats.OS != "iOS" || stats.Device != "iPhone" || stats.Browser != "" {
 			t.Errorf("client: got %q, %q, %q, want iOS, iPhone and no browser", stats.OS, stats.Device, stats.Browser)

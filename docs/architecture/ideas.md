@@ -237,8 +237,8 @@ It stores nothing (`journeys.go`, and `journey.go` for what is told of a day).
 
 It never begins with whoever came back most often. In a small project that is the team itself, and it was
 also there first, so it comes at the end. Who reached an event, and when, is the same as in a test
-(`addReached`). Unlike in a test, people of a project's first 28 days and of the last 14 are there too,
-since nothing is compared.
+(`addReached`), except that a test still counts a page that opened by itself. Unlike in a test, people of
+a project's first 28 days and of the last 14 are there too, since nothing is compared.
 
 **What is told** is at most four things, in the order in which they first did them, each with how many
 times. Left out is:
@@ -247,6 +247,9 @@ times. Left out is:
 - What a site or an app sends of itself, and what doesn't say what somebody did: `goals.NotSuggested`,
   `goals.ComesByItself` and `silent`. So are buttons, pages and screens without a name, and any with an
   email address in it.
+- What came while they were away, such as a renewal (`events.passive`). A page view with that mark isn't
+  coming, coming back or opening the page either. Another outcome that comes by itself, such as a payment,
+  counts all the same.
 - Signing in and out, which only leads to what somebody wanted, and buttons that only answer or go on, such
   as "OK" and "Next" (`signingIn`, `onlyAnswers`). Pug knows these words in English only. A cookie banner's
   buttons are known by their `id` and `class`, in any language (`cookieBanner`).

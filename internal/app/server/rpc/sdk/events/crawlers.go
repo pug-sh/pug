@@ -98,8 +98,8 @@ func asCrawlerEvent(projectID string, agent crawler.Agent, verdict crawlerips.Ve
 	if status := autoPropInt64(e.GetAutoProperties(), autoprop.PropStatusCode); status >= 100 && status <= 599 {
 		props[autoprop.PropStatusCode] = intValue(status)
 	}
-	// The one exception: these name the SDK that reported the request.
-	for _, key := range sdkKeys {
+	// The exceptions: the SDK that reported the request, and whether the sender calls it passive.
+	for _, key := range [...]string{autoprop.PropLib, autoprop.PropSDKVersion, autoprop.PropPassive} {
 		if pv, ok := e.GetAutoProperties()[key]; ok {
 			props[key] = pv
 		}

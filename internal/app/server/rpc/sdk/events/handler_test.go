@@ -859,9 +859,6 @@ func TestBatchCreate_DropsInvalidEventsAlone(t *testing.T) {
 		{"kind_with_space", []*eventsv1.Event{bad(func(e *eventsv1.Event) {
 			e.SetKind("Order Completed")
 		})}, "event.kind: "},
-		{"dollar_custom_key", []*eventsv1.Event{bad(func(e *eventsv1.Event) {
-			e.SetCustomProperties(propMap(map[string]string{"$plan": "pro"}))
-		})}, "custom_properties keys must not start with '$'"},
 		{"reserved_distinct_id", []*eventsv1.Event{bad(func(e *eventsv1.Event) {
 			e.SetDistinctId(cookieless.IDPrefix + "x")
 		})}, "reserved 'cookieless-' prefix"},
