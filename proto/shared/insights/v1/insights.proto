@@ -1421,7 +1421,7 @@ message UserFlowQuery {
   GroupBy group_by = 3;
 
   // Event-level filter: restricts which events are eligible to become nodes.
-  // Not a session filter: sessions with no eligible events emit no transitions.
+  // Not a session filter, but a session with no eligible events isn't counted.
   common.v1.EventFilter scope = 4;
 
   // Maximum transitions (edges) per session/user, i.e. the number of Sankey
@@ -1430,7 +1430,7 @@ message UserFlowQuery {
   int32 max_hops = 5;
 
   // Top-N nodes to keep PER STEP (per depth) before collapsing the rest of that
-  // step into its $others bucket. Default 20, 7 with after or before. CEL min 2, max 50 when set.
+  // step into its $others bucket. Default 7. CEL min 2, max 50 when set.
   int32 max_nodes = 6;
 
   // Maximum links in response after the per-step $others collapse (lowest-value
@@ -1465,7 +1465,8 @@ message UserFlowQuery {
   ];
 
   // Names of steps to leave out: event kinds, or values of node_property. The steps around one are
-  // then next to each other. It changes neither who counts nor where a visit ends.
+  // then next to each other. With after or before it changes neither who counts nor where a visit
+  // ends. Without them a session with no other step isn't counted.
   repeated string leave_out = 11 [(buf.validate.field).repeated = {
     max_items: 50
     unique: true
@@ -1499,11 +1500,6 @@ message UserFlowQuery {
     id: "user_flow_query.within_with_event"
     message: "within goes with after or before"
     expression: "!has(this.within) || has(this.after) || has(this.before)"
-  };
-  option (buf.validate.message).cel = {
-    id: "user_flow_query.leave_out_with_event"
-    message: "leave_out goes with after or before"
-    expression: "this.leave_out.size() == 0 || has(this.after) || has(this.before)"
   };
   option (buf.validate.message).cel = {
     id: "user_flow_query.did_not_arrive_with_both"
@@ -1681,7 +1677,8 @@ message UserFlowNode {
   // the literal string "$others".
   bool is_others = 2;
   // depth is the 0-based step index (the Sankey column). It is the node's
-  // position in each session's time-ordered event sequence. Every link connects
+  // position in each session's time-ordered event sequence, where the same step several
+  // times in a row is one, and an event without a node_property is none. Every link connects
   // a node at depth d to a node at depth d+1, so the graph is a layered DAG.
   // With after, that event is at depth 0. With before, that one is at max_hops, and the
   // paths before it alone end there, so a short one starts further on than 0.
@@ -1708,12 +1705,13 @@ message UserFlowNode {
   }
   Role role = 5;
 
-  // How many people go through the node. Its links can add up to less: some paths end or start
-  // here, some go on past the last column, and max_links can drop links. Only with after or before.
+  // How many sessions go through the node, or people with after or before. Its links can add up to
+  // less: some paths end or start here, some go on past the last column, and max_links can drop
+  // links.
   int64 value = 6;
 
   // How many of value did nothing after this, or with before alone, nothing before it, within reach
-  // of the query. 0 for paths from after to before. Only with after or before.
+  // of the query. 0 for paths from after to before.
   int64 ended = 7;
 }
 
@@ -1727,8 +1725,10 @@ message UserFlowResult {
   repeated UserFlowNode nodes = 1;
   repeated UserFlowLink links = 2;
 
-  // How many people did the event that the query names, or the first of its two. Set whenever the
-  // query has after or before, also to 0, and never without them.
+  // How many people did the event that the query names, or the first of its two. Without after and
+  // before, how many sessions have a step. Always set, also to 0. Without it the answer is of a
+  // server that didn't have it yet, which counted a step for each event in a row and left value and
+  // ended out.
   int64 total = 3;
 
   // How many of total got from after to before in time, whichever of them the paths are about. Set

@@ -101,43 +101,45 @@ func (c *recordingConn) Query(_ context.Context, sql string, args ...any) (drive
 	return &scalarRows{value: 1}, nil
 }
 
+// userFlowConn answers a flow's two queries: how many went from which step to which, by number, and what the steps with
+// these numbers are called.
 type userFlowConn struct {
 	driver.Conn
-	rows [][4]any // step, source, target, value
+	moves [][]any // column, from, to, sessions
+	names [][]any // number, name
 }
 
-func (c userFlowConn) Query(_ context.Context, _ string, _ ...any) (driver.Rows, error) {
-	return &userFlowRows{rows: c.rows}, nil
-}
-
-type userFlowRows struct {
-	driver.Rows
-	rows [][4]any
-	idx  int
-}
-
-func (r *userFlowRows) Next() bool {
-	return r.idx < len(r.rows)
-}
-
-func (r *userFlowRows) Scan(dest ...any) error {
-	if len(dest) != 4 {
-		return errors.New("userFlowRows: expected 4 scan destinations")
+func (c userFlowConn) Query(_ context.Context, sql string, _ ...any) (driver.Rows, error) {
+	if strings.Contains(sql, "WITH walks") {
+		return &anyRows{rows: c.moves}, nil
 	}
-	row := r.rows[r.idx]
-	r.idx++
-	// QueryUserFlow scans step (Int32), source, target, then the count into a
-	// uint64 (ClickHouse count() is UInt64) before narrowing to int64; the
-	// mock must match those destination types positionally.
-	*dest[0].(*int32) = row[0].(int32)
-	*dest[1].(*string) = row[1].(string)
-	*dest[2].(*string) = row[2].(string)
-	*dest[3].(*uint64) = uint64(row[3].(int64))
+	return &anyRows{rows: c.names}, nil
+}
+
+// anyRows has rows of values of the very types they are scanned into.
+type anyRows struct {
+	driver.Rows
+	rows [][]any
+	row  []any
+}
+
+func (r *anyRows) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	r.row, r.rows = r.rows[0], r.rows[1:]
+	return true
+}
+
+func (r *anyRows) Scan(dest ...any) error {
+	for i := range dest {
+		reflect.ValueOf(dest[i]).Elem().Set(reflect.ValueOf(r.row[i]))
+	}
 	return nil
 }
 
-func (r *userFlowRows) Err() error   { return nil }
-func (r *userFlowRows) Close() error { return nil }
+func (r *anyRows) Err() error   { return nil }
+func (r *anyRows) Close() error { return nil }
 
 func TestDashboardDefaultTimeRangePresetFromDB(t *testing.T) {
 	ctx := context.Background()
@@ -939,10 +941,15 @@ func TestRenderDashboard_UserFlowTile(t *testing.T) {
 			{ID: "uf", Kind: int16(TileKindInsight), InsightQuery: queryJSON},
 		},
 	}
-	insights := insightsOver(userFlowConn{rows: [][4]any{
-		{int32(0), "login", "dashboard", int64(2)},
-		{int32(0), "login", "logout", int64(1)},
-	}})
+	const login, dashboardPage, logout, end = uint64(1000), uint64(1001), uint64(1002), uint64(192)
+	insights := insightsOver(userFlowConn{
+		moves: [][]any{
+			{uint32(0), uint64(0), uint64(0), uint64(3)},
+			{uint32(1), login, dashboardPage, uint64(2)}, {uint32(1), login, logout, uint64(1)},
+			{uint32(2), dashboardPage, end, uint64(2)}, {uint32(2), logout, end, uint64(1)},
+		},
+		names: [][]any{{login, "login"}, {dashboardPage, "dashboard"}, {logout, "logout"}},
+	})
 
 	rendered, err := RenderDashboard(context.Background(), insights, dashboard, DashboardQueryOverrides{})
 	if err != nil {
@@ -959,8 +966,8 @@ func TestRenderDashboard_UserFlowTile(t *testing.T) {
 	if result == nil {
 		t.Fatal("expected UserFlow result")
 	}
-	if len(result.GetLinks()) != 2 {
-		t.Fatalf("links = %d, want 2", len(result.GetLinks()))
+	if len(result.GetLinks()) != 2 || result.GetTotal() != 3 || result.GetNodes()[0].GetLabel() != "login" {
+		t.Fatalf("got %v, want two links from login and 3 sessions", result)
 	}
 }
 

@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/pug-sh/pug/internal/core/insights"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -56,6 +58,16 @@ func TestIntegration_UsualOfWindow(t *testing.T) {
 			events.SetGranularity(c.by)
 			inUS.SetGranularity(c.by)
 			people, peopleInUS := ofPeople(events, false), ofPeople(inUS, false)
+			sessions := insightsv1.QueryRequest_builder{
+				Spec: insightsv1.InsightQuerySpec_builder{
+					InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+					Session:     insightsv1.SessionQuery_builder{Metric: insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum()}.Build(),
+				}.Build(),
+				Granularity: c.by.Enum(),
+				Timezone:    &c.tz,
+			}.Build()
+			byCountry := proto.CloneOf(sessions)
+			byCountry.GetSpec().SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()})
 			for _, v := range []struct {
 				name         string
 				asked, chart *insightsv1.QueryRequest
@@ -68,6 +80,7 @@ func TestIntegration_UsualOfWindow(t *testing.T) {
 				{"people from the 30-minute table", people, people, nil, true},
 				{"filtered", peopleInUS, peopleInUS, nil, false},
 				{"a series", events, inUS, &insights.SeriesValue{Property: "$country", Value: "US"}, true},
+				{"sessions, all countries together", byCountry, sessions, nil, false},
 			} {
 				t.Run(v.name, func(t *testing.T) {
 					e := insights.NewExecutor(ch.Conn, insights.WithRollup30m(v.rollup))
@@ -123,5 +136,19 @@ func TestIntegration_UsualOfWindowPastTheRowLimit(t *testing.T) {
 	insights.SetMaxRawRows(t, 1000)
 	if has() {
 		t.Error("the day has a usual range past the limit")
+	}
+
+	// Without the filter the whole days come from a rollup, whatever buckets the chart has, if it has any.
+	req = countsReq("UTC", false, "")
+	for _, on := range []bool{false, true} {
+		e = insights.NewExecutor(ch.Conn, insights.WithRollup30m(on))
+		for _, by := range []insightsv1.Granularity{
+			insightsv1.Granularity_GRANULARITY_UNSPECIFIED, insightsv1.Granularity_GRANULARITY_HOUR, insightsv1.Granularity_GRANULARITY_DAY,
+		} {
+			req.SetGranularity(by)
+			if !has() {
+				t.Errorf("the day has no usual range on a chart by %s with the 30-minute table %t", by, on)
+			}
+		}
 	}
 }

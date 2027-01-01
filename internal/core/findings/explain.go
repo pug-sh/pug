@@ -217,7 +217,7 @@ func (s *Service) Count(ctx context.Context, projectID, timezone string, req *fi
 		}
 		observed.SetUsualLow(usual.low)
 		observed.SetUsualHigh(usual.high)
-		fell := observed.GetChange() < 0 && countsVisitors(req) && fallNoted(notes, window)
+		fell := observed.GetChange() < 0 && !req.HasSeries() && countsVisitors(req.GetSpec()) && fallNoted(notes, window)
 		observed.SetUsual(usual.hold(all.total.Count) && !fell)
 	}
 	near, listed := nearby(notes, window)
@@ -251,12 +251,16 @@ func (s *Service) Count(ctx context.Context, projectID, timezone string, req *fi
 	return finding.Build(), nil
 }
 
-// countsVisitors reports whether a chart counts all of the project's visitors, as pug's notes that they fell do.
-func countsVisitors(req *findingsv1.ExplainRequest) bool {
-	e := req.GetSpec().GetEvents()[0]
+// countsVisitors reports whether a chart, all its series together, counts all of the project's visitors, as pug's notes that they
+// fell do.
+func countsVisitors(spec *insightsv1.InsightQuerySpec) bool {
+	if spec.HasSession() || len(spec.GetFilterGroups()) > 0 {
+		return false
+	}
+	e := spec.GetEvents()[0]
 	kind := e.GetEvent().GetKind()
-	return (kind == "page_view" || kind == "screen_view") && e.GetAggregation() == insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS &&
-		len(e.GetEvent().GetFilters()) == 0 && len(req.GetSpec().GetFilterGroups()) == 0 && !req.HasSeries()
+	return (kind == "page_view" || kind == "screen_view") && len(e.GetEvent().GetFilters()) == 0 &&
+		e.GetAggregation() == insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS
 }
 
 // location returns the time zone of a project, UTC when timezone is empty.

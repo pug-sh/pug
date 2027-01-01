@@ -65,7 +65,7 @@ func compare(t *testing.T, f *fakeCounter, chart *insightsv1.InsightQuerySpec, n
 }
 
 // told is a comparison in words: the figure after the note, each week's before it with why it
-// doesn't count, and the verdict.
+// doesn't count, and the verdict, with the chart's range when it goes by that.
 func told(c *annotationsv1.Comparison) string {
 	if c == nil {
 		return "nothing"
@@ -91,6 +91,9 @@ func told(c *annotationsv1.Comparison) string {
 		b.WriteString(": usual")
 	default:
 		b.WriteString(": unusual")
+	}
+	if c.HasUsualLow() || c.HasUsualHigh() {
+		fmt.Fprintf(&b, ", %v to %v", c.GetUsualLow(), c.GetUsualHigh())
 	}
 	return b.String()
 }
@@ -146,6 +149,88 @@ func TestCompare(t *testing.T) {
 				if !proto.Equal(w.GetTimeRange(), timeRange(want)) {
 					t.Errorf("week %d before it is %v, want %v", i+1, w.GetTimeRange(), want)
 				}
+			}
+		})
+	}
+}
+
+// Where the chart draws a range over the same span, a count is usual within it, whatever the weeks before had.
+func TestCompare_GoesByTheChartsRange(t *testing.T) {
+	const (
+		total = insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
+		sum   = insightsv1.AggregationType_AGGREGATION_TYPE_SUM
+	)
+	after := insights.TimeWindow{From: december(1, 15, 0), To: december(8, 15, 0)}
+	for _, tt := range []struct {
+		name      string
+		chart     *insightsv1.InsightQuerySpec
+		low, high float64 // the chart's range
+		isNew     bool    // the chart has no day before the note
+		says      map[int64]float64
+		want      string
+		unasked   bool // the chart's range isn't looked for
+	}{
+		{name: "on the low end of it", chart: signUps(total), low: 20, high: 36, says: figures(20, 38, 47, 33, 40), want: "20 after, 38, 47, 33, 40: usual, 20 to 36"},
+		{name: "on the high end", chart: signUps(total), low: 60, high: 80, says: figures(80, 38, 47, 33, 40), want: "80 after, 38, 47, 33, 40: usual, 60 to 80"},
+		{name: "under it, though like the weeks before", chart: signUps(total), low: 41, high: 60, says: figures(40, 38, 47, 33, 40), want: "40 after, 38, 47, 33, 40: unusual, 41 to 60"},
+		{name: "above it, though like the weeks before", chart: signUps(total), low: 20, high: 39, says: figures(40, 38, 47, 33, 40), want: "40 after, 38, 47, 33, 40: unusual, 20 to 39"},
+		{name: "sessions", chart: sessions(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS, ""), low: 60, high: 80, says: figures(80, 38, 47, 33, 40), want: "80 after, 38, 47, 33, 40: usual, 60 to 80"},
+		{name: "none is drawn there", chart: signUps(total), says: figures(80, 38, 47, 33, 40), want: "80 after, 38, 47, 33, 40: unusual"},
+		{name: "no week before it counts", chart: signUps(total), low: 20, high: 60, isNew: true, says: figures(40, 0, 0, 0, 0), want: "40 after, 0 (NO_DATA_YET), 0 (NO_DATA_YET), 0 (NO_DATA_YET), 0 (NO_DATA_YET): no verdict"},
+		{name: "a sum", chart: signUps(sum), low: 20, high: 60, says: figures(40, 38, 47, 33, 40), want: "40 after, 38, 47, 33, 40: no verdict", unasked: true},
+		{name: "a rate", chart: sessions(insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE, ""), low: 20, high: 60, says: figures(40, 38, 47, 33, 40), want: "40 after, 38, 47, 33, 40: no verdict", unasked: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &fakeCounter{figures: tt.says, low: tt.low, high: tt.high, isNew: tt.isNew}
+			if got := told(compare(t, f, tt.chart, asked(nil))); got != tt.want {
+				t.Errorf("said %q, want %q", got, tt.want)
+			}
+			want := after
+			if tt.unasked {
+				want = insights.TimeWindow{}
+			}
+			if f.ranged != want || f.rangedOf != nil {
+				t.Errorf("asked for the range of %v in %v, want that of the whole chart in %v", f.rangedOf, f.ranged, want)
+			}
+		})
+	}
+}
+
+// Where pug notes that the visitors fell, a count of them isn't usual, even within the range.
+func TestCompare_AFallThatPugNoted(t *testing.T) {
+	const byRange, byWeeks = ", 2 to 30", ""
+	fall := func(from, to int) *annotationsv1.Annotation {
+		return pugNote("fall", annotationsv1.Origin_ORIGIN_TRAFFIC_GAP, december(from, 15, 0), december(to, 15, 0))
+	}
+	onePage := visitorsOf("page_view")
+	onePage.SetFilterGroups([]*insightsv1.FilterGroup{insightsv1.FilterGroup_builder{Filters: []*commonv1.PropertyFilter{onPage("/pricing")}}.Build()})
+	for _, tt := range []struct {
+		name    string
+		chart   *insightsv1.InsightQuerySpec // the visitors unless set
+		note    *annotationsv1.Annotation
+		figure  float64
+		noRange bool
+		want    string
+	}{
+		{name: "a fall", note: fall(2, 7), figure: 18, want: "18 after, 20, 20, 20, 20: unusual" + byRange},
+		{name: "beside the weeks before alone", note: fall(2, 7), figure: 18, noRange: true, want: "18 after, 20, 20, 20, 20: unusual" + byWeeks},
+		{name: "in less than half of the days", note: fall(2, 5), figure: 18, want: "18 after, 20, 20, 20, 20: usual" + byRange},
+		{name: "as many as in the weeks before", note: fall(2, 7), figure: 20, want: "20 after, 20, 20, 20, 20: usual" + byRange},
+		{name: "another note", note: pugNote("fall", annotationsv1.Origin_ORIGIN_RELEASE, december(2, 15, 0), december(7, 15, 0)), figure: 18, want: "18 after, 20, 20, 20, 20: usual" + byRange},
+		{name: "another event", note: fall(2, 7), chart: signUps(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS), figure: 18, want: "18 after, 20, 20, 20, 20: usual" + byRange},
+		{name: "one page's visitors", note: fall(2, 7), chart: onePage, figure: 18, want: "18 after, 20, 20, 20, 20: usual" + byRange},
+		{name: "sessions", note: fall(2, 7), chart: sessions(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS, ""), figure: 18, want: "18 after, 20, 20, 20, 20: usual" + byRange},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &fakeCounter{figures: figures(tt.figure, 20, 20, 20, 20), low: 2, high: 30}
+			if tt.noRange {
+				f.low, f.high = 0, 0
+			}
+			if tt.chart == nil {
+				tt.chart = visitorsOf("page_view")
+			}
+			if got := told(compare(t, f, tt.chart, asked(nil), tt.note)); got != tt.want {
+				t.Errorf("said %q, want %q", got, tt.want)
 			}
 		})
 	}
@@ -239,6 +324,7 @@ func TestCompare_Fails(t *testing.T) {
 		"a count that failed": {&fakeCounter{figures: weeks, err: broken}, &fakeNotes{notes: notes}, broken},
 		"days that failed":    {&fakeCounter{figures: weeks, daysErr: broken}, &fakeNotes{notes: notes}, broken},
 		"notes that failed":   {&fakeCounter{figures: weeks}, &fakeNotes{notes: notes, err: broken}, broken},
+		"a range that failed": {&fakeCounter{figures: weeks, rangeErr: broken}, &fakeNotes{notes: notes}, broken},
 	} {
 		s := &Service{counts: tc.counts, notes: tc.notes}
 		if resp, err := s.Compare(t.Context(), "proj", "", req, december(20, 0, 0)); !errors.Is(err, tc.want) || resp != nil {

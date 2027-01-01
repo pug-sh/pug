@@ -3303,14 +3303,14 @@ type UserFlowQuery_builder struct {
 	NodeProperty *string
 	GroupBy      *UserFlowQuery_GroupBy
 	// Event-level filter: restricts which events are eligible to become nodes.
-	// Not a session filter: sessions with no eligible events emit no transitions.
+	// Not a session filter, but a session with no eligible events isn't counted.
 	Scope *v1.EventFilter
 	// Maximum transitions (edges) per session/user, i.e. the number of Sankey
 	// steps. A max_hops = N flow touches at most N+1 nodes (depths 0..N).
 	// Default 5 in builder, 4 with after or before. CEL max: 10.
 	MaxHops *int32
 	// Top-N nodes to keep PER STEP (per depth) before collapsing the rest of that
-	// step into its $others bucket. Default 20, 7 with after or before. CEL min 2, max 50 when set.
+	// step into its $others bucket. Default 7. CEL min 2, max 50 when set.
 	MaxNodes *int32
 	// Maximum links in response after the per-step $others collapse (lowest-value
 	// links dropped). Default 250. CEL max 500 when set.
@@ -3330,7 +3330,8 @@ type UserFlowQuery_builder struct {
 	// leave_out takes out of the paths.
 	Within *durationpb.Duration
 	// Names of steps to leave out: event kinds, or values of node_property. The steps around one are
-	// then next to each other. It changes neither who counts nor where a visit ends.
+	// then next to each other. With after or before it changes neither who counts nor where a visit
+	// ends. Without them a session with no other step isn't counted.
 	LeaveOut []string
 	// Only with both after and before. The answer then has the paths of those who didn't get from one
 	// to the other in time, from their first after event on.
@@ -4414,7 +4415,8 @@ type UserFlowNode_builder struct {
 	// the literal string "$others".
 	IsOthers *bool
 	// depth is the 0-based step index (the Sankey column). It is the node's
-	// position in each session's time-ordered event sequence. Every link connects
+	// position in each session's time-ordered event sequence, where the same step several
+	// times in a row is one, and an event without a node_property is none. Every link connects
 	// a node at depth d to a node at depth d+1, so the graph is a layered DAG.
 	// With after, that event is at depth 0. With before, that one is at max_hops, and the
 	// paths before it alone end there, so a short one starts further on than 0.
@@ -4426,11 +4428,12 @@ type UserFlowNode_builder struct {
 	// "$more_steps" and "$arrived".
 	Label *string
 	Role  *UserFlowNode_Role
-	// How many people go through the node. Its links can add up to less: some paths end or start
-	// here, some go on past the last column, and max_links can drop links. Only with after or before.
+	// How many sessions go through the node, or people with after or before. Its links can add up to
+	// less: some paths end or start here, some go on past the last column, and max_links can drop
+	// links.
 	Value *int64
 	// How many of value did nothing after this, or with before alone, nothing before it, within reach
-	// of the query. 0 for paths from after to before. Only with after or before.
+	// of the query. 0 for paths from after to before.
 	Ended *int64
 }
 
@@ -4774,8 +4777,10 @@ type UserFlowResult_builder struct {
 
 	Nodes []*UserFlowNode
 	Links []*UserFlowLink
-	// How many people did the event that the query names, or the first of its two. Set whenever the
-	// query has after or before, also to 0, and never without them.
+	// How many people did the event that the query names, or the first of its two. Without after and
+	// before, how many sessions have a step. Always set, also to 0. Without it the answer is of a
+	// server that didn't have it yet, which counted a step for each event in a row and left value and
+	// ended out.
 	Total *int64
 	// How many of total got from after to before in time, whichever of them the paths are about. Set
 	// with both events.
@@ -9676,7 +9681,7 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x06metric\x12,\n" +
 	"\x05scope\x18\x02 \x01(\v2\x16.common.v1.EventFilterR\x05scope\x12V\n" +
 	"\ametrics\x18\x03 \x03(\x0e2!.shared.insights.v1.SessionMetricB\x19\xbaH\x16\x92\x01\x13\x10\x04\x18\x01\"\r\x82\x01\n" +
-	"\x10\x01\x18\x01\x18\x02\x18\x03\x18\x06R\ametrics\"\x8e\x0f\n" +
+	"\x10\x01\x18\x01\x18\x02\x18\x03\x18\x06R\ametrics\"\xfd\r\n" +
 	"\rUserFlowQuery\x12G\n" +
 	"\tnode_kind\x18\x01 \x01(\x0e2*.shared.insights.v1.UserFlowQuery.NodeKindR\bnodeKind\x12C\n" +
 	"\rnode_property\x18\x02 \x01(\tB\x1e\xbaH\x1br\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]*$R\fnodeProperty\x12D\n" +
@@ -9698,11 +9703,10 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x12NODE_KIND_PROPERTY\x10\x02\"9\n" +
 	"\aGroupBy\x12\x18\n" +
 	"\x14GROUP_BY_UNSPECIFIED\x10\x00\x12\x14\n" +
-	"\x10GROUP_BY_SESSION\x10\x01:\xa2\b\xbaH\x9e\b\x1a\xe8\x01\n" +
+	"\x10GROUP_BY_SESSION\x10\x01:\x91\a\xbaH\x8d\a\x1a\xe8\x01\n" +
 	"\x1buser_flow_query.event_named\x12(after and before need a kind or a filter\x1a\x9e\x01(!has(this.after) || this.after.kind != '' || this.after.filters.size() > 0)&& (!has(this.before) || this.before.kind != '' || this.before.filters.size() > 0)\x1a\xe8\x01\n" +
 	"#user_flow_query.event_counts_people\x12Ga user flow with after or before counts people, so it takes no group_by\x1ax(!has(this.after) && !has(this.before))|| this.group_by == shared.insights.v1.UserFlowQuery.GroupBy.GROUP_BY_UNSPECIFIED\x1a\x7f\n" +
-	"!user_flow_query.within_with_event\x12 within goes with after or before\x1a8!has(this.within) || has(this.after) || has(this.before)\x1a\x8e\x01\n" +
-	"$user_flow_query.leave_out_with_event\x12#leave_out goes with after or before\x1aAthis.leave_out.size() == 0 || has(this.after) || has(this.before)\x1a\x99\x01\n" +
+	"!user_flow_query.within_with_event\x12 within goes with after or before\x1a8!has(this.within) || has(this.after) || has(this.before)\x1a\x99\x01\n" +
 	"(user_flow_query.did_not_arrive_with_both\x12.did_not_arrive goes with both after and before\x1a=!this.did_not_arrive || (has(this.after) && has(this.before))\x1a\x97\x01\n" +
 	" user_flow_query.between_max_hops\x126max_hops must be at least 2 with both after and before\x1a;this.max_hops != 1 || !has(this.after) || !has(this.before)\"\xfd\b\n" +
 	"\tTopKQuery\x12T\n" +

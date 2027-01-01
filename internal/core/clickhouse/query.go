@@ -347,7 +347,8 @@ func (q *Query) WithStandardGrouping() *Query {
 // an outer join reads as its columns' defaults: an empty string, a zero, an
 // empty JSON object. That is ClickHouse's default; pinning it keeps a server
 // profile that sets join_use_nulls from making those columns NULL, which
-// clickhouse-go refuses to scan into a JSON destination.
+// clickhouse-go refuses to scan into a JSON destination. pug's connection sends
+// it with every query (createConnection), so a new one needs no pin of its own.
 func (q *Query) WithJoinDefaults() *Query {
 	q.settings = upsertSetting(q.settings, intSetting("join_use_nulls", 0))
 	return q
