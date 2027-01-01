@@ -112,6 +112,11 @@ func TestWhoCameBack(t *testing.T) {
 			want: []string{"25 09:00, back on 1"},
 		},
 		{
+			name: "twice on the next day, once of it 24 hours later",
+			did:  []testutil.Event{sees("ada", at(25, 12, 0), "/"), sees("ada", at(26, 9, 0), "/"), sees("ada", at(26, 13, 0), "/")},
+			want: []string{"25 12:00, back on 1"},
+		},
+		{
 			name: "a minute too early for that",
 			did:  []testutil.Event{sees("ada", at(25, 9, 0), "/"), sees("ada", at(26, 8, 59), "/")},
 		},
@@ -259,6 +264,13 @@ func TestWhoReachedAnEvent(t *testing.T) {
 			want: []string{"10 09:00, after 10m0s, product_viewed"},
 		},
 		{
+			name: "nothing from before they came",
+			did: []testutil.Event{
+				acts("ada", at(10, 8, 59), "invoice_paid"), sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 5), "search"), acts("ada", at(10, 9, 10), "signup"),
+			},
+			want: []string{"10 09:00, after 10m0s, search"},
+		},
+		{
 			name: "only the first time",
 			did: []testutil.Event{
 				sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 10), "signup"), sees("ada", at(12, 9, 0), "/"), acts("ada", at(12, 9, 20), "signup"),
@@ -267,7 +279,9 @@ func TestWhoReachedAnEvent(t *testing.T) {
 		},
 		{
 			name: "for the first time before the 90 days",
-			did:  []testutil.Event{acts("ada", at(-300, 9, 0), "signup"), sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 10), "signup")},
+			did: []testutil.Event{
+				sees("ada", at(-300, 9, 0), "/"), acts("ada", at(-300, 9, 10), "signup"), sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 10), "signup"),
+			},
 		},
 		{
 			name: "today",
@@ -377,6 +391,14 @@ func TestHowTheyCame(t *testing.T) {
 		acts("nameless", at(10, 9, 10), "signup"), acts("address", at(10, 9, 10), "signup"), acts("garbled", at(10, 9, 10), "signup"),
 		acts("cookieless-a", at(10, 9, 10), "signup"), sent, acts("sent by a server", at(10, 9, 10), "signup"),
 	})
+	// A server's events of the very moment they came, which know no session.
+	var atOnce []testutil.Event
+	for range 12 {
+		e := acts("page", at(10, 9, 0), "greeted")
+		e.SessionID = uuid.Nil.String()
+		atOnce = append(atOnce, e)
+	}
+	insert(t, ch, id, atOnce)
 	got := map[string]*ideasv1.Journey{}
 	for _, j := range shows(ch).everybody(t, id, reaches(does("signup")), at(30, 12, 0)) {
 		got[who(j)] = j
@@ -440,15 +462,21 @@ func TestWhoComesFirst(t *testing.T) {
 	id := project(t, ch, slices.Concat(
 		came("team", 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12),
 		came("second week's first day", 5, 12), came("second week's last", 6, 19), came("the day before it", 7, 13), came("the day after it", 8, 22),
-		came("next day", 20, 21),
-		[]testutil.Event{sees("only landed", at(10, 9, 0), "/"), sees("only landed", at(17, 9, 0), "/")},
+		came("next day", 20, 21), came("second week and the fourth", 4, 13, 27), came("second week's first hour", 3),
+		[]testutil.Event{
+			sees("second week's first hour", at(10, 8, 0), "/"), sees("second week's first hour", at(10, 9, 59), "/"),
+			sees("only landed", at(10, 9, 0), "/"), sees("only landed", at(17, 9, 0), "/"),
+		},
 	))
 	s := shows(ch)
 	var got []string
 	for _, j := range s.everybody(t, id, comesBack(), at(30, 12, 0)) {
 		got = append(got, who(j))
 	}
-	want := []string{"second week's last", "second week's first day", "team", "next day", "the day after it", "the day before it", "only landed"}
+	want := []string{
+		"second week's last", "second week's first day", "second week and the fourth", "second week's first hour", "team",
+		"next day", "the day after it", "the day before it", "only landed",
+	}
 	if !slices.Equal(got, want) {
 		t.Errorf("they come as %q, want %q", got, want)
 	}
@@ -457,7 +485,11 @@ func TestWhoComesFirst(t *testing.T) {
 	for _, j := range s.everybody(t, id, reaches(does("product_viewed")), at(30, 12, 0)) {
 		got = append(got, who(j))
 	}
-	if want := []string{"next day", "the day after it", "the day before it", "second week's last", "second week's first day", "team"}; !slices.Equal(got, want) {
+	want = []string{
+		"next day", "the day after it", "the day before it", "second week's last", "second week's first day", "second week and the fourth",
+		"second week's first hour", "team",
+	}
+	if !slices.Equal(got, want) {
 		t.Errorf("those who did an event come as %q, want the newest first, %q", got, want)
 	}
 }
@@ -473,14 +505,21 @@ func TestJourneysBesideOthers(t *testing.T) {
 		return events
 	}
 	var events []testutil.Event
-	for i := range 12 {
+	for i := range 30 {
 		other := fmt.Sprint("other", i)
 		events = append(events, visit(other, at(20+i%4, 9, i), "tour_seen")...)
 		// Neither counts as what they did on the day one looks at.
 		events = append(events, acts(other, at(20+i%4, 8, 0), "greeted"), acts(other, at(26, 9, 0), "greeted"))
 	}
-	for i := range 5 {
-		events = append(events, with(sees(fmt.Sprint("bot", i), at(24, 9, i), "/"), autoprop.PropBot, "true"))
+	// None of these saw the tour, and there are enough of each to make it something that not everybody sees.
+	for i := range 12 {
+		bot, today, longAgo := fmt.Sprint("bot", i), fmt.Sprint("today", i), fmt.Sprint("long ago", i)
+		events = append(events,
+			with(sees(bot, at(24, 9, i), "/"), autoprop.PropBot, "true"),
+			acts(today, at(25, 9, 0), "account_imported"), sees(today, at(30, 9, i), "/"), // and may still see it
+			sees(longAgo, at(-100, 9, 0), "/"), sees(longAgo, at(1, 9, i), "/"),
+			sees("a regular", at(-100, 9, 0), "/"), sees("a regular", at(5+i, 9, 0), "/"), // who is one visitor
+		)
 	}
 	events = append(events, visit("ada", at(21, 10, 0), "tour_seen", "greeted", "invite_sent")...)
 	events = append(events, sees("ada", at(28, 10, 0), "/"))
@@ -495,6 +534,22 @@ func TestJourneysBesideOthers(t *testing.T) {
 	}
 }
 
+// However many bots there are, or people who came back in another week, they don't take everybody else's place.
+func TestJourneysInACrowd(t *testing.T) {
+	ch := newClickHouse(t)
+	events := []testutil.Event{sees("ada", at(20, 9, 0), "/"), sees("ada", at(22, 9, 0), "/")}
+	for i := range mostLookedAt {
+		regular, bot := fmt.Sprint("regular", i), fmt.Sprint("bot", i)
+		events = append(events,
+			sees(regular, at(1, 9, 0), "/"), sees(regular, at(29, 9, 0), "/"),
+			with(sees(bot, at(2, 9, 0), "/"), autoprop.PropBot, "true"), with(sees(bot, at(29, 9, 0), "/"), autoprop.PropBot, "true"))
+	}
+	got := shows(ch).everybody(t, project(t, ch, events), comesBack(), at(30, 12, 0))
+	if len(got) != mostShown || who(got[0]) != "ada" {
+		t.Errorf("there are %d people, want %d with ada first: %v", len(got), mostShown, got)
+	}
+}
+
 func TestPagesOfJourneys(t *testing.T) {
 	ch := newClickHouse(t)
 	now := at(30, 12, 0)
@@ -503,6 +558,8 @@ func TestPagesOfJourneys(t *testing.T) {
 		who, came := fmt.Sprint("visitor ", i), at(15, 9, 59-i)
 		events = append(events, sees(who, came, "/"), acts(who, came.Add(10*time.Second), "product_viewed"), sees(who, came.Add(8*day), "/"))
 	}
+	// Their second week begins after the first page was asked for, though within its second.
+	events = append(events, sees("visitor late", now.Add(-7*day), "/"), sees("visitor late", now.Add(100*time.Millisecond), "/"))
 	id := project(t, ch, events)
 	// A deleted person, whose events are still there.
 	if err := ch.Exec(t.Context(), "insert into profiles (project_id, id, external_id, properties, is_deleted) values (?, 'gone', 'visitor 2', '{}', 1)", id); err != nil {
@@ -531,8 +588,11 @@ func TestPagesOfJourneys(t *testing.T) {
 	if second, _ := page(3, token, now.Add(2*time.Hour)); !slices.Equal(second, []string{"5", "6", "7"}) {
 		t.Errorf("the second page has %q two hours later, want 5 to 7, as the list was", second)
 	}
-	if late, _ := page(3, token, now.Add(25*time.Hour)); !slices.Equal(late, []string{"4", "5", "6"}) {
-		t.Errorf("the second page has %q a day later, want 4 to 6, as the list is by then", late)
+	if late, _ := page(3, token, now.Add(25*time.Hour)); !slices.Equal(late, []string{"3", "4", "5"}) {
+		t.Errorf("the second page has %q a day later, want 3 to 5, as the list is by then", late)
+	}
+	if got, next := page(1, fmt.Sprintf("%d_3", now.Add(time.Hour).Unix()), now); !slices.Equal(got, []string{"3"}) || next != fmt.Sprintf("%d_4", now.Unix()) {
+		t.Errorf("a token from the future leads to %q and %q, want 3 and the list as it is now", got, next)
 	}
 	if all, end := page(40, "", now); len(all) != 39 || end != "" {
 		t.Errorf("there are %d people and the token %q, want 39 of the first 40, and no more", len(all), end)

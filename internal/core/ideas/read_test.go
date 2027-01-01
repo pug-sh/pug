@@ -360,6 +360,11 @@ func TestReadVisitsThatOpenAPage(t *testing.T) {
 			want:   []string{"10 09:00"},
 		},
 		{
+			name: "landing on it as an app opens isn't either",
+			did:  []testutil.Event{acts("ada", at(10, 9, 0), "app_open"), sees("ada", at(10, 9, 1), "/pricing")},
+			want: []string{"10 09:00"},
+		},
+		{
 			name:   "opening it again is, however often the landing is stored",
 			did:    []testutil.Event{sees("ada", at(10, 9, 0), "/pricing"), sees("ada", at(10, 9, 6), "/pricing")},
 			copies: mostCopies - 1,

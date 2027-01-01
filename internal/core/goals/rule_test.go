@@ -313,7 +313,7 @@ func TestComesByItself(t *testing.T) {
 	ch := newClickHouse(t)
 	want := []string{
 		"heartbeat", "video_heartbeat", "user_engagement", "pageEngaged", "foreground_time", "app_background", "active_time", "time-spent", "session_start",
-		"sessionEnded", "pageview", "PageViewed", "Screen_Views",
+		"sessionEnded", "pageview", "PageViewed", "Screen_Views", "$session_start", "_page_view_",
 	}
 	kinds := append([]string{
 		"invite_sent", "pricing_page_viewed", "session_booked", "workout_session_started", "background_changed", "remove_background",

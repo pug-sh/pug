@@ -217,6 +217,7 @@ func TestEventFor(t *testing.T) {
 			Property: &property, Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: &value, Source: custom.Enum(),
 		})
 	}
+	long := "/" + strings.Repeat("a", 1023)
 	for _, c := range []struct {
 		name                  string
 		kind, property, value string
@@ -225,6 +226,7 @@ func TestEventFor(t *testing.T) {
 		{"a page", "page_view", "$pathname", "/pricing", page("/pricing", "/pricing/")},
 		{"a page as its path ends with a slash", "page_view", "$pathname", "/pricing/", page("/pricing", "/pricing/")},
 		{"the home page", "page_view", "$pathname", "/", page("/")},
+		{"a page whose path is as long as a filter's value can be", "page_view", "$pathname", long, page(long)},
 		{"a button", "click", "text", "Start free", with("click", "text", "Start free")},
 		{"a screen", "screen_view", "screenName", "Home", with("screen_view", "screenName", "Home")},
 		{"any other event", "invite_sent", "", "", commonv1.EventFilter_builder{Kind: proto.String("invite_sent")}.Build()},

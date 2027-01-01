@@ -54,7 +54,7 @@ func told(steps []*ideasv1.Step) []string {
 }
 
 func TestTell(t *testing.T) {
-	landing := named("page_view", "/")
+	landing := named("page_view", "/guide")
 	// Of 100 people so many did each.
 	crowd := func(did map[thing]int) habits { return habits{people: 100, did: did} }
 	for _, c := range []struct {
@@ -178,6 +178,12 @@ func TestTell(t *testing.T) {
 			want:    []string{"product_viewed", "order_summary"},
 		},
 		{
+			name:    "only as often as before the outcome, which can be the same again",
+			did:     []moment{done(10, "add_to_cart"), done(100, "add_to_cart"), done(120, "add_to_cart")},
+			reached: 100,
+			want:    []string{"add_to_cart"},
+		},
+		{
 			name: "nothing that the outcome came with",
 			did: []moment{
 				done(10, "add_to_cart"), done(99, "click", "Pay"), done(99.2, "page_view", "/paying"), done(99.9, "payment_succeeded"),
@@ -193,7 +199,7 @@ func TestTell(t *testing.T) {
 		},
 		{
 			name: "neither the landing nor the home page",
-			did:  []moment{done(0, "page_view", "/"), done(5, "page_view", "/docs"), done(10, "page_view", "/")},
+			did:  []moment{done(0, "page_view", "/guide"), done(5, "page_view", "/docs"), done(10, "page_view", "/"), done(15, "page_view", "/guide")},
 			want: []string{"page_view /docs /docs/"},
 		},
 		{
