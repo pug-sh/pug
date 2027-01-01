@@ -1,11 +1,9 @@
 # Events through the customer's own site or domain
 
-Status: the header, a project's list of proxies, the check, and the job with its emails are built.
-`internal/visitor`, `internal/core/endpoints`, `dashboard.endpoints.v1.EndpointsService`,
+Status: built, apart from the proxies themselves (`pug-sh/proxy`). It is in `internal/visitor`,
+`internal/core/endpoints`, `dashboard.endpoints.v1.EndpointsService`,
 `public.endpoint.v1.EndpointService`, `internal/app/server/sdkfiles`, `pug cron endpoints`, and
-`ProxiedInterceptor` in `internal/app/server/rpc`. So are names on the customer's domain, as far as
-somebody asks for it: entering, checking and deleting one. Not yet: the job's part for names, and the
-proxies themselves (`pug-sh/proxy`).
+`ProxiedInterceptor` in `internal/app/server/rpc`.
 
 A shop at www.example.com can run a small proxy at `www.example.com/data` that passes the browser
 SDK's calls on to pug. Or it can have pug answer at a name such as `data.example.com`, which takes a
@@ -206,6 +204,10 @@ call looks like one at its own address, apart from the host. Cloudflare says who
 is no header to believe. Whatever is in front of pug has to let all hosts through on the SDKs' paths, and
 should let them through on no other.
 
+A browser may send a name the cookies that the site has set for its whole domain, its sign-in among them.
+Pug reads none of them. Whoever runs it for other people's sites should have Cloudflare remove the `Cookie`
+header from every request, with a transform rule in the zone, so that they never get to the server.
+
 It takes three settings: `PUG_NAMES_DOMAIN`, a domain at Cloudflare that is there for nothing else,
 `PUG_NAMES_CLOUDFLARE_ZONE_ID`, and `PUG_NAMES_CLOUDFLARE_API_TOKEN` with the right to edit that zone's
 certificates. A server with none of them has no names: `ListResponse.names_enabled` is false, and
@@ -236,10 +238,11 @@ name up.
 | the right record, and Cloudflare has no certificate yet | `CERTIFICATE` |
 | the same, and a `CAA` record of the domain forbids one | `CAA` |
 | the right record, and Cloudflare doesn't take the name | `NAME_REFUSED` |
-| a certificate, and a wrong answer or none | as for a proxy |
+| the right record and a certificate, and a wrong answer or none | `INTERNAL`, since that is pug's own fault |
+| the same, where the customer's own Cloudflare proxy hides the record | as for a proxy, since it may be that one's fault |
 
-With the right record and no right answer yet, the state is `SECURING`. That takes a few minutes. Once pug
-has seen the right record, Cloudflare's proxy may be on.
+With the right record and no right answer yet, the state is `SECURING`. That takes a few minutes, in which
+`INTERNAL` can come up for a moment. Once pug has seen the right record, Cloudflare's proxy may be on.
 
 Pug asks Cloudflare about a name at most once in 30 seconds. A check in between still looks at the record and
 calls pug by the name, so it sees at once when the name works. If it doesn't, the problem is what Cloudflare
@@ -271,10 +274,39 @@ Cloudflare deletes a name only if somebody deleted it here, which `drop_time` sa
 of the org has it. That `endpoints` has no row for a name is no reason. Otherwise one mistake in that table
 would take down every customer's name at once.
 
-A delete has Cloudflare do so right away. If that fails, takes more than 10 seconds or comes too soon after
-the last question, the endpoint is gone all the same, and the row stays with its `drop_time`. When a whole
-project is deleted, its names stay at Cloudflare. The job will see to both, and it can't yet: until then,
-don't set the three settings where people can delete their data.
+A delete in Settings has Cloudflare do so right away. If that fails, takes more than 10 seconds or comes too
+soon after the last question, the endpoint is gone all the same, and the row stays with its `drop_time`.
+Deleting a project only sets `drop_time` for its names, in the transaction that hides it. The job does the
+rest: each pass begins with the rows that have a `drop_time`, and takes 30 seconds at most for them, so that
+proxies don't wait while Cloudflare hangs.
+
+So the name of an erased project, or of an erased org, stays in `edge_names` until Cloudflare has confirmed
+that it deleted it. That takes until the next pass, and longer only while Cloudflare fails. Nothing else of
+the customer is in that table.
+
+**Pug gives a name up** once it has failed for 30 days, its record is wrong, and no event has come by it in
+that time. Somebody whose domain is at Cloudflare too may have moved the record and still have the name lead
+to pug. The job sets `drop_time`, and the next pass has Cloudflare delete the name. It stays in Settings, and
+once its record is right again, the next check sets it up again. Events count, because a domain can answer
+pug otherwise than it answers the site's visitors.
+
+### What the job does for names
+
+With the three settings, `pug cron endpoints` checks names as well, as Settings' button does, and emails the
+same people about them at the same times. It differs from proxies in this:
+
+- **Nobody is emailed about `CERTIFICATE` and `INTERNAL`.** Only pug can do anything about them, or Cloudflare
+  for it. Such a name is checked in every pass, however long it takes, and each time the job logs a warning
+  with the endpoint's ID: "a name's record is right, and the name doesn't lead to pug yet". A few in a row are
+  a name that is being set up. An hour of them for one endpoint is worth an alert.
+- **Names and proxies count apart** when the job asks whether the fault is pug's own, since they come to pug by
+  different ways.
+- **When DNS doesn't answer,** a name has no record as far as pug can tell. Three such checks in a row are
+  needed before anybody hears of it, as for a proxy that doesn't answer.
+- **When Cloudflare's API fails,** nothing is noted about the name, and the run ends with an error. If nothing
+  else failed, the run still counts for `ListResponse.regular_checks`, since proxies were checked as promised.
+- **No answer by a name may set a cookie,** because the customer's site would then have one of pug's. If one
+  does, the check logs an error. It doesn't while the customer's own proxy is on, which may set its own.
 
 ## When an address fails
 

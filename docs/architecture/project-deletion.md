@@ -54,7 +54,7 @@ Phase 1 fixed the second and third. The first and fourth wait for phase 2.
 | `goals` | what the project wants visitors to do | job, last step | cascade from `projects` |
 | `saved_events` | names for events that mean the same | job, last step | cascade from `projects` |
 | `endpoints` | its proxies on the customer's own site, and its names on their domain | job, last step | cascade from `projects` |
-| `edge_names` | each name that Cloudflare may have for pug, whoever's it is | not yet | the job that will drop those of deleted projects is still missing ([own-domain.md](own-domain.md), "What Cloudflare has") |
+| `edge_names` | each name that Cloudflare may have for pug, whoever's it is | request, then `pug cron endpoints` | the request marks the project's names. A row goes once Cloudflare has deleted the name, mostly within five minutes ([own-domain.md](own-domain.md), "What Cloudflare has") |
 | `ideas` | why the project's people think visitors do it, and what the tests found | job, last step | cascade from `projects` |
 | `week_summaries` | how its weeks went, with copies of its notes | job, last step | cascade from `projects` |
 | `alert_emails` | alert emails about its notes and weeks, sent or waiting | job, last step | cascade from `annotations` or `week_summaries` |
@@ -138,8 +138,10 @@ transaction.
    hard delete did the same.
 2. Insert the `project_deletions` row as `pending`.
 3. Delete the project's API keys, share links and campaigns.
-4. Clear `fcm_service_json`.
-5. Set `projects.deletion_time` to now.
+4. Mark its names on the customer's domain in `edge_names`, for Cloudflare to
+   delete them.
+5. Clear `fcm_service_json`.
+6. Set `projects.deletion_time` to now.
 
 After the transaction it drops the keys from the Redis cache, as the old delete
 did. It does so even when the commit reports an error, because the commit may
