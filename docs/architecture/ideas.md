@@ -319,9 +319,10 @@ or more did within a year and at most 8 in 10, if somebody still did in the last
 app's screens aren't among them, as with the suggestions for goals. It leaves out:
 
 - **What nobody can be asked to do** (`askable`, `unasked`). That is what isn't told of somebody's day
-  either, such as signing in and a cookie banner's buttons. Beside that it is what others do, what went
-  wrong or was called off or undone, and buttons that mean something only where they stand, such as
-  "Save". Names say most of that, and only English ones, so some of it gets through.
+  either, such as signing in, a cookie banner's buttons, and a push or anything else that came while they
+  were away. Beside that it is what others do, what went wrong or was called off or undone, and buttons that
+  mean something only where they stand, such as "Save". Names say most of that, and only English ones, so
+  some of it gets through.
 - **What the project has as an idea of its own** for this outcome, since that is tested every night.
 - **Another name for the goal**, such as the button that somebody presses to sign up, or for something
   that is tried already. Two things are one when 9 in 10 of those who did either did both. The event
