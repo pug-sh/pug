@@ -130,6 +130,11 @@ func TestHowLongTheyWaited(t *testing.T) {
 		return append(out, click(until))
 	}
 	after := func(last uint32) []uint32 { return append(slices.Repeat([]uint32{second}, 10), last) }
+	var many []step
+	for i := range uint32(mostSteps) {
+		many = append(many, click(i*second))
+	}
+	many = slices.Clip(many)
 	tests := []struct {
 		name  string
 		until uint32
@@ -143,6 +148,9 @@ func TestHowLongTheyWaited(t *testing.T) {
 		{"since the last step, not the last push", hour, []step{click(0), click(minute).passive(), click(9*minute, 0).passive()}, []uint32{hour}, []uint32{9 * minute}},
 		{"the longest of several in one state", 5*minute + second, then(5 * minute), after(5*minute - 11*second), nil},
 		{"also when it is the last", hour, then(5 * minute), after(55 * minute), nil},
+		{"until the end, when as many are read as they took", hour, many, append(slices.Repeat([]uint32{second}, 15), hour-(mostSteps-1)*second), nil},
+		{"not until the end when they took more, which don't count", hour, append(many, click((mostSteps-1)*second+300, 1).passive(),
+			click(mostSteps*second, 0), click(mostSteps*second+minute, 0).passive()), slices.Repeat([]uint32{second}, 16), []uint32{300}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

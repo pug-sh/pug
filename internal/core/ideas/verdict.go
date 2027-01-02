@@ -391,7 +391,7 @@ func (c crowd) pace(did float64, until time.Time) pace {
 // likely is what n who did an idea and the others would say if they reached the outcome as often as everybody. At most so
 // many are read of those who did it and reached it, and as many of those who didn't.
 func (p pace) likely(n, most float64) cells {
-	share, _ := p.came.share(p.rates)
+	share, _ := p.came.share(side{1, 1}, p.rates)
 	did := side{n * share, n * (1 - share)}
 	return cells{
 		of:     []cell{{did: side{min(most, did.reached), min(most, did.not)}, others: p.came, squares: p.came, sure: enoughOthers}},

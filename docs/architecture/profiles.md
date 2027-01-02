@@ -50,10 +50,10 @@ Reads serve *persons*, not just profile rows. An app that never calls `identify`
 **`Profile.activity` semantics.**
 
 - `activity` is omitted (`nil`) when the profile has no recorded events in ClickHouse (`total_events == 0`).
-- `first_seen`, `total_events`, and `sessions` come from aggregate states over all events for the resolved identity set.
+- `first_seen` and `total_events` come from aggregate states over all events for the resolved identity set, and `sessions` from the sessions that have an active event.
 - `last_seen` is the time of the person's last active event, and `last_passive_event_time` that of their last [passive](ingestion.md#passive-events) one, such as a push that arrived. Each is unset for a person who has no such event: somebody who only ever got pushes was never seen.
   - They come from `last_active_state` and `last_passive_state`, which the view keeps per distinct ID since migration 025, with `active_sessions_state`, the sessions that have an active event (`chq.ActiveStates`).
-  - `last_seen_state` goes on holding the time of the last event of any kind. Retention goes by it, and so does a server of an older version.
+  - `last_seen_state` goes on holding the time of the last event of any kind, and `sessions_state` every session. Retention goes by the first, and a server of an older version reads both.
   - How migration 026 told the events of before apart is in [clickhouse.md](clickhouse.md#clickhouse-materialized-views).
 - `pageviews` is derived as `sum(kind = 'page_view')` in the ClickHouse rollup.
 - `browser`, `browser_version`, `os`, `os_version` and `device` are the person's last known client, and `country`, `region` and `city` their last known place. Each of the two comes whole from the latest event that names any of its values, over all the person's distinct IDs. An event sent by a server usually names neither, so it changes neither, and what they show doesn't have to be from the event at `last_seen`.
@@ -66,6 +66,8 @@ Reads serve *persons*, not just profile rows. An app that never calls `identify`
 
 - `shared.activity.v1.ActivityService.GetProfileSessions` lists a profile's sessions, one row per `session_id` aggregated in ClickHouse (`internal/core/events/sessions.go`) over the same resolved identity set the summary uses. Keyset-paginated with a sort-bound cursor (start / duration / event count, always descending); a token replayed under another sort is rejected rather than silently seeking on the wrong column.
 - It exists because the dashboard used to group one page of `GetActivityFeed` client-side: past 200 events the oldest sessions vanished and the one on the page boundary rendered a truncated start, duration and count with nothing marking it as partial.
+- [Passive](ingestion.md#passive-events) events are in none of them: the list and the count leave them out, and the events page still has them.
+- **An AI assistant's session** has `assistant` set: each active event in it is one of an MCP server's, so its kind starts with `mcp_`. It happens without a browser, so there is no device to show. Its `name` is what the assistant calls itself, the newest `clientName` that isn't empty. A second query reads it, for the page's assistants only, since it is in `custom_properties`, a wide column. If that fails, the list goes out without the names. Where a site hands its visit's session id on to its MCP server, the session has other events too and stays a visit.
 - `activity.sessions` (the count) and this list are separate queries and can differ in two bounded ways: the count is `uniq(session_id)` (approximate above ~65k), and with `include_bots` false the count excludes bot rows row-level while the list drops a session with *any* tagged event whole (see [bot-detection.md](bot-detection.md)). `include_bots` true (what the dashboard's profile pages send) closes the second gap; the `uniq` approximation remains either way.
 - Every page aggregates the profile's history over the optional `time_range` (its whole history when omitted). Only promoted columns are read, never `auto_properties`, but unlike `GetProfileStats` it groups per session, so it carries `WithSpillThreshold` to degrade to a spilling query rather than hit the memory limit on a heavy profile.
 

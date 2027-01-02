@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoregistry"
 	"google.golang.org/protobuf/types/known/durationpb"
 
+	"github.com/pug-sh/pug/internal/autoprop"
 	commoneventsv1 "github.com/pug-sh/pug/internal/gen/proto/common/events/v1"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	"github.com/pug-sh/pug/internal/wellknown"
@@ -87,30 +88,49 @@ func TestStandard(t *testing.T) {
 
 func TestNewEvent(t *testing.T) {
 	at := time.Date(2026, time.December, 30, 23, 59, 59, 123456000, time.UTC)
-	e, err := newEvent(eventID("signup", "c1"), "c1", "signup", at, props{"method": text("email")})
+	session := uuid.NewString()
+	e, err := newEvent(eventID("signup", "c1"), "c1", session, "signup", at, props{"method": text("email")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e.GetDistinctId() != "c1" || e.GetKind() != "signup" || !e.GetOccurTime().AsTime().Equal(at) || e.GetCustomProperties()["method"].GetStringValue() != "email" {
+	if e.GetDistinctId() != "c1" || e.GetSessionId() != session || e.GetKind() != "signup" || !e.GetOccurTime().AsTime().Equal(at) ||
+		e.GetCustomProperties()["method"].GetStringValue() != "email" {
 		t.Errorf("got %v", e)
 	}
 	if auto := e.GetAutoProperties(); auto["$lib"].GetStringValue() != "pug" || auto["$platform"].GetStringValue() != "server" || len(auto) != 2 {
 		t.Errorf("automatic properties = %v", auto)
 	}
 	for name, broken := range map[string]func() error{
-		"no person": func() error { _, err := newEvent(uuid.New(), "", "signup", at, nil); return err },
+		"no person":  func() error { _, err := newEvent(uuid.New(), "", session, "signup", at, nil); return err },
+		"no session": func() error { _, err := newEvent(uuid.New(), "c1", "", "signup", at, nil); return err },
 		"a crawler's id": func() error {
-			_, err := newEvent(uuid.New(), "crawler-a", "signup", at, nil)
+			_, err := newEvent(uuid.New(), "crawler-a", session, "signup", at, nil)
 			return err
 		},
-		"no kind": func() error { _, err := newEvent(uuid.New(), "c1", "", at, nil); return err },
+		"no kind": func() error { _, err := newEvent(uuid.New(), "c1", session, "", at, nil); return err },
 		"a value that is too long": func() error {
-			_, err := newEvent(uuid.New(), "c1", "signup", at, props{"method": text(strings.Repeat("a", 1025))})
+			_, err := newEvent(uuid.New(), "c1", session, "signup", at, props{"method": text(strings.Repeat("a", 1025))})
 			return err
 		},
 	} {
 		if broken() == nil {
 			t.Errorf("an event with %s was built", name)
+		}
+	}
+}
+
+// Some of it reaches people who may not be there, and only pug knows: their kind doesn't say so.
+func TestNewEventOfSomebodyAway(t *testing.T) {
+	for kind, away := range map[string]bool{
+		"first_event_received": true, "free_events_used_up": true, "project_went_quiet": true, "workspace_role_changed": true,
+		"signup": false, "workspace_joined": false, "mcp_tool_called": false,
+	} {
+		e, err := newEvent(uuid.New(), "c1", uuid.NewString(), kind, day(1), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if mark, marked := e.GetAutoProperties()[autoprop.PropPassive]; marked != away || mark.GetBoolValue() != away {
+			t.Errorf("%s has the mark %v, want one: %t", kind, mark, away)
 		}
 	}
 }

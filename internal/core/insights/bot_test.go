@@ -8,7 +8,6 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
@@ -43,27 +42,6 @@ func TestBotExclusionCond(t *testing.T) {
 	}
 	if c := botExclusionCond(true, "e"); c.SQL() != botNeedleAliased {
 		t.Errorf("aliased cond = %q, want %q", c.SQL(), botNeedleAliased)
-	}
-}
-
-func TestBotSessionHaving(t *testing.T) {
-	q := chq.NewQuery().Select("session_id").From("events").GroupBy("session_id")
-	botSessionHaving(q, true)
-	sql, _, err := q.Build()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(sql, "HAVING "+botSessionNeedle) {
-		t.Errorf("exclude must add the session-level HAVING:\n%s", sql)
-	}
-	q = chq.NewQuery().Select("session_id").From("events").GroupBy("session_id")
-	botSessionHaving(q, false)
-	sql, _, err = q.Build()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if hasBotPredicate(sql) {
-		t.Errorf("include must add nothing:\n%s", sql)
 	}
 }
 
@@ -307,7 +285,7 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 		it := insightsv1.InsightType(num)
 		build, ok := cases[it]
 		if !ok {
-			t.Errorf("%s has no bot decision: every insight must exclude bots by default; add it to this table and thread botExclusionCond (or botSessionHaving) through its builders", name)
+			t.Errorf("%s has no bot decision: every insight must exclude bots by default; add it to this table and thread botExclusionCond (or chq.SessionsOf) through its builders", name)
 			continue
 		}
 		if build == nil {

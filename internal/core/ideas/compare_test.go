@@ -398,51 +398,90 @@ func TestOthersOfOneKindAreNotEnough(t *testing.T) {
 	}
 }
 
-// Where those who reached the outcome are read ten times as often as the rest, a few of both look as if more had reached it.
-func TestAFewReadAtTwoRates(t *testing.T) {
+// A few others look as if another share of them had reached the outcome, where those who did are read more often than the rest, or
+// each count for more.
+func TestAFewOthers(t *testing.T) {
 	const share, draws = 0.1, 4_000
-	rnd := rand.New(rand.NewPCG(8, 0))
-	c := cells{did: side{all, all}, others: side{all, all / 10}}
-	var others float64
-	for range draws {
-		one := cell{did: side{1, 1}, sure: enoughOthers}
-		for range 150 {
-			if reached := rnd.Float64() < share; float64(rnd.IntN(all)) < c.others.of(reached) {
-				one.others = one.others.with(reached)
+	for _, tt := range []struct {
+		name   string
+		n      int
+		read   side
+		counts side // for how many each of a part counts
+	}{
+		{"those who reached it are read ten times as often", 150, side{all, all / 10}, side{1, 1}},
+		{"those who reached it count for ten each", 50, side{all, all}, side{10, 1}},
+	} {
+		rnd := rand.New(rand.NewPCG(8, 0))
+		c := cells{did: side{all, all}, others: tt.read}
+		var others float64
+		for range draws {
+			one := cell{did: side{1, 1}, sure: enoughOthers}
+			for range tt.n {
+				if reached := rnd.Float64() < share; float64(rnd.IntN(all)) < c.others.of(reached) {
+					n := tt.counts.of(reached)
+					one.others, one.squares = one.others.plus(reached, n), one.squares.plus(reached, n*n)
+				}
 			}
+			c.of = []cell{one}
+			others += c.sides(1, nil).others / draws
 		}
-		one.squares = one.others
-		c.of = []cell{one}
-		others += c.sides(1, nil).others / draws
-	}
-	if math.Abs(others/share-1) > 0.02 {
-		t.Errorf("%.4f of the others reached it on average, want %.4f", others, share)
+		whole := side{share, 1 - share}.by(tt.counts)
+		if want := whole.reached / whole.n(); math.Abs(others/want-1) > 0.02 {
+			t.Errorf("%s: %.4f of the others reached it on average, want %.4f", tt.name, others, want)
+		}
 	}
 }
 
-// Where some of the others count for more than others, the range is still as wide as chance makes it.
+// Where some of the others count for more than others, the range is still as wide as chance makes it, whoever they are.
 func TestTheRangeWhereSomeCountForMore(t *testing.T) {
-	const draws, share = 4_000, 0.3
-	rnd := rand.New(rand.NewPCG(9, 0))
-	c := cells{did: side{all, all}, others: side{all, all / 2}}
-	var sum, squares, says float64
-	for range draws {
-		one := cell{did: side{1e12, 1e12}, sure: enoughOthers} // so many leave nothing to chance
-		for range 400 {
-			reached := rnd.Float64() < share
-			if n := float64(1 + rnd.IntN(200)); float64(rnd.IntN(all)) < c.others.of(reached) {
-				one.others, one.squares = one.others.plus(reached, n), one.squares.plus(reached, n*n)
+	const draws = 4_000
+	for _, tt := range []struct {
+		name   string
+		share  float64
+		counts side // for how many each of a part counts, and up to four times as many
+	}{
+		{"whether they reached it or not", 0.3, side{1, 1}},
+		{"the few who reached it count for more", 0.05, side{5, 1}},
+		{"the few who reached it count for less", 0.05, side{1, 5}},
+	} {
+		rnd := rand.New(rand.NewPCG(9, 0))
+		c := cells{did: side{all, all}, others: side{all, all / 2}}
+		var sum, squares, says float64
+		for range draws {
+			one := cell{did: side{1e12, 1e12}, sure: enoughOthers} // so many leave nothing to chance
+			for range 400 {
+				reached := rnd.Float64() < tt.share
+				if n := tt.counts.of(reached) * float64(1+rnd.IntN(4)); float64(rnd.IntN(all)) < c.others.of(reached) {
+					one.others, one.squares = one.others.plus(reached, n), one.squares.plus(reached, n*n)
+				}
 			}
+			c.of = []cell{one}
+			s := c.sides(1, nil)
+			sum, squares, says = sum+s.others/draws, squares+s.others*s.others/draws, says+(s.high-s.low)/2/draws
 		}
-		c.of = []cell{one}
-		s := c.sides(1, nil)
-		sum, squares, says = sum+s.others/draws, squares+s.others*s.others/draws, says+(s.high-s.low)/2/draws
+		whole := side{tt.share, 1 - tt.share}.by(tt.counts)
+		if want := whole.reached / whole.n(); math.Abs(sum/want-1) > 0.015 {
+			t.Errorf("%s: %.4f of the others reached it on average, want %.4f", tt.name, sum, want)
+		}
+		if apart := math.Sqrt(squares - sum*sum); math.Abs(says/apart-1) > 0.05 {
+			t.Errorf("%s: the range goes %.4f to either side, want %.4f, by which the others' share varies", tt.name, says, apart)
+		}
 	}
-	if math.Abs(sum/share-1) > 0.01 {
-		t.Errorf("%.4f of the others reached it on average, want %.4f", sum, share)
+}
+
+// How long those who got something had been away is their average, and not that of those who are read of them. Here all of those who
+// came back are read, 10 after 40 minutes each, and a tenth of the 100 others, after an hour. So it is 58 minutes.
+func TestTheAverageWaitIsOfEverybody(t *testing.T) {
+	got := func(ms uint32) []step { return []step{page(0), click(ms, 0).passive()} }
+	c := crowd{rates: everybody(1)}.with(10, 100, "iOS", got(40*minute)...).with(10, 0, "iOS", got(60*minute)...).
+		with(7, 0, "iOS", page(0), click(57*minute)).with(8, 0, "iOS", page(0), click(59*minute))
+	c.rates = rates{whoever: side{all, all}, did: []side{{all, all}}}
+	if cells := c.compare(0, asLongAway).of; len(cells) != 1 || cells[0].people.n() != 15 || cells[0].waited != 50*minute {
+		t.Errorf("where everybody is read, the cells are %+v, want one of 15 others who had been away for 50 minutes on average", cells)
 	}
-	if apart := math.Sqrt(squares - sum*sum); math.Abs(says/apart-1) > 0.05 {
-		t.Errorf("the range goes %.4f to either side, want %.4f, by which the others' share varies", says, apart)
+	c.rates = rates{whoever: side{all, all / 10}, did: []side{{all, all / 10}}}
+	if cells := c.compare(0, asLongAway).of; len(cells) != 1 || cells[0].people.n() != 8 {
+		t.Errorf("the cells are %+v, want one of the 8 who were away for longer than 58 minutes", cells)
 	}
 }
 

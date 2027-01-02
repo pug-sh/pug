@@ -73,6 +73,51 @@ func chartSays(ctx context.Context, t *testing.T, e *insights.Executor, project 
 	return resp.GetSegmentation().GetTotal()
 }
 
+// Passive events are in no visit, so they change nothing about what is usual, whether they come before a visit, during one, after
+// it or at night, when nobody is there.
+func TestIntegration_UsualRangeWithoutPassiveEvents(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	ch := testutil.SetupClickHouse(t)
+	from, to := utc(3, 18, 0, 0), utc(3, 18, 15, 20)
+	later := insights.TimeWindow{From: utc(3, 19, 0, 0), To: utc(4, 30, 0, 0)}
+	seedVisits(ctx, t, ch, "without", later)
+	seedVisits(ctx, t, ch, "with", later)
+	if err := ch.Conn.Exec(ctx, `
+		INSERT INTO events (event_id, project_id, distinct_id, kind, session_id, occur_time, country, bot)
+		SELECT generateUUIDv4(1), 'with', visitor, 'notification_received', push.1, push.2, 'DE', bot
+		FROM (
+			SELECT any(distinct_id) AS visitor, any(bot) AS bot, min(occur_time) AS began, arrayJoin([
+				(session_id, began - INTERVAL 70 MINUTE), (session_id, began + INTERVAL 1 MINUTE), (session_id, max(occur_time) + INTERVAL 20 MINUTE),
+				(generateUUIDv4(2), toDateTime64(toStartOfDay(began, 'UTC'), 3, 'UTC') + INTERVAL 3 HOUR)
+			]) AS push
+			FROM events WHERE project_id = 'without' AND cityHash64(session_id) % 3 = 0 GROUP BY session_id
+		)`); err != nil {
+		t.Fatal(err)
+	}
+
+	spec := insightsv1.InsightQuerySpec_builder{
+		Session: insightsv1.SessionQuery_builder{Metric: insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum()}.Build(),
+	}.Build()
+	ask := func(project string) *insightsv1.UsualRangeResult {
+		t.Helper()
+		resp, err := insights.ExecuteQuery(ctx, insights.NewExecutor(ch.Conn), project, usualRangeReq(spec, "UTC", from, to), to.Add(time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.GetUsualRange()
+	}
+	want := ask("without")
+	if !want.HasUsualTotal() || len(want.GetPoints()) != 16 {
+		t.Fatalf("without passive events there is no usual range: %v", want)
+	}
+	if got := ask("with"); !proto.Equal(got, want) {
+		t.Errorf("got  %v\nwant %v", got, want)
+	}
+}
+
 type hourBand struct{ low, high float64 }
 
 // chartDraws is the usual range that the chart of req's event or sessions draws by the hour over [from, to).

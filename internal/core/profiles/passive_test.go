@@ -79,7 +79,7 @@ func TestProfilesList_PassiveEvents(t *testing.T) {
 	// What a row says, which is the same when one person is looked up.
 	type times struct {
 		LastSeen, LastPassiveEvent, Updated string
-		Events                              int64
+		Events, Sessions                    int64
 	}
 	clock := func(at time.Time) string {
 		if at.IsZero() {
@@ -91,14 +91,14 @@ func TestProfilesList_PassiveEvents(t *testing.T) {
 		if p.Activity == nil {
 			return times{}
 		}
-		return times{clock(p.Activity.LastSeen), clock(p.Activity.LastPassiveEvent), clock(p.UpdateTime), p.Activity.TotalEvents}
+		return times{clock(p.Activity.LastSeen), clock(p.Activity.LastPassiveEvent), clock(p.UpdateTime), p.Activity.TotalEvents, p.Activity.Sessions}
 	}
 	want := map[string]times{
-		"anon-push":  {"10:20", "10:50", "10:50", 2},
-		"anon-came":  {"10:40", "10:10", "10:40", 2},
-		"anon-away":  {"never", "10:30", "10:30", 1},
-		"anon-quiet": {"10:25", "never", "10:25", 1},
-		"u-1":        {"10:35", "11:00", "11:10", 2},
+		"anon-push":  {"10:20", "10:50", "10:50", 2, 1},
+		"anon-came":  {"10:40", "10:10", "10:40", 2, 1},
+		"anon-away":  {"never", "10:30", "10:30", 1, 0},
+		"anon-quiet": {"10:25", "never", "10:25", 1, 1},
+		"u-1":        {"10:35", "11:00", "11:10", 2, 1},
 		"u-2":        {},
 	}
 	listed, err := service.List(ctx, profiles.ListParams{ProjectID: projectID, PageSize: 100})

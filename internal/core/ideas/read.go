@@ -23,13 +23,14 @@ import (
 const (
 	// settlingIn is how long everybody looks new after a project's first visitors, also those who had come before pug did.
 	settlingIn = 28 * day
-	// mostSteps is how many steps of somebody's day are read. Few take more, and one more tells little by then.
+	// mostSteps is how many steps of somebody's day count, and how many of the things that came while they were away. Few have
+	// more, and one more tells little by then.
 	mostSteps = 300
 	// mostCopies is how often an event is expected to be stored at most. An SDK can send one again, and NATS hands it over
 	// up to five times. A limit on rows leaves room for so many of each.
 	mostCopies = 10
-	// rowsAtOnce is how many rows come at once, each with somebody's steps. That is at most 30 MB, where ClickHouse would
-	// send 240.
+	// rowsAtOnce is how many rows come at once, each with somebody's steps. That is at most 30 MB, and as much again if as many
+	// things came to everybody. ClickHouse would send 240.
 	rowsAtOnce = 8192
 	// mostSQL is how long their conditions may be together. ClickHouse takes no query of more than 256 KiB, and the
 	// outcome's stands in it too.
@@ -182,7 +183,7 @@ func (q question) scan(from, until time.Time, kinds ...string) *chq.Query {
 		Where(
 			chq.Eq("e.project_id", q.projectID),
 			chq.BotFilter(false, "e"),
-			chq.RawCond("NOT (e.passive AND "+isOne(arrivalKinds)+")"),
+			chq.Or(chq.Active("e"), chq.RawCond("NOT "+isOne(arrivalKinds))),
 			chq.Gte("e.occur_time", from),
 			chq.Lt("e.occur_time", until),
 			chq.When(len(kinds) > 0, chq.In("e.kind", kinds)),
@@ -236,7 +237,7 @@ func (q question) query() *chq.Query {
 		With("steps", q.scan(q.from, last).
 			SelectExpr("toUInt64("+strings.Join(matches, " + ")+") AS matches", args...).
 			// What came while they were away is no step, so it goes along only for an idea that is about it.
-			Where(chq.RawCond("(NOT e.passive OR bitAnd(matches, ?) > 0)", uint64(passive-1)))).
+			Where(chq.Or(chq.Active("e"), chq.RawCond("bitAnd(matches, ?) > 0", uint64(passive-1))))).
 		With("arrivals", chq.NewQuery().
 			Select(
 				"s.person AS person", "s.day AS day",
@@ -378,7 +379,7 @@ func (s *Service) withoutCookies(ctx context.Context, q question) (int64, error)
 		Where(
 			chq.Eq("e.project_id", q.projectID),
 			chq.BotFilter(false, "e"),
-			chq.RawCond("NOT e.passive"),
+			chq.Active("e"),
 			chq.Gte("e.occur_time", q.from),
 			chq.Lt("e.occur_time", q.until),
 			chq.In("e.kind", arrivalKinds),
@@ -403,9 +404,14 @@ func (s *Service) arrivals(ctx context.Context, q question, r rates, most int) (
 	for i, rate := range r.ofKind {
 		read = chq.Or(read, chq.And(chq.RawCond("bitTest(did, ?)", kindBit+i), drawn(rate)))
 	}
-	// A copy of a step stands right beside it. ClickHouse works the same array out once.
-	theirs := fmt.Sprintf("arraySlice(arrayCompact(groupArraySorted(%d)((toUInt32(s.at - c.came), s.event, s.matches))), 1, %d)",
-		mostSteps*mostCopies, mostSteps)
+	// A copy of a step stands right beside it. What came takes none of the steps' places, or an idea about it would change what
+	// another one says. The step after the last that counts says until when they were there. ClickHouse works the same array
+	// out once.
+	first := func(n int, is string) string {
+		return fmt.Sprintf("arraySlice(arrayCompact(groupArraySortedIf(%d)((toUInt32(s.at - c.came), s.event, s.matches), bitAnd(s.matches, %d) %s)), 1, %d)",
+			n*mostCopies, uint64(passive), is, n)
+	}
+	theirs := "arraySort(arrayConcat(" + first(mostSteps+1, "= 0") + ", " + first(mostSteps, "> 0") + "))"
 	query := q.query().
 		With("chosen", chq.NewQuery().
 			Select("person", "day", "came", "visitor", "reached", "ends", "os", "channel",
@@ -468,7 +474,7 @@ func (s *Service) countingFrom(ctx context.Context, projectID string, now time.T
 		Where(
 			chq.Eq("e.project_id", projectID),
 			chq.BotFilter(false, "e"),
-			chq.RawCond("NOT e.passive"),
+			chq.Active("e"),
 			chq.Gte("e.occur_time", now.Add(-longest)),
 			chq.Lt("e.occur_time", now),
 			chq.In("e.kind", arrivalKinds),

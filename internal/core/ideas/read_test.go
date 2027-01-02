@@ -655,26 +655,60 @@ func TestReadVisitsOnOddDays(t *testing.T) {
 	}
 }
 
-// Only so many steps of a day are read. Copies of them don't take the others' places.
+// Only so many steps of a day are read, and as many of the things that came while somebody was away. Copies of them take nobody's
+// place, and what came takes none of the steps', or an idea about a push would change what another one says.
 func TestReadALongDay(t *testing.T) {
 	ch := newClickHouse(t)
 	var events []testutil.Event
-	for who, others := range map[string]int{"ada": mostSteps - 2, "bo": mostSteps - 1} {
-		events = append(events, sees(who, at(10, 9, 0), "/"))
-		for i := range others { // two at a time, which aren't copies of each other
-			events = append(events, acts(who, at(10, 9, 1).Add(time.Duration(i/2)*time.Second), "scrolled"))
+	many := func(n int, e func(when time.Time) testutil.Event) {
+		for i := range n { // two at a time, which aren't copies of each other
+			events = append(events, e(at(10, 9, 1).Add(time.Duration(i/2)*time.Second)))
 		}
-		events = append(events, acts(who, at(10, 10, 0), "search"))
 	}
+	scrolls := func(who string) func(time.Time) testutil.Event {
+		return func(when time.Time) testutil.Event { return acts(who, when, "scrolled") }
+	}
+	gets := func(who, about string) func(time.Time) testutil.Event {
+		return func(when time.Time) testutil.Event {
+			return with(acts(who, when, "notification_received"), "about", about)
+		}
+	}
+	for _, who := range []string{"ada", "bo", "cy", "dee", "eve"} {
+		events = append(events, sees(who, at(10, 9, 0), "/"), acts(who, at(10, 10, 0), "search"))
+	}
+	many(mostSteps-2, scrolls("ada"))
+	many(mostSteps-1, scrolls("bo"))
+	many(mostSteps-2, scrolls("cy"))
+	many(mostSteps, gets("cy", "a sale"))
+	many(mostSteps-1, gets("dee", "a sale"))
+	many(mostSteps, gets("eve", "a sale"))
+	for _, who := range []string{"dee", "eve"} {
+		events = append(events, gets(who, "an answer")(at(10, 9, 30)))
+	}
+	events = append(events, whileAway(acts("dee", at(10, 9, 20), "report_mailed"))) // no idea is about it, so it takes no place
 	id := project(t, ch, events)
 	for range 2 {
 		insert(t, ch, id, events)
 	}
-	c, _ := reads(insights.NewExecutor(ch)).see(t, id, about(does("signup"), does("search")), window{at(5, 0, 0), at(20, 0, 0)})
-	got := inWords(c, "search")
+	ideas := about(does("signup"), does("search"), does("notification_received", is("about", "an answer")))
+	c, _ := reads(insights.NewExecutor(ch)).see(t, id, ideas, window{at(5, 0, 0), at(20, 0, 0)})
+	got := inWords(c, "search", "answer")
 	slices.Sort(got)
-	if want := []string{"10 09:00", "10 09:00 search"}; !slices.Equal(got, want) {
-		t.Errorf("visits = %q, want %q: one searches as the last step that is read, the other a step later", got, want)
+	want := []string{
+		"10 09:00",               // bo searches a step later than the last that counts
+		"10 09:00 search",        // ada as the last one
+		"10 09:00 search",        // cy as well, whatever they got
+		"10 09:00 search",        // eve got the answer after as many other pushes as are read
+		"10 09:00 search answer", // dee got it as the last of those
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("visits = %q, want %q", got, want)
+	}
+	// bo was there for an hour after the last step that counts, and not for the rest of the day.
+	if want := (time.Hour - time.Minute - (mostSteps-2)/2*time.Second).Milliseconds(); !slices.ContainsFunc(c.arrivals, func(a arrival) bool {
+		return len(a.deeds) == 0 && int64(a.path[len(a.path)-1].waited) == want
+	}) {
+		t.Errorf("nobody waited for %d ms after the last step that counts", want)
 	}
 }
 
@@ -769,6 +803,11 @@ func TestReadWhoHadComeBefore(t *testing.T) {
 // Whom an idea with filters is compared with.
 func TestReadOthersOfItsKind(t *testing.T) {
 	ch := newClickHouse(t)
+	push := func(who string, t time.Time, about string) testutil.Event {
+		e := acts(who, t, "notification_received")
+		e.Custom = map[string]string{"about": about}
+		return e
+	}
 	docsTwice := sees("ada", at(10, 9, 1), "/docs")
 	id := project(t, ch, []testutil.Event{
 		sees("ada", at(10, 9, 0), "/"), docsTwice, docsTwice, sees("ada", at(10, 9, 2), "/pricing"), sees("ada", at(10, 9, 3), "/faq"),
@@ -777,14 +816,15 @@ func TestReadOthersOfItsKind(t *testing.T) {
 		sees("dee", at(13, 9, 0), "/"), sees("dee", at(13, 9, 1), "/docs"),
 		sees("eve", at(14, 9, 0), "/"), plays("eve", at(14, 9, 1), "that one"), plays("eve", at(14, 9, 2), "another one"), plays("eve", at(14, 9, 3), "this one"),
 		sees("flo", at(15, 9, 0), "/"), plays("flo", at(15, 9, 1), "another one"), acts("flo", at(15, 9, 2), "signup"), plays("flo", at(15, 9, 3), "that one"),
+		sees("gus", at(16, 9, 0), "/"), push("gus", at(16, 9, 20), "a sale"), push("gus", at(16, 9, 40), "welcome"),
 	})
 	s := reads(insights.NewExecutor(ch))
-	got, n := s.see(t, id, about(does("signup"), does("page_view", is("$pathname", "/pricing")), does("play", is("title", "this one")), does("page_view"), does("play")),
-		window{at(5, 0, 0), at(20, 0, 0)})
+	got, n := s.see(t, id, about(does("signup"), does("page_view", is("$pathname", "/pricing")), does("play", is("title", "this one")), does("page_view"), does("play"),
+		does("notification_received", is("about", "welcome"))), window{at(5, 0, 0), at(20, 0, 0)})
 	type did struct {
-		pricing, thisOne, page, play   bool
-		besidePricing, besideThisOne   int
-		besidePage, besidePlay, landed int
+		pricing, thisOne, page, play, welcome       bool
+		besidePricing, besideThisOne, besideWelcome int
+		besidePage, besidePlay, landed              int
 	}
 	want := map[string]did{
 		"10": {pricing: true, besidePricing: 1, page: true},
@@ -793,16 +833,17 @@ func TestReadOthersOfItsKind(t *testing.T) {
 		"13": {page: true, besidePricing: 1},
 		"14": {thisOne: true, besideThisOne: 2, play: true},
 		"15": {play: true, besideThisOne: 1},
+		"16": {welcome: true, besideWelcome: 1},
 	}
 	for _, a := range got.arrivals {
 		does := func(i int) bool { _, ok := a.deed(i); return ok }
-		was := did{does(0), does(1), does(2), does(3), a.beside(0), a.beside(1), a.beside(2), a.beside(3), int(a.landed)}
+		was := did{does(0), does(1), does(2), does(3), does(4), a.beside(0), a.beside(1), a.beside(4), a.beside(2), a.beside(3), int(a.landed)}
 		if day := a.at.Format("2"); was != want[day] {
 			t.Errorf("who came on the %sth did %+v, want %+v", day, was, want[day])
 		}
 	}
-	// Opening a page: ada, bo and dee. Playing something: eve, and flo, who signed up.
-	if want := []side{{0, 3}, {1, 1}}; !slices.Equal(n.ofKind, want) || !slices.Equal(got.narrowed, []uint64{1 << 0, 1 << 1}) {
+	// Opening a page: ada, bo and dee. Playing something: eve, and flo, who signed up. Getting a push: gus.
+	if want := []side{{0, 3}, {1, 1}, {0, 1}}; !slices.Equal(n.ofKind, want) || !slices.Equal(got.narrowed, []uint64{1 << 0, 1 << 1, 1 << 4}) {
 		t.Errorf("%v did something of the kinds of %b, want %v", n.ofKind, got.narrowed, want)
 	}
 }
