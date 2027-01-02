@@ -381,7 +381,9 @@ func (r *Reader) nameAssistants(ctx context.Context, projectID string, distinctI
 // sessions lie between from and to. A name is in custom_properties, a wide column, so this
 // is a query of its own, for the few sessions that need it.
 func (r *Reader) assistantNames(ctx context.Context, projectID string, distinctIDs, sessionIDs []string, from, to time.Time) (map[string]string, error) {
-	name := chq.PropertyExpr("clientName")
+	// SDKs send the field client_name as clientName, and whoever has none may take either name. As in the app, clientName
+	// wins unless it's empty.
+	name := fmt.Sprintf("if(%[1]s != '', %[1]s, %[2]s)", chq.PropertyExpr("clientName"), chq.PropertyExpr("client_name"))
 	sql, args, err := chq.NewQuery().
 		Select("toString(session_id)", "argMaxIf("+name+", occur_time, "+name+" != '')").
 		From("events").
