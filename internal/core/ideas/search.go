@@ -236,7 +236,7 @@ type hunt struct {
 // one that was tried in vain earlier that day. The others have nothing due for days, so a project that is too big can be all
 // there is to go by.
 func (s *Service) SearchPass(ctx context.Context, now time.Time) (works bool, err error) {
-	due, n, inVain, err := s.searchesDue(ctx, now)
+	due, n, err := s.searchesDue(ctx, now)
 	if err != nil {
 		return false, err
 	}
@@ -255,7 +255,7 @@ func (s *Service) SearchPass(ctx context.Context, now time.Time) (works bool, er
 	if n.worked == 0 && n.failed > n.tooBig {
 		return false, broken(ctx, fmt.Errorf("none of %d searches worked", n.failed))
 	}
-	return n.worked+n.tooBig > 0 || len(due)+inVain == 0, nil
+	return n.worked+n.tooBig > 0 || len(due) == 0, nil
 }
 
 // attemptSearch marks a search and then runs it. A stored search takes the mark away, so it stays on one that can't be run, also
@@ -276,17 +276,17 @@ func (s *Service) attemptSearch(ctx context.Context, h hunt) error {
 	return s.search(ctx, h.projectID, h.outcome, h.now)
 }
 
-// searchesDue returns the searches that are due, in the order of their turns, and how many were tried in vain since their
-// project's midnight. Projects whose goals can't be read have failed already. A project that was made today has no day to look
-// at. What pug found for a goal that is gone goes with it.
-func (s *Service) searchesDue(ctx context.Context, now time.Time) (due []hunt, n tally, inVain int, err error) {
+// searchesDue returns the searches that are due, in the order of their turns. Those that were tried in vain today are among them,
+// and attemptSearch leaves them. Projects whose goals can't be read have failed already. A project that was made today has no day
+// to look at. What pug found for a goal that is gone goes with it.
+func (s *Service) searchesDue(ctx context.Context, now time.Time) (due []hunt, n tally, err error) {
 	projects, err := s.reads.ListLiveProjectTimezones(ctx)
 	if err != nil {
-		return nil, tally{}, 0, broken(ctx, fmt.Errorf("list the projects to search: %w", err))
+		return nil, tally{}, broken(ctx, fmt.Errorf("list the projects to search: %w", err))
 	}
 	rows, err := s.reads.ListSearchTimes(ctx)
 	if err != nil {
-		return nil, tally{}, 0, broken(ctx, fmt.Errorf("list the last searches: %w", err))
+		return nil, tally{}, broken(ctx, fmt.Errorf("list the last searches: %w", err))
 	}
 	searched := map[string][]dbread.ListSearchTimesRow{}
 	for _, row := range rows {
@@ -294,8 +294,7 @@ func (s *Service) searchesDue(ctx context.Context, now time.Time) (due []hunt, n
 	}
 	for _, p := range projects {
 		clock := byClock(ctx, p.ID, p.ReportingTimezone, now)
-		today := midnight(clock, 0)
-		if !p.CreateTime.Time.Before(today) {
+		if !p.CreateTime.Time.Before(midnight(clock, 0)) {
 			continue
 		}
 		goals, err := s.goals.List(ctx, p.ID)
@@ -323,14 +322,9 @@ func (s *Service) searchesDue(ctx context.Context, now time.Time) (due []hunt, n
 			}
 		}
 		for i, outcome := range wanted {
-			searchTime, attemptTime := last[i].SearchTime, last[i].AttemptTime
-			switch {
-			case attemptTime.Valid && !attemptTime.Time.Before(today):
-				inVain++
-			case searchTime.Valid && !searchTime.Time.Before(midnight(clock, betweenSearches)):
-			default:
+			if at := last[i].SearchTime.Time; at.Before(midnight(clock, betweenSearches)) {
 				due = append(due, hunt{
-					projectID: p.ID, timezone: p.ReportingTimezone, now: clock, outcome: outcome, last: searchTime.Time, inVain: attemptTime.Valid,
+					projectID: p.ID, timezone: p.ReportingTimezone, now: clock, outcome: outcome, last: at, inVain: last[i].AttemptTime.Valid,
 				})
 			}
 		}
@@ -344,5 +338,5 @@ func (s *Service) searchesDue(ctx context.Context, now time.Time) (due []hunt, n
 		}
 		return a.last.Compare(b.last)
 	})
-	return due, n, inVain, nil
+	return due, n, nil
 }
