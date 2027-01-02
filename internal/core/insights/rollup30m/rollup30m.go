@@ -355,9 +355,8 @@ func buildWithCutover(ctx context.Context, db *sql.DB, opts Options) error {
 }
 
 // backfill inserts the month that starts at from, and sends its INSERT once. A
-// *sql.DB sends a statement again when its connection breaks, or when the driver
-// gives up on the answer, after five minutes unless there is a deadline. But
-// ClickHouse keeps what the first one wrote, so the month would count twice.
+// *sql.DB sends a statement again when the driver calls its connection bad. Were
+// ClickHouse to have the first one by then, the month would count twice.
 func backfill(ctx context.Context, db *sql.DB, cutover, from time.Time, maxMemory uint64) error {
 	ctx, cancel := context.WithTimeout(ctx, monthTimeout)
 	defer cancel()

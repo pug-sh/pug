@@ -723,8 +723,8 @@ func (c *slowAnswer) Read(p []byte) (int, error) {
 	return c.Conn.Read(p)
 }
 
-// database/sql sends a statement again when the connection breaks, or when the answer takes longer than the driver's read_timeout,
-// five minutes unless set. ClickHouse keeps what it has inserted by then.
+// Before clickhouse-go 2.53, database/sql sent a statement again when the connection broke, or when the answer took longer than
+// the driver's read_timeout, five minutes unless set. ClickHouse keeps what it has inserted by then.
 func TestIntegration_BuildInsertsAMonthOnce(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")

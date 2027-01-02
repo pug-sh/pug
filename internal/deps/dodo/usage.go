@@ -103,7 +103,7 @@ func (c *Client) VerifyMetering(ctx context.Context, tiers int, productIDs []str
 	}
 	prices := make([]corebilling.ProductPrice, 0, len(productIDs))
 	for _, productID := range productIDs {
-		p, err := c.api.Products.Get(ctx, productID)
+		p, err := c.api.Products.Get(ctx, productID, dodopayments.ProductGetParams{})
 		if err != nil {
 			if notFound(err) {
 				return nil, misconfiguredf("product %s does not exist", productID)

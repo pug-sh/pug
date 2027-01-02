@@ -21,7 +21,7 @@ const (
 	// checkTimeout is how long a check of the lock waits for Postgres.
 	checkTimeout = 10 * time.Second
 	// stepTime is how long one step of writing the demo may take. ClickHouse gives up on its insert 5 seconds after that at the latest,
-	// since that is what the driver allows it beyond a deadline.
+	// by the time limit that the player sends with it.
 	stepTime = 30 * time.Second
 	// settleTime is how long after the lock was taken an insert of whoever had it before can still arrive, with 5 seconds to spare.
 	settleTime = stepTime + 10*time.Second

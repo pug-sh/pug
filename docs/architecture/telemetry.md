@@ -17,7 +17,7 @@ All telemetry is bootstrapped in `internal/deps/telemetry/`. The server initiali
 | PostgreSQL     | Library: `otelpgx` tracer on all connections                                                                             |
 | Redis          | Library: `redisotel` tracing + metrics on the client; `db.statement` is off, since command arguments carry secrets       |
 | NATS/JetStream | Custom: `tracedJetStream` wrapper in `internal/deps/nats/otel.go`, W3C trace context propagation on publish/consume      |
-| ClickHouse     | Custom: `Conn` wrapper in `internal/deps/clickhouse/clickhouse.go`, spans on Query/Exec/Select/PrepareBatch/AsyncInsert/QueryFormat/InsertFormat                         |
+| ClickHouse     | Custom: `Conn` wrapper in `internal/deps/clickhouse/clickhouse.go`, spans on Query/Exec/Select/PrepareBatch/QueryFormat/InsertFormat                                     |
 
 **ClickHouse span lifetimes:** `Query`, `PrepareBatch` and `QueryFormat` return a handle the driver fills in later, so those three spans outlive the call that started them and end on `Rows.Close`, the first of `Batch.Send`/`Abort`/`Close`, and the stream's `Close` respectively. **A caller that abandons the handle loses the span entirely**, so `defer rows.Close()` and a guaranteed batch finalizer are required for tracing, not just for releasing the pooled connection. `Batch.Append`/`AppendStruct`/`Flush` record without ending, since an append failure is batch-fatal but the `Abort` that follows reports success.
 

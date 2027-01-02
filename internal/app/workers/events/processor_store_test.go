@@ -1,6 +1,7 @@
 package events
 
 import (
+	"context"
 	"net/url"
 	"slices"
 	"testing"
@@ -172,5 +173,27 @@ func TestProcessBatch_InsertsSynchronously(t *testing.T) {
 	}
 	if n != 1 {
 		t.Fatalf("events holds %d rows right after the insert, want 1", n)
+	}
+}
+
+// ClickHouse gives up on an insert soon after the worker does. It would store the batch beside its retry, and the rollups would count
+// both.
+func TestProcessBatch_InsertHasATimeLimit(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	conn := testutil.SetupClickHouse(t).Conn
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	if errs := NewProcessor(conn).ProcessBatch(ctx, [][]byte{message(t, "proj-a", eventID(1))}); errs[0] != nil {
+		t.Fatalf("process: %v", errs[0])
+	}
+	if err := conn.Exec(ctx, "SYSTEM FLUSH LOGS"); err != nil {
+		t.Fatal(err)
+	}
+	var limit uint64
+	if err := conn.QueryRow(ctx, `SELECT max(toUInt64OrZero(Settings['max_execution_time'])) FROM system.query_log
+		WHERE type = 'QueryFinish' AND query_kind = 'Insert' AND current_database = currentDatabase()`).Scan(&limit); err != nil || limit < 20 || limit > 25 {
+		t.Errorf("ClickHouse gave the insert %d seconds (err %v), want 20 to 25", limit, err)
 	}
 }

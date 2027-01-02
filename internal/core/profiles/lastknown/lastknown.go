@@ -41,7 +41,7 @@ const (
 	// block, which in blocks of its own size takes more memory than the grouping.
 	blockRows = 1 << 16
 	// fillTimeout is how long each insert may take. Without a deadline of its own the
-	// driver gives a statement five minutes, and then sends it again.
+	// driver gives a statement five minutes.
 	fillTimeout = 30 * time.Minute
 	// insertPoll is how often a backfill looks whether the inserts have ended.
 	insertPoll = 250 * time.Millisecond

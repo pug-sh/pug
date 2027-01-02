@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"time"
 
 	ch "github.com/ClickHouse/clickhouse-go/v2"
 	chdriver "github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -141,18 +142,6 @@ func (c *Conn) InsertFormat(ctx context.Context, format string, query string, da
 	c.setSpanAttrs(span, query)
 	span.SetAttributes(attribute.String("db.clickhouse.format", format))
 	err := c.Conn.InsertFormat(c.withSpan(ctx), format, query, data)
-	if err != nil {
-		recordError(span, err)
-	}
-	return err
-}
-
-func (c *Conn) AsyncInsert(ctx context.Context, query string, wait bool, args ...any) error {
-	ctx, span := tracer().Start(ctx, c.spanName("async_insert"))
-	defer func() { span.End() }()
-	c.setSpanAttrs(span, query)
-	ctx = ch.Context(ctx, ch.WithAsync(wait))
-	err := c.Conn.Exec(c.withSpan(ctx), query, args...)
 	if err != nil {
 		recordError(span, err)
 	}
@@ -297,6 +286,15 @@ func AbortUnsent(ctx context.Context, batch chdriver.Batch, attrs ...slog.Attr) 
 	slog.LogAttrs(ctx, slog.LevelError, "failed to abort ClickHouse batch",
 		append([]slog.Attr{slogx.Error(err)}, attrs...)...)
 	telemetry.RecordError(ctx, err)
+}
+
+// WithTimeLimit adds to settings that ClickHouse itself stops a statement 5 seconds after ctx ends.
+// Otherwise it goes on with an insert whose client gave up, and stores it beside the retry.
+func WithTimeLimit(ctx context.Context, settings ch.Settings) ch.Settings {
+	if deadline, ok := ctx.Deadline(); ok {
+		settings["max_execution_time"] = int(time.Until(deadline).Seconds()) + 5
+	}
+	return settings
 }
 
 func createConnection(ctx context.Context, cfg *Config) (*Conn, error) {

@@ -58,7 +58,7 @@ func logged(t *testing.T, conn driver.Conn, mark string) []loggedQuery {
 }
 
 // wantLimits checks what q may use, and that ClickHouse itself stops it within timeout and the 5
-// seconds the driver adds.
+// seconds WithTimeLimit adds.
 func wantLimits(t *testing.T, q loggedQuery, timeout time.Duration) {
 	t.Helper()
 	spill := "3221225472"
