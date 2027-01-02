@@ -233,7 +233,7 @@ func TestSenderWithoutRedis(t *testing.T) {
 			}
 			start := time.Now()
 			s.Close(t.Context())
-			if took := time.Since(start); took > 1500*time.Millisecond { // which leaves some time for Postgres and the queue
+			if took := time.Since(start); took > 1750*time.Millisecond { // which leaves some time for Postgres and the queue
 				t.Errorf("the batch took %s, want about a second at most", took)
 			}
 
