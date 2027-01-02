@@ -31,8 +31,8 @@ const (
 	mostLookedAt = 200
 	// mostIDs is how many ids somebody has at most. Who has more is an account that many people use.
 	mostIDs = 100
-	// mostOfADay is how many events of somebody's day are read.
-	mostOfADay = 2000
+	// mostOfAVisit is how many events of a visit are read, from its first one on.
+	mostOfAVisit = 2000
 	// recentArrivals is how many arrivals the others of an event are picked from, and recently how old those are at most.
 	recentArrivals = 200_000
 	recently       = 28 * day
@@ -137,12 +137,19 @@ func (j *Journeys) lookUp(ctx context.Context, projectID string, some []*person)
 type person struct {
 	stay
 	id         string // their profile's, or else the one that their events have
-	came       int64  // 0 while it isn't known
+	came       int64  // when their stay begins, or 0 while that isn't known
+	seen       bool   // whether any page, screen or opening that they came with is on a visit that is known
+	session    string // of the visit that their stay is, or "" while it isn't known to be one
+	from       origin // of what their stay begins with
 	reached    int64  // 0 when the outcome is coming back
+	by         uint32 // the event with which they reached it
 	returns    int    // the days on which they came again
 	secondWeek bool   // one of these was in their second week
 	journey    *ideasv1.Journey
 }
+
+// origin is what an event says of how somebody came.
+type origin struct{ channel, referrer, source, campaign string }
 
 // stay is what to read of somebody: what they did under these ids, from since on and before until, in Unix milliseconds.
 type stay struct {
@@ -154,10 +161,10 @@ type stay struct {
 // offline, and would change a list that somebody is paging through.
 func storedBefore(then time.Time) chq.Condition { return chq.Lt("e.insert_time", then) }
 
-// journeys are those who got to an outcome before now, which is by the project's clock, with what they did before. First
-// come those who tell most: who came back in the second week before who came back at another time, and then who came or did
-// the event last. Not first who did it most, which in a small project is the team itself. Those with nothing to tell are at
-// the end.
+// journeys are those who got to an outcome before now, which is by the project's clock, each with one visit: the one on which
+// they did the event, until then, or the first of whoever came back. First come those who tell most: who came back in the
+// second week before who came back at another time, and then who came or did the event last. Not first who did it most, which
+// in a small project is the team itself. Those with nothing to tell are at the end.
 func (s *Service) journeys(ctx context.Context, projectID string, outcome *ideasv1.Outcome, now time.Time) ([]*person, error) {
 	find := s.whoCameBack
 	if outcome.HasSameDayEvent() {
@@ -170,16 +177,21 @@ func (s *Service) journeys(ctx context.Context, projectID string, outcome *ideas
 		return nil, err
 	}
 	people = people[:min(len(people), mostShown)]
-	var days []way
+	var ways [][]moment
 	var h habits
 	g, together := errgroup.WithContext(ctx)
-	g.Go(func() (err error) { days, err = s.ways(together, projectID, people, now); return err })
+	g.Go(func() (err error) {
+		if err = s.visited(together, projectID, people, outcome.HasSameDayEvent(), now); err == nil {
+			ways, err = s.ways(together, projectID, people, now)
+		}
+		return err
+	})
 	g.Go(func() (err error) { h, err = s.habits(together, projectID, others, now); return err })
 	if err := g.Wait(); err != nil {
 		return nil, err
 	}
 	for i, p := range people {
-		p.journey = days[i].journey(p, h)
+		p.journey = p.tells(ways[i], h)
 	}
 	first(people, func(p *person) bool { return len(p.journey.GetSteps()) > 0 })
 	return people, nil
@@ -271,14 +283,14 @@ func (s *Service) whoReached(ctx context.Context, projectID string, event *commo
 		chq.RawCond("NOT startsWith(e.distinct_id, ?)", cookieless.IDPrefix), storedBefore(now))
 	query.
 		With("newest", chq.NewQuery().
-			Select("person", "reached_at").
+			Select("person", "reached_at", "reached_by").
 			From("reached").
 			Where(chq.Gte("reached_at", from.UnixMilli())).
 			OrderBy("reached_at DESC", "person").
 			Limit(mostLookedAt)).
-		Select("n.person", "n.reached_at", fmt.Sprintf("groupUniqArrayIf(%d)(i.distinct_id, i.distinct_id != '') AS ids", mostIDs+1)).
+		Select("n.person", "n.reached_at", "n.reached_by", fmt.Sprintf("groupUniqArrayIf(%d)(i.distinct_id, i.distinct_id != '') AS ids", mostIDs+1)).
 		From("newest AS n LEFT JOIN identity_union AS i ON i.profile_id = n.person").
-		GroupBy("n.person", "n.reached_at").
+		GroupBy("n.person", "n.reached_at", "n.reached_by").
 		HavingExpr("length(ids) <= ?", mostIDs).
 		OrderBy("n.reached_at DESC", "n.person")
 
@@ -287,7 +299,7 @@ func (s *Service) whoReached(ctx context.Context, projectID string, event *commo
 		return s.each(together, "people who reached an outcome", projectID, query, func(rows driver.Rows) error {
 			p := &person{}
 			people = append(people, p)
-			if err := rows.Scan(&p.id, &p.reached, &p.ids); err != nil {
+			if err := rows.Scan(&p.id, &p.reached, &p.by, &p.ids); err != nil {
 				return err
 			}
 			if len(p.ids) == 0 { // they have no profile
@@ -318,9 +330,10 @@ func (s *Service) arrive(ctx context.Context, projectID string, people []*person
 	}
 	query := chq.NewQuery().
 		With("arriving", during(projectID, stays(people), now).
+			Select("notEmpty(e.session_id) AS seen").
 			SelectExpr("toDate(e.occur_time, ?) AS day", now.Location().String()).
 			Where(chq.In("e.kind", arrivalKinds))).
-		Select("who", "min(at) AS from", "max(at) AS to").
+		Select("who", "min(at) AS from", "max(at) AS to", "max(seen)").
 		From("arriving").
 		GroupBy("who", "day").
 		OrderBy("who", "from")
@@ -328,12 +341,13 @@ func (s *Service) arrive(ctx context.Context, projectID string, people []*person
 		var (
 			who      uint32
 			from, to int64
+			seen     bool
 		)
-		if err := rows.Scan(&who, &from, &to); err != nil {
+		if err := rows.Scan(&who, &from, &to, &seen); err != nil {
 			return err
 		}
 		p := people[who-1]
-		p.came = cmp.Or(p.came, from)
+		p.came, p.seen = cmp.Or(p.came, from), p.seen || seen
 		if to >= p.came+day.Milliseconds() {
 			p.returns++
 		}
@@ -406,9 +420,9 @@ func fitting(stays []stay) int {
 }
 
 // during is every event of some stays that had come in by now: whose it is, which is their place among the stays from 1 on,
-// when it was, and which one. Bots are left out, and so is what came while somebody was away. The stays are in the query as
-// they are, since a table of them would be read from the events again.
-func during(projectID string, stays []stay, now time.Time) *chq.Query {
+// when it was, and which one. Bots are left out, and so is what came while somebody was away, unless it meets one of also. The
+// stays are in the query as they are, since a table of them would be read from the events again.
+func during(projectID string, stays []stay, now time.Time, also ...chq.Condition) *chq.Query {
 	var (
 		ids          []string
 		whose        []uint32
@@ -427,7 +441,7 @@ func during(projectID string, stays []stay, now time.Time) *chq.Query {
 		Where(
 			chq.Eq("e.project_id", projectID),
 			chq.BotFilter(false, "e"),
-			chq.Active("e"),
+			chq.Or(append(also, chq.Active("e"))...),
 			chq.Gte("e.occur_time", time.UnixMilli(slices.Min(since))),
 			chq.Lt("e.occur_time", time.UnixMilli(slices.Max(until))),
 			storedBefore(now),
@@ -485,68 +499,124 @@ func (s *Service) habits(ctx context.Context, projectID string, others []stay, n
 	return h, err
 }
 
-// way is how somebody came, and what they did from then on.
-type way struct {
-	session, channel, referrer, source, campaign string // of the event that they came with
-
-	landing thing
-	day     []moment
+// visited finds which visit is told of each of some people, and narrows their stay down to it: the one on which they reached
+// an event when last is true, or else the one with what they first came with. They did something on a visit, so one with only
+// what came while they were away is none, and what a server sent is on none. When they reached the event by such a one, it is
+// the last visit before that, with what a server sent until then. Where it isn't known which visit it was, as when a server
+// sent all their pages, their stay is left as it is. It also finds what each stay began with.
+func (s *Service) visited(ctx context.Context, projectID string, people []*person, last bool, now time.Time) error {
+	came, seen := make([]int64, len(people)), make([]bool, len(people))
+	reached, by := make([]int64, len(people)), make([]uint32, len(people))
+	for i, p := range people {
+		came[i], seen[i], reached[i], by[i] = p.came, p.seen, p.reached, p.by
+	}
+	outcome := chq.RawCond("(at = arrayElement(?, who) AND event = arrayElement(?, who))", reached, by)
+	whole, isIt := stays(people), chq.RawCond("minIf(at, arrives) = arrayElement(?, who)", came)
+	if last {
+		for i := range whole { // they can have come to that visit before midnight
+			whole[i].since -= chq.SessionMargin.Milliseconds()
+		}
+		// Where a server sent all their pages, only a visit with the event itself is known to be the one.
+		isIt = chq.RawCond("(empty(session) OR own OR arrayElement(?, who))", seen)
+	}
+	const first = ", (at, NOT arrives, event), there)"
+	query := chq.NewQuery().
+		With("moments", during(projectID, whole, now, outcome).
+			Select("e.session_id AS session",
+				"e.channel AS channel", "e.referrer_domain AS referrer", "e.utm_source AS source", "e.utm_campaign AS campaign").
+			SelectExpr("has(?, e.kind) AS arrives", arrivalKinds).
+			// Of a visit from before midnight it takes what came after its first page or screen, as of a day.
+			SelectExpr("(NOT e.passive AND (at >= arrayElement(?, who) OR (arrives AND notEmpty(session)))) AS there", came).
+			SelectExpr(outcome.SQL()+" AS reaches", outcome.Args()...)).
+		Select("who", "if(empty(session), '', toString(session))", "max(reaches) AS own", "minIf(at, there) AS began", "maxIf(at, there) AS ended",
+			"argMinIf(channel"+first, "argMinIf(referrer"+first, "argMinIf(source"+first, "argMinIf(campaign"+first).
+		From("moments").
+		GroupBy("who", "session").
+		HavingExpr("ended >= arrayElement(?, who)", came).
+		HavingExpr(isIt.SQL(), isIt.Args()...).
+		// Any visit that is known before none.
+		OrderBy("who", "empty(session)", "own DESC", "ended DESC", "session").
+		LimitBy(1, "who")
+	return s.each(ctx, "visits of some people", projectID, query, func(rows driver.Rows) error {
+		var (
+			who          uint32
+			session      string
+			own          bool
+			began, ended int64
+			from         origin
+		)
+		if err := rows.Scan(&who, &session, &own, &began, &ended, &from.channel, &from.referrer, &from.source, &from.campaign); err != nil {
+			return err
+		}
+		p := people[who-1]
+		p.from = from
+		if session == "" {
+			return nil
+		}
+		p.session, p.came, p.since = session, began, began
+		if own || !last {
+			p.until = ended + 1
+		}
+		return nil
+	})
 }
 
-// ways reads what each of some people did during their stay, which begins as they come.
-func (s *Service) ways(ctx context.Context, projectID string, people []*person, now time.Time) ([]way, error) {
+// ways is what each of some people did during their stay. Of a stay that is a visit it has only that visit's events, and what
+// a server sent meanwhile.
+func (s *Service) ways(ctx context.Context, projectID string, people []*person, now time.Time) ([][]moment, error) {
+	visits := make([]string, len(people))
+	for i, p := range people {
+		visits[i] = p.session
+	}
 	query := things(projectID, stays(people), now).
-		Select(
-			"if(kind = 'search', "+chq.PropertyExprAliased("query", "e")+", '') AS term",
-			"if(empty(e.session_id), '', toString(e.session_id))", "e.channel", "e.referrer_domain", "e.utm_source", "e.utm_campaign").
+		Select("if(kind = 'search', "+chq.PropertyExprAliased("query", "e")+", '') AS term").
+		Where(chq.Or(
+			chq.RawCond("empty(e.session_id)"),
+			chq.RawCond("has(['', toString(e.session_id)], arrayElement(?, who))", visits),
+		)).
 		OrderBy("who", "at", "if(has(['"+strings.Join(arrivalKinds, "', '")+"'], kind), 0, 1)", "event").
-		LimitBy(mostOfADay, "who")
+		LimitBy(mostOfAVisit, "who")
 	type row struct {
 		who, event uint32
 		at         int64
 	}
 	var before row
-	all := make([]way, len(people))
+	all := make([][]moment, len(people))
 	err := s.each(ctx, "what some people did", projectID, query, func(rows driver.Rows) error {
 		var (
-			r    row
-			m    moment
-			with way
+			r row
+			m moment
 		)
-		if err := rows.Scan(&r.who, &r.at, &r.event, &m.kind, &m.property, &m.value, &m.term,
-			&with.session, &with.channel, &with.referrer, &with.source, &with.campaign); err != nil {
+		if err := rows.Scan(&r.who, &r.at, &r.event, &m.kind, &m.property, &m.value, &m.term); err != nil {
 			return err
 		}
 		if r == before {
 			return nil // a copy, which stands right beside it
 		}
 		before, m.at = r, r.at
-		w := &all[r.who-1]
-		if w.day == nil {
-			*w = with
-		}
-		if w.landing.kind == "" && slices.Contains(landingKinds, m.kind) {
-			w.landing = m.thing
-		}
-		w.day = append(w.day, m)
+		all[r.who-1] = append(all[r.who-1], m)
 		return nil
 	})
 	return all, err
 }
 
-// journey is w as p's, without their profile.
-func (w way) journey(p *person, others habits) *ideasv1.Journey {
+// tells is p's journey, by what they did during their stay. It doesn't say who they are.
+func (p *person) tells(visit []moment, others habits) *ideasv1.Journey {
+	var landing thing
+	if i := slices.IndexFunc(visit, func(m moment) bool { return slices.Contains(landingKinds, m.kind) }); i >= 0 {
+		landing = visit[i].thing
+	}
 	// A URL can hold any bytes, and an answer with others than characters couldn't be sent.
 	text := func(s string) *string { return proto.String(strings.ToValidUTF8(s, "\uFFFD")) }
 	arrival := ideasv1.Arrival_builder{
-		Channel: text(w.channel), ReferrerDomain: text(w.referrer), UtmSource: text(w.source), UtmCampaign: text(w.campaign),
+		Channel: text(p.from.channel), ReferrerDomain: text(p.from.referrer), UtmSource: text(p.from.source), UtmCampaign: text(p.from.campaign),
 	}
-	if readable(w.landing.value) {
-		arrival.Landing = goals.EventFor(w.landing.kind, w.landing.property, w.landing.value)
+	if readable(landing.value) {
+		arrival.Landing = goals.EventFor(landing.kind, landing.property, landing.value)
 	}
 	journey := ideasv1.Journey_builder{
-		SessionId: &w.session, StartTime: timestamppb.New(time.UnixMilli(p.came)), Arrival: arrival.Build(),
-		Steps: tell(w.day, w.landing, p.reached, others),
+		SessionId: &p.session, StartTime: timestamppb.New(time.UnixMilli(p.came)), Arrival: arrival.Build(),
+		Steps: tell(visit, landing, p.reached, others),
 	}
 	if p.reached != 0 {
 		journey.OutcomeTime = timestamppb.New(time.UnixMilli(p.reached))

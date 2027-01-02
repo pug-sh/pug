@@ -41,7 +41,8 @@ mobile, and server:
 - **Notes**: mark releases, campaigns, and incidents on every chart. Pug can also
   add notes about surges, new pages, and new versions.
 - **Goals and ideas**: say what you want visitors to do, and test your guesses
-  about what makes them do it or come back.
+  about what makes them do it or come back. Pug also tries by itself what many
+  of them did.
 - **AI and search crawlers**: see which crawlers read your site, and the visits
   that AI products send you.
 - **Profiles**: the people behind the events, with their traits and sessions.

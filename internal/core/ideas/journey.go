@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	// mostTold is how many steps of a day are told.
+	// mostTold is how many steps of a visit are told.
 	mostTold = 4
 	// sameMoment is how soon after a button its event or the page it opens comes, and how near to a page its event is, before
 	// it or after it. What is further apart belongs together only by chance.
@@ -89,22 +89,23 @@ func (h habits) nearlyAll(t thing) bool { return h.people >= enoughPeople && 10*
 // apart is how far a thing tells people apart: the most when half of them did it, and nothing when all or none did.
 func (h habits) apart(t thing) int { return h.did[t] * (h.people - h.did[t]) }
 
-// tell is what somebody did on a day, in at most mostTold steps in the order they first did them: what tells them most from
-// others, and events before pages, screens and buttons. The day is in order. It counts until they reached the outcome, or to
-// its end when reached is 0. Each step is there once, with how many times they did it. These are left out: where they landed,
-// what nearly all others do too, and what another step or the outcome says as well, since it came at the same moment each
-// time. An event says more than the button before it or the page beside it, and a button more than the page it opens.
-func tell(day []moment, landing thing, reached int64, others habits) []*ideasv1.Step {
+// tell is what somebody did on a visit, in at most mostTold steps in the order they first did them: what tells them most
+// from others, and events before pages, screens and buttons. The visit is in order. It counts until they reached the
+// outcome, or to its end when reached is 0. Each step is there once, with how many times they did it. These are left out:
+// where they landed, what nearly all others do too, and what another step or the outcome says as well, since it came at the
+// same moment each time. An event says more than the button before it or the page beside it, and a button more than the
+// page it opens.
+func tell(visit []moment, landing thing, reached int64, others habits) []*ideasv1.Step {
 	type deeds struct {
 		thing
-		first  int // its place in the day
+		first  int // its place among them
 		times  []int64
 		term   string
 		sought int // how many different terms in a row
 	}
 	var done []*deeds
 	var events, buttons []int64 // when there was one, in order
-	for i, m := range day {
+	for i, m := range visit {
 		if reached != 0 && m.at >= reached {
 			break
 		}

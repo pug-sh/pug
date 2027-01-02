@@ -261,21 +261,30 @@ for it, and the app says so.
 
 Most projects have too few people for any answer. Until they have enough, `ListJourneys` shows a few who
 got to an outcome, each with what they did before, and that is where somebody gets an idea of their own.
-It stores nothing (`journeys.go`, and `journey.go` for what is told of a day).
+It stores nothing (`journeys.go`, and `journey.go` for what is told of a visit).
 
 **Who is shown.** It looks at the last 90 days.
 
-- **Coming back:** new people who came again 24 hours later or after that, with their first 24 hours.
-  Those who did so in the second week are first, and then whoever came last.
+- **Coming back:** new people who came again 24 hours later or after that, with their first visit. Those
+  who did so in the second week are first, and then whoever came last.
 - **An event on the same day:** people who did it for the first time ever, on a day on which they had
-  come, with that day until then. Whoever did it last is first.
+  come, with the visit on which they did it, until then. Whoever did it last is first.
 
 It never begins with whoever came back most often. In a small project that is the team itself, and it was
 also there first, so it comes at the end. Who reached an event, and when, is the same as in a test
 (`addReached`). Unlike in a test, people of a project's first 28 days and of the last 14 are there too, since
 nothing is compared.
 
-**What is told** is at most four things, in the order in which they first did them, each with how many
+**Only one visit is told** (`visited`). Somebody can come several times that day, and the app links to the
+visit, so whoever follows the link finds there what the list says. A visit from before midnight is told from
+its first page or screen on. What a server sent knows no session. It is told with the visit in the middle of
+which it came, though the page of that visit doesn't show it. When that is how they reached the event, or when
+it came while they were away and on no visit of theirs, it is the last visit before it, with what a server
+sent in between too. It isn't known which visit it was where a server sent the page with which they first
+came, or for an event all pages of that day and the event itself. Then it is all of their first 24 hours, or
+that day until then, and there is no session.
+
+**What is told of it** is at most four things, in the order in which they first did them, each with how many
 times. Left out is:
 
 - Where they landed. It is in `arrival`, with the channel, the referrer and the campaign.
@@ -303,19 +312,20 @@ came.
 asked for, which the token says. Whoever came later isn't on it, and an event that came in later doesn't
 count, however long ago it happened (`storedBefore`). So nobody is on two pages or on none. One thing isn't
 kept: whom it looks at for coming back is found in `distinct_id_activity_states`, which doesn't say when an
-event came in. A late one can change that, mostly where more than 200 people came again. After a day a token
-goes on in the list as it is by then.
+event came in. A late one can change that, mostly where more than 200 people came again. After a day, or
+after an update of pug that tells something else of people, a token goes on in the list as it is by then.
+Then somebody can be on two pages, and the app shows them once, or on none.
 
 **It names people,** so it takes the right to read profiles as well as the one to read ideas, and nothing
 of it goes into logs. Visitors without cookies are never on the list, and count only where the others are
 visits: that mode promises that nobody is singled out. Whoever was deleted isn't shown either, though their
 events may still be there.
 
-Each call reads the events again, since a first day can still be going on. An event needs five queries, and
-coming back four, or five with visits. Then each person on the page is looked up. People are found first and
+Each call reads the events again, since a first day can still be going on. An event needs six queries, and
+coming back five, or six with visits. Then each person on the page is looked up. People are found first and
 their ids put into the next query, which then reads only what is theirs. ClickHouse takes no query of more
 than 256 KiB, so somebody with more than 100 ids is left out, and where all of them have many, fewer than
-200 are looked at. At most 2,000 events of a day are read.
+200 are looked at. Of a visit at most the first 2,000 events are read.
 
 ## What pug tries by itself
 
@@ -392,10 +402,11 @@ one in most.
 
 ## What a project tries
 
-Somebody presses "I'm trying this" on an idea, or on something that pug found, and then gets more people
-to do it. `StartTry` notes when (`try.go`). What pug found becomes the project's idea with that, if there is
-room for another. One try runs at a time for each outcome, or nobody could tell which of two it was that
-helped, so beginning one ends the other. `StopTry` ends it without another. An idea keeps all its tries.
+Somebody has changed something so that more people do what an idea is about, or what pug found, and presses
+"See if it works" on it. `StartTry` notes when (`try.go`). What pug found becomes the project's idea with
+that, if there is room for another. One try runs at a time for each outcome, or nobody could tell which of two
+it was that helped, so beginning one ends the other. `StopTry` ends it without another. An idea keeps all its
+tries.
 
 Both calls name the try that they end, since a page can be older than what a colleague has begun since,
 and nobody there has agreed to end that. `StopTry` changes nothing then. `StartTry` is refused

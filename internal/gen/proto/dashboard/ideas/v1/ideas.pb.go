@@ -2139,8 +2139,9 @@ func (b0 ListJourneysResponse_builder) Build() *ListJourneysResponse {
 	return m0
 }
 
-// Journey is how somebody got to an outcome: their first day when it is coming back, and that day until they did it when
-// it is an event.
+// Journey is how somebody got to an outcome, told by one visit: the first when it is coming back, and when it is an event the
+// one on which they did it, until then. When it isn't known which visit that was, as when a server sent their page views, it
+// is their first 24 hours, or that day until then.
 type Journey struct {
 	state                     protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Profile        *v11.Profile           `protobuf:"bytes,1,opt,name=profile"`
@@ -2337,9 +2338,9 @@ type Journey_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	Profile *v11.Profile
-	// The session they came with. Empty when it is unknown, as when a server sent their page view.
+	// The session of that visit. Empty when it isn't known.
 	SessionId *string
-	// When they came: for the first time, or for the first time that day when the outcome is an event.
+	// When that visit began.
 	StartTime *timestamppb.Timestamp
 	// On how many days they came again, in the project's reporting time zone, from 24 hours after start_time on. 0 when the
 	// outcome is an event.
@@ -2347,9 +2348,11 @@ type Journey_builder struct {
 	// When they did the event, for the first time ever. Unset when the outcome is coming back.
 	OutcomeTime *timestamppb.Timestamp
 	Arrival     *Arrival
-	// What they did after they came, at most 4 things, in the order they first did them: those that tell them from other
+	// What they did on that visit, at most 4 things, in the order they first did them: those that tell them from other
 	// visitors, events of the project's own before buttons, pages and screens. Empty when they did nothing worth telling. A
-	// button that an event came with is left out, and so is a page that an event or a pressed button came with.
+	// button that an event came with is left out, and so is a page that an event or a pressed button came with. What a server
+	// sent during the visit counts too, or after it and before an event that a server sent as well, though it isn't among that
+	// session's events.
 	Steps []*Step
 }
 
