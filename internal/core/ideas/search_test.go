@@ -138,7 +138,7 @@ func TestASearchWithoutAnAnswer(t *testing.T) {
 				for j := range g.n {
 					who, came := fmt.Sprint(i, " ", j), g.first.Add(time.Duration(j)*time.Hour)
 					events = append(events, with(sees(who, came, "/"), "$os", g.system))
-					for _, kind := range strings.Fields(g.did) {
+					for kind := range strings.FieldsSeq(g.did) {
 						events = append(events, acts(who, came.Add(time.Minute), kind))
 					}
 					if g.oneIn > 0 && j%g.oneIn == 0 {
