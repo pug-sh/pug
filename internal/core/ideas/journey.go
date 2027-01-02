@@ -73,13 +73,9 @@ func readable(value string) bool {
 // moment is when somebody did a thing, in Unix milliseconds.
 type moment struct {
 	thing
-	origin
 	at   int64
 	term string // what they searched for
 }
-
-// origin is what an event says of how somebody came.
-type origin struct{ channel, referrer, source, campaign string }
 
 // habits is how many of some people did each thing.
 type habits struct {

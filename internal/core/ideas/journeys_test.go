@@ -95,6 +95,12 @@ func elsewhere(e testutil.Event) testutil.Event {
 	return e
 }
 
+// late is the event as one of the visit in the last hour of March 9th, which can go on past midnight.
+func late(e testutil.Event) testutil.Event {
+	e.SessionID = visitAt(at(9, 23, 0))
+	return e
+}
+
 // says is an event with a property of the project's own, or one that an SDK sends as such.
 func says(e testutil.Event, property, value string) testutil.Event {
 	e.Custom = map[string]string{property: value}
@@ -342,6 +348,30 @@ func TestWhoReachedAnEvent(t *testing.T) {
 			want: []string{"10 13:00, after 10m0s, search"},
 		},
 		{
+			name: "on a visit from before midnight, from its first page on",
+			did: []testutil.Event{
+				late(acts("ada", at(9, 23, 45), "account_imported")), late(sees("ada", at(9, 23, 50), "/")), late(acts("ada", at(9, 23, 55), "product_viewed")),
+				late(sees("ada", at(10, 0, 1), "/")), late(acts("ada", at(10, 0, 5), "search")), late(acts("ada", at(10, 0, 10), "signup")),
+			},
+			want: []string{"9 23:50, after 20m0s, product_viewed, search"},
+		},
+		{
+			name: "on that day, where only the visit of the day before is known",
+			did: []testutil.Event{
+				sees("ada", at(9, 23, 0), "/"), acts("ada", at(9, 23, 5), "product_viewed"),
+				unseen(sees("ada", at(10, 9, 0), "/")), unseen(acts("ada", at(10, 9, 5), "search")), unseen(acts("ada", at(10, 9, 10), "signup")),
+			},
+			want: []string{"10 09:00, after 10m0s, search"},
+		},
+		{
+			name: "while they were away, on the visit of the day before",
+			did: []testutil.Event{
+				sees("ada", at(9, 23, 0), "/"), acts("ada", at(9, 23, 5), "product_viewed"),
+				sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 5), "search"), late(with(acts("ada", at(10, 9, 10), "signup"), autoprop.PropPassive, "true")),
+			},
+			want: []string{"10 09:00, after 10m0s, search"},
+		},
+		{
 			name: "while they were on another visit too, as with two devices",
 			did: []testutil.Event{
 				sees("ada", at(10, 9, 0), "/"), elsewhere(sees("ada", at(10, 9, 1), "/")), acts("ada", at(10, 9, 5), "product_viewed"),
@@ -561,6 +591,7 @@ func TestHowTheyCame(t *testing.T) {
 	}
 	page := from(sees("page", at(10, 9, 0), "/pricing/"), "Email", "mail.example.com", "newsletter", "spring")
 	again := from(sees("again", at(10, 15, 0), "/docs"), "Organic Search", "search.example.com", "", "")
+	video := from(acts("only a video", at(10, 15, 0), "video_play"), "Organic Search", "search.example.com", "", "")
 	id := project(t, ch, []testutil.Event{
 		page, from(sees("page", at(10, 9, 5), "/docs"), "Direct", "", "", ""),
 		acts("screen", at(10, 9, 0), "app_open"), screen("screen", "Home"),
@@ -574,12 +605,16 @@ func TestHowTheyCame(t *testing.T) {
 		acts("first the app", at(10, 9, 10), "signup"), acts("a link to the app", at(10, 9, 10), "signup"),
 		acts("nameless", at(10, 9, 10), "signup"), acts("address", at(10, 9, 10), "signup"), acts("garbled", at(10, 9, 10), "signup"),
 		from(sees("again", at(10, 9, 0), "/pricing"), "Email", "", "newsletter", "spring"), again, acts("again", at(10, 15, 10), "signup"),
-		unseen(sees("sent by a server", at(10, 9, 0), "/")), unseen(acts("sent by a server", at(10, 9, 10), "signup")),
+		from(sees("only a video", at(10, 9, 0), "/pricing"), "Email", "", "newsletter", "spring"), video, unseen(acts("only a video", at(10, 15, 10), "signup")),
+		late(from(sees("past midnight", at(9, 23, 50), "/pricing"), "Email", "", "newsletter", "spring")),
+		late(from(sees("past midnight", at(10, 0, 1), "/docs"), "Direct", "", "", "")), late(acts("past midnight", at(10, 0, 10), "signup")),
+		unseen(from(sees("sent by a server", at(9, 12, 0), "/docs"), "Direct", "", "", "")),
+		unseen(from(sees("sent by a server", at(10, 9, 0), "/pricing"), "Email", "", "newsletter", "spring")), unseen(acts("sent by a server", at(10, 9, 10), "signup")),
 	})
 	// A server's events of the very moment they came.
 	var more []testutil.Event
 	for range 12 {
-		more = append(more, unseen(acts("page", at(10, 9, 0), "greeted")))
+		more = append(more, unseen(acts("page", at(10, 9, 0), "greeted")), unseen(acts("sent by a server", at(10, 9, 0), "greeted")))
 	}
 	more = append(more, from(sees("a long visit", at(10, 9, 0), "/pricing"), "Email", "", "newsletter", "spring"), acts("a long visit", at(10, 9, 10), "signup"))
 	for range mostOfAVisit {
@@ -612,6 +647,9 @@ func TestHowTheyCame(t *testing.T) {
 		"address":           arrival("", "", "", "", nil),
 		"garbled":           arrival("Paid Search", "", "caf\ufffd", "caf\ufffd", pages("/")),
 		"again":             arrival("Organic Search", "search.example.com", "", "", pages("/docs", "/docs/")),
+		"only a video":      arrival("Organic Search", "search.example.com", "", "", nil),
+		"past midnight":     arrival("Email", "", "newsletter", "spring", pages("/pricing", "/pricing/")),
+		"sent by a server":  arrival("Email", "", "newsletter", "spring", pages("/pricing", "/pricing/")),
 		"a long visit":      arrival("Email", "", "newsletter", "spring", pages("/pricing", "/pricing/")),
 	} {
 		if !proto.Equal(got[name].GetArrival(), want) {
@@ -622,7 +660,7 @@ func TestHowTheyCame(t *testing.T) {
 		}
 	}
 
-	for name, want := range map[string]string{"page": page.SessionID, "again": again.SessionID, "sent by a server": ""} {
+	for name, want := range map[string]string{"page": page.SessionID, "again": again.SessionID, "only a video": video.SessionID, "sent by a server": ""} {
 		if s := got[name].GetSessionId(); s != want {
 			t.Errorf("%s: the session is %q, want that of the visit on which they signed up, %q", name, s, want)
 		}

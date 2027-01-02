@@ -276,11 +276,12 @@ also there first, so it comes at the end. Who reached an event, and when, is the
 nothing is compared.
 
 **Only one visit is told** (`visited`). Somebody can come several times that day, and the app links to the
-visit, so whoever follows the link finds there what the list says. What a server sent knows no session, and
-belongs to the visit in the middle of which it came. When that is how they reached the event, or when it came
-while they were away and on no visit of theirs, it is the last visit before it. Where a server sends the page
-views too, it isn't known which visit it was. Then it is all of their first 24 hours, or that day until then,
-and there is no session.
+visit, so whoever follows the link finds there what the list says. A visit from before midnight is told from
+its first page or screen on. What a server sent knows no session. It is told with the visit in the middle of
+which it came, though the page of that visit doesn't show it. When that is how they reached the event, or when
+it came while they were away and on no visit of theirs, it is the last visit before it. Where a server sends
+the page views too, it isn't known which visit it was. Then it is all of their first 24 hours, or that day
+until then, and there is no session.
 
 **What is told of it** is at most four things, in the order in which they first did them, each with how many
 times. Left out is:

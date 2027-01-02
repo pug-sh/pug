@@ -2350,7 +2350,8 @@ type Journey_builder struct {
 	Arrival     *Arrival
 	// What they did on that visit, at most 4 things, in the order they first did them: those that tell them from other
 	// visitors, events of the project's own before buttons, pages and screens. Empty when they did nothing worth telling. A
-	// button that an event came with is left out, and so is a page that an event or a pressed button came with.
+	// button that an event came with is left out, and so is a page that an event or a pressed button came with. What a server
+	// sent in the middle of the visit counts too, though it isn't among that session's events.
 	Steps []*Step
 }
 
