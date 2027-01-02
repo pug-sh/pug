@@ -275,10 +275,12 @@ also there first, so it comes at the end. Who reached an event, and when, is the
 (`addReached`). Unlike in a test, people of a project's first 28 days and of the last 14 are there too, since
 nothing is compared.
 
-**Only one visit is told** (`visit`). Somebody can come several times that day, and the app links to the
+**Only one visit is told** (`visited`). Somebody can come several times that day, and the app links to the
 visit, so whoever follows the link finds there what the list says. What a server sent knows no session, and
-belongs to the visit in the middle of which it came. Where a server sends the page views too, it isn't known
-which visit it was. Then it is all of their first 24 hours, or that day until then, and there is no session.
+belongs to the visit in the middle of which it came. When that is how they reached the event, or when it came
+while they were away and on no visit of theirs, it is the last visit before it. Where a server sends the page
+views too, it isn't known which visit it was. Then it is all of their first 24 hours, or that day until then,
+and there is no session.
 
 **What is told of it** is at most four things, in the order in which they first did them, each with how many
 times. Left out is:
@@ -308,20 +310,20 @@ came.
 asked for, which the token says. Whoever came later isn't on it, and an event that came in later doesn't
 count, however long ago it happened (`storedBefore`). So nobody is on two pages or on none. One thing isn't
 kept: whom it looks at for coming back is found in `distinct_id_activity_states`, which doesn't say when an
-event came in. A late one can change that, mostly where more than 200 people came again. After a day a token
-goes on in the list as it is by then.
+event came in. A late one can change that, mostly where more than 200 people came again. After a day, or
+after an update of pug that tells something else of people, a token goes on in the list as it is by then.
+Then somebody can be on two pages, and the app shows them once, or on none.
 
 **It names people,** so it takes the right to read profiles as well as the one to read ideas, and nothing
 of it goes into logs. Visitors without cookies are never on the list, and count only where the others are
 visits: that mode promises that nobody is singled out. Whoever was deleted isn't shown either, though their
 events may still be there.
 
-Each call reads the events again, since a first day can still be going on. An event needs five queries, and
-coming back four, or five with visits. Then each person on the page is looked up. People are found first and
+Each call reads the events again, since a first day can still be going on. An event needs six queries, and
+coming back five, or six with visits. Then each person on the page is looked up. People are found first and
 their ids put into the next query, which then reads only what is theirs. ClickHouse takes no query of more
 than 256 KiB, so somebody with more than 100 ids is left out, and where all of them have many, fewer than
-200 are looked at. At most 2,000 events of a day are read: the last ones before they reached an event, or
-else the first.
+200 are looked at. Of a visit at most the first 2,000 events are read.
 
 ## What pug tries by itself
 

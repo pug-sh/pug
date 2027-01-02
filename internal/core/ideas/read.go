@@ -279,8 +279,8 @@ func (q question) addVisits(query *chq.Query) {
 			Where(chq.RawCond("(r.reached_at = 0 OR r.reached_at >= c.came)")))
 }
 
-// addReached adds reached: everybody who reached the outcome before the window's end, and when they first did. Only events
-// that meet all of only count.
+// addReached adds reached: everybody who reached the outcome before the window's end, when they first did, and with which
+// event. Only events that meet all of only count.
 func (q question) addReached(query *chq.Query, only ...chq.Condition) {
 	kinds := []string{q.outcome.GetKind()}
 	if slices.Contains(arrivalKinds, q.outcome.GetKind()) {
@@ -300,7 +300,7 @@ func (q question) addReached(query *chq.Query, only ...chq.Condition) {
 		// Neither what a day began with nor its landing is reaching anything. An outcome has one kind, so only one of the two
 		// can be among the first ones.
 		With("reached", chq.NewQuery().
-			Select("person", "min(o.1) AS reached_at").
+			Select("person", "min(o.1) AS reached_at", "argMin(o.2, o) AS reached_by").
 			From("outcomes ARRAY JOIN arrayFilter(x -> x.2 != arrival AND x.2 != landing, first_ones) AS o").
 			GroupBy("person"))
 }

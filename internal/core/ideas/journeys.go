@@ -31,8 +31,8 @@ const (
 	mostLookedAt = 200
 	// mostIDs is how many ids somebody has at most. Who has more is an account that many people use.
 	mostIDs = 100
-	// mostOfADay is how many events of somebody's day are read: the last ones before they reached an event, or else the first.
-	mostOfADay = 2000
+	// mostOfAVisit is how many events of a visit are read, from its first one on, which says how they came.
+	mostOfAVisit = 2000
 	// recentArrivals is how many arrivals the others of an event are picked from, and recently how old those are at most.
 	recentArrivals = 200_000
 	recently       = 28 * day
@@ -137,8 +137,10 @@ func (j *Journeys) lookUp(ctx context.Context, projectID string, some []*person)
 type person struct {
 	stay
 	id         string // their profile's, or else the one that their events have
-	came       int64  // that day for the first time, or 0 while it isn't known
+	came       int64  // when their stay begins, or 0 while that isn't known
+	session    string // of the visit that their stay is, or "" while it isn't known to be one
 	reached    int64  // 0 when the outcome is coming back
+	by         uint32 // the event with which they reached it
 	returns    int    // the days on which they came again
 	secondWeek bool   // one of these was in their second week
 	journey    *ideasv1.Journey
@@ -174,7 +176,9 @@ func (s *Service) journeys(ctx context.Context, projectID string, outcome *ideas
 	var h habits
 	g, together := errgroup.WithContext(ctx)
 	g.Go(func() (err error) {
-		ways, err = s.ways(together, projectID, people, outcome.HasSameDayEvent(), now)
+		if err = s.visited(together, projectID, people, outcome.HasSameDayEvent(), now); err == nil {
+			ways, err = s.ways(together, projectID, people, now)
+		}
 		return err
 	})
 	g.Go(func() (err error) { h, err = s.habits(together, projectID, others, now); return err })
@@ -274,14 +278,14 @@ func (s *Service) whoReached(ctx context.Context, projectID string, event *commo
 		chq.RawCond("NOT startsWith(e.distinct_id, ?)", cookieless.IDPrefix), storedBefore(now))
 	query.
 		With("newest", chq.NewQuery().
-			Select("person", "reached_at").
+			Select("person", "reached_at", "reached_by").
 			From("reached").
 			Where(chq.Gte("reached_at", from.UnixMilli())).
 			OrderBy("reached_at DESC", "person").
 			Limit(mostLookedAt)).
-		Select("n.person", "n.reached_at", fmt.Sprintf("groupUniqArrayIf(%d)(i.distinct_id, i.distinct_id != '') AS ids", mostIDs+1)).
+		Select("n.person", "n.reached_at", "n.reached_by", fmt.Sprintf("groupUniqArrayIf(%d)(i.distinct_id, i.distinct_id != '') AS ids", mostIDs+1)).
 		From("newest AS n LEFT JOIN identity_union AS i ON i.profile_id = n.person").
-		GroupBy("n.person", "n.reached_at").
+		GroupBy("n.person", "n.reached_at", "n.reached_by").
 		HavingExpr("length(ids) <= ?", mostIDs).
 		OrderBy("n.reached_at DESC", "n.person")
 
@@ -290,7 +294,7 @@ func (s *Service) whoReached(ctx context.Context, projectID string, event *commo
 		return s.each(together, "people who reached an outcome", projectID, query, func(rows driver.Rows) error {
 			p := &person{}
 			people = append(people, p)
-			if err := rows.Scan(&p.id, &p.reached, &p.ids); err != nil {
+			if err := rows.Scan(&p.id, &p.reached, &p.by, &p.ids); err != nil {
 				return err
 			}
 			if len(p.ids) == 0 { // they have no profile
@@ -409,9 +413,9 @@ func fitting(stays []stay) int {
 }
 
 // during is every event of some stays that had come in by now: whose it is, which is their place among the stays from 1 on,
-// when it was, and which one. Bots are left out, and so is what came while somebody was away. The stays are in the query as
-// they are, since a table of them would be read from the events again.
-func during(projectID string, stays []stay, now time.Time) *chq.Query {
+// when it was, and which one. Bots are left out, and so is what came while somebody was away, unless it meets one of also. The
+// stays are in the query as they are, since a table of them would be read from the events again.
+func during(projectID string, stays []stay, now time.Time, also ...chq.Condition) *chq.Query {
 	var (
 		ids          []string
 		whose        []uint32
@@ -430,7 +434,7 @@ func during(projectID string, stays []stay, now time.Time) *chq.Query {
 		Where(
 			chq.Eq("e.project_id", projectID),
 			chq.BotFilter(false, "e"),
-			chq.Active("e"),
+			chq.Or(append(also, chq.Active("e"))...),
 			chq.Gte("e.occur_time", time.UnixMilli(slices.Min(since))),
 			chq.Lt("e.occur_time", time.UnixMilli(slices.Max(until))),
 			storedBefore(now),
@@ -440,9 +444,8 @@ func during(projectID string, stays []stay, now time.Time) *chq.Query {
 		)
 }
 
-// things is during with what each event was, as a thing. It has only arrivals, what says what somebody did, and what meets one
-// of also.
-func things(projectID string, stays []stay, now time.Time, also ...chq.Condition) *chq.Query {
+// things is during with what each event was, as a thing. It has only arrivals and what says what somebody did.
+func things(projectID string, stays []stay, now time.Time) *chq.Query {
 	property := func(name string) string { return chq.PropertyExprAliased(name, "e") }
 	text, screen, byItself := property("text"), property("screenName"), goals.ComesByItself("e.kind")
 	return during(projectID, stays, now).
@@ -454,13 +457,13 @@ func things(projectID string, stays []stay, now time.Time, also ...chq.Condition
 		SelectExpr("multiIf(kind = 'page_view', replaceRegexpOne(e.pathname, '([^/])/$', '\\\\1'), "+
 			"kind = 'click', if(lengthUTF8("+text+") <= ? AND NOT match(concat("+property("id")+", ' ', "+property("class")+"), ?), "+text+", ''), "+
 			"kind != 'screen_view', '', "+screen+" != '', "+screen+", "+property("screen_name")+") AS value", goals.MaxActionRunes, cookieBanner).
-		Where(chq.Or(append(also,
+		Where(chq.Or(
 			chq.In("e.kind", arrivalKinds),
 			chq.And(
 				chq.RawCond("NOT has(?, e.kind)", slices.Concat(goals.NotSuggested, silent)),
 				chq.RawCond("NOT "+byItself.SQL(), byItself.Args()...),
 			),
-		)...))
+		))
 }
 
 // habits is what people did during these stays.
@@ -489,26 +492,68 @@ func (s *Service) habits(ctx context.Context, projectID string, others []stay, n
 	return h, err
 }
 
-// ways is what each of some people did on one visit during their stay: on the last one, which is the one on which they reached
-// an event, or else on the first.
-func (s *Service) ways(ctx context.Context, projectID string, people []*person, last bool, now time.Time) ([][]moment, error) {
-	reached := make([]int64, len(people))
+// visited finds which visit is told of each of some people, and narrows their stay down to it: the one on which they reached
+// an event when last is true, or else the first. They did something on a visit, so one with only what came while they were
+// away is none, and what a server sent is on none. When they reached the event by such a one, it is the last visit before
+// that. Where it isn't known which visit it was, their stay is left as it is.
+func (s *Service) visited(ctx context.Context, projectID string, people []*person, last bool, now time.Time) error {
+	reached, by := make([]int64, len(people)), make([]uint32, len(people))
 	for i, p := range people {
-		reached[i] = p.reached
+		reached[i], by[i] = p.reached, p.by
 	}
-	order := []string{"at", "if(has(['" + strings.Join(arrivalKinds, "', '") + "'], kind), 0, 1)", "event"}
-	for i := range order {
-		if last {
-			order[i] += " DESC"
+	outcome := chq.RawCond("(at = arrayElement(?, who) AND event = arrayElement(?, who))", reached, by)
+	order := []string{"who", "began", "empty(session)", "session"}
+	if last { // any visit that is known before none
+		order = []string{"who", "empty(session)", "max(reaches) DESC", "ended DESC", "session"}
+	}
+	query := chq.NewQuery().
+		With("moments", during(projectID, stays(people), now, outcome).
+			Select("e.session_id AS session", "NOT e.passive AS there").
+			SelectExpr(outcome.SQL()+" AS reaches", outcome.Args()...)).
+		Select("who", "if(empty(session), '', toString(session))", "minIf(at, there) AS began", "maxIf(at, there) AS ended").
+		From("moments").
+		GroupBy("who", "session").
+		Having("began > 0").
+		OrderBy(order...).
+		LimitBy(1, "who")
+	return s.each(ctx, "visits of some people", projectID, query, func(rows driver.Rows) error {
+		var (
+			who          uint32
+			session      string
+			began, ended int64
+		)
+		if err := rows.Scan(&who, &session, &began, &ended); err != nil {
+			return err
 		}
+		if session == "" {
+			return nil
+		}
+		p := people[who-1]
+		p.session, p.came, p.since = session, began, began
+		if !last {
+			p.until = ended + 1
+		}
+		return nil
+	})
+}
+
+// ways is what each of some people did during their stay. Of a stay that is a visit it has only that visit's events, and what
+// a server sent meanwhile.
+func (s *Service) ways(ctx context.Context, projectID string, people []*person, now time.Time) ([][]moment, error) {
+	visits := make([]string, len(people))
+	for i, p := range people {
+		visits[i] = p.session
 	}
-	// What they reached is read whatever it is, since it says which visit that was.
-	query := things(projectID, stays(people), now, chq.RawCond("at = arrayElement(?, who)", reached)).
+	query := things(projectID, stays(people), now).
 		Select(
 			"if(kind = 'search', "+chq.PropertyExprAliased("query", "e")+", '') AS term",
-			"if(empty(e.session_id), '', toString(e.session_id))", "e.channel", "e.referrer_domain", "e.utm_source", "e.utm_campaign").
-		OrderBy(append([]string{"who"}, order...)...).
-		LimitBy(mostOfADay, "who")
+			"e.channel", "e.referrer_domain", "e.utm_source", "e.utm_campaign").
+		Where(chq.Or(
+			chq.RawCond("empty(e.session_id)"),
+			chq.RawCond("has(['', toString(e.session_id)], arrayElement(?, who))", visits),
+		)).
+		OrderBy("who", "at", "if(has(['"+strings.Join(arrivalKinds, "', '")+"'], kind), 0, 1)", "event").
+		LimitBy(mostOfAVisit, "who")
 	type row struct {
 		who, event uint32
 		at         int64
@@ -521,7 +566,7 @@ func (s *Service) ways(ctx context.Context, projectID string, people []*person, 
 			m moment
 		)
 		if err := rows.Scan(&r.who, &r.at, &r.event, &m.kind, &m.property, &m.value, &m.term,
-			&m.session, &m.channel, &m.referrer, &m.source, &m.campaign); err != nil {
+			&m.channel, &m.referrer, &m.source, &m.campaign); err != nil {
 			return err
 		}
 		if r == before {
@@ -531,20 +576,14 @@ func (s *Service) ways(ctx context.Context, projectID string, people []*person, 
 		all[r.who-1] = append(all[r.who-1], m)
 		return nil
 	})
-	for i, day := range all {
-		if last {
-			slices.Reverse(day)
-		}
-		all[i] = visit(day, last)
-	}
 	return all, err
 }
 
-// tells is p's journey, by what they did on a visit. It doesn't say who they are.
+// tells is p's journey, by what they did during their stay. It doesn't say who they are.
 func (p *person) tells(visit []moment, others habits) *ideasv1.Journey {
-	came := moment{at: p.came}
-	if len(visit) > 0 { // or they have been deleted since they were found
-		came = visit[0]
+	var came origin
+	if len(visit) > 0 { // or there was only what is never told of anybody
+		came = visit[0].origin
 	}
 	var landing thing
 	if i := slices.IndexFunc(visit, func(m moment) bool { return slices.Contains(landingKinds, m.kind) }); i >= 0 {
@@ -559,7 +598,7 @@ func (p *person) tells(visit []moment, others habits) *ideasv1.Journey {
 		arrival.Landing = goals.EventFor(landing.kind, landing.property, landing.value)
 	}
 	journey := ideasv1.Journey_builder{
-		SessionId: &came.session, StartTime: timestamppb.New(time.UnixMilli(came.at)), Arrival: arrival.Build(),
+		SessionId: &p.session, StartTime: timestamppb.New(time.UnixMilli(p.came)), Arrival: arrival.Build(),
 		Steps: tell(visit, landing, p.reached, others),
 	}
 	if p.reached != 0 {

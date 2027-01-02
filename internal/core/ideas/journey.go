@@ -78,32 +78,8 @@ type moment struct {
 	term string // what they searched for
 }
 
-// origin is which visit an event was on, and what it says of how somebody came. session is "" when it knows no visit, as an
-// event that a server sent.
-type origin struct{ session, channel, referrer, source, campaign string }
-
-// visit is what somebody did on one visit of a day, which is in order: on the last one, or else on the first. Only one is
-// told, since whoever opens it from there sees nothing of the others. What a server sent in the middle of it belongs to it.
-// When it isn't known which visit it was, it is all of the day.
-func visit(day []moment, last bool) []moment {
-	i := 0
-	if last {
-		i = len(day) - 1
-		for i > 0 && day[i].session == "" {
-			i--
-		}
-	}
-	if len(day) == 0 || day[i].session == "" {
-		return day
-	}
-	session := day[i].session
-	onIt := func(m moment) bool { return m.session == session }
-	from, to := slices.IndexFunc(day, onIt), len(day)
-	for !last && !onIt(day[to-1]) {
-		to--
-	}
-	return slices.DeleteFunc(day[from:to], func(m moment) bool { return m.session != "" && !onIt(m) })
-}
+// origin is what an event says of how somebody came.
+type origin struct{ channel, referrer, source, campaign string }
 
 // habits is how many of some people did each thing.
 type habits struct {
