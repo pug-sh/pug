@@ -1,5 +1,5 @@
-// Package ideas runs one pass that tests the ideas of every project on what people did and then looks for more by itself, and
-// returns. Scheduling is the deployment's job (a k8s CronJob).
+// Package ideas runs one pass that tests the ideas of every project on what people did, looks at what the projects try, and then
+// looks for more ideas by itself, and returns. Scheduling is the deployment's job (a k8s CronJob).
 package ideas
 
 import (
@@ -101,12 +101,16 @@ func Run(ctx context.Context) error {
 		slowly := executor.ForCron(max(1, cores/coreShare), queryTimeout)
 		service := coreideas.NewService(pgW, slowly, coregoals.NewService(pgW, slowly))
 		state := cron.NewState(pgW, pgW, cron.JobIdeas)
+		// Somebody waits for the tests and the tries, so they come first. When none of them worked, that says nothing about the
+		// searches.
 		err = carryOut(ctx, state, cron.TaskTestIdeas, now, service.Pass)
-		if !cfg.Search || ctx.Err() != nil {
-			return err
+		if ctx.Err() == nil {
+			err = errors.Join(err, service.TryPass(ctx, now))
 		}
-		// Somebody waits for the tests, so they come first. When none of them worked, that says nothing about the searches.
-		return errors.Join(err, carryOut(ctx, state, cron.TaskSearchIdeas, now, service.SearchPass))
+		if cfg.Search && ctx.Err() == nil {
+			err = errors.Join(err, carryOut(ctx, state, cron.TaskSearchIdeas, now, service.SearchPass))
+		}
+		return err
 	})
 	if err != nil {
 		if errors.Is(err, cron.ErrLockHeld) {
