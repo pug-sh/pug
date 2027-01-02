@@ -149,8 +149,8 @@ func TestHowLongTheyWaited(t *testing.T) {
 		{"the longest of several in one state", 5*minute + second, then(5 * minute), after(5*minute - 11*second), nil},
 		{"also when it is the last", hour, then(5 * minute), after(55 * minute), nil},
 		{"until the end, when as many are read as they took", hour, many, append(slices.Repeat([]uint32{second}, 15), hour-(mostSteps-1)*second), nil},
-		{"not until the end when they took more, which aren't read", hour, append(many, click(mostSteps*second, 0), click(mostSteps*second+minute, 0).passive()),
-			slices.Repeat([]uint32{second}, 16), nil},
+		{"not until the end when they took more, which don't count", hour, append(many, click((mostSteps-1)*second+300, 1).passive(),
+			click(mostSteps*second, 0), click(mostSteps*second+minute, 0).passive()), slices.Repeat([]uint32{second}, 16), []uint32{300}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
