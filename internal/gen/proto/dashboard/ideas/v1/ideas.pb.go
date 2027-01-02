@@ -1508,9 +1508,9 @@ func (b0 GetResponse_builder) Build() *GetResponse {
 }
 
 // Search is what pug tried by itself for an outcome, once a week: the events of a kind, the pages and the buttons that 100
-// arrivals or more did within a year and at most 8 in 10, if somebody still did in the last 30 days that count. It tries nothing
-// that people can't be asked to do: what a site or an app sends by itself, signing in, a dialog's or a cookie banner's buttons,
-// and what went wrong or was undone.
+// people or more did within a year, in at most 8 in 10 arrivals, if somebody still did in the last 30 days that count. It tries
+// nothing that people can't be asked to do: what a site or an app sends by itself, signing in, a dialog's or a cookie banner's
+// buttons, and what went wrong or was undone.
 type Search struct {
 	state                         protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Outcome            *Outcome               `protobuf:"bytes,1,opt,name=outcome"`

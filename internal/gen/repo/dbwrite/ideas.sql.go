@@ -372,7 +372,7 @@ func (q *Queries) RenameIdea(ctx context.Context, arg RenameIdeaParams) (Idea, e
 
 const restoreIdea = `-- name: RestoreIdea :one
 update ideas
-set delete_time = null, found = false, event = $1, outcome = $2, created_by = coalesce(created_by, $3)
+set delete_time = null, event = $1, outcome = $2, created_by = coalesce(created_by, $3)
 where project_id = $4 and id = $5
 returning id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time, found, search_time
 `
@@ -419,12 +419,12 @@ func (q *Queries) RestoreIdea(ctx context.Context, arg RestoreIdeaParams) (Idea,
 
 const saveFind = `-- name: SaveFind :exec
 insert into ideas (
-  id, project_id, event, outcome, event_key, outcome_key, tried_count, test, test_time, create_time, delete_time, search_time, found)
+  id, project_id, event, outcome, event_key, outcome_key, tried_count, test, test_time, create_time, delete_time, search_time)
 values (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $9, $9, true)
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $9, $9)
 on conflict (project_id, outcome_key, event_key) do update
 set event = excluded.event, outcome = excluded.outcome, test = excluded.test, test_time = excluded.test_time, search_time = excluded.search_time
-where ideas.delete_time is not null
+where ideas.delete_time is not null and (ideas.test_time is null or ideas.test_time <= excluded.test_time)
 `
 
 type SaveFindParams struct {
@@ -439,7 +439,8 @@ type SaveFindParams struct {
 	SearchTime pgtype.Timestamptz
 }
 
-// What a search found out about something that it tried. What has become the project's own idea meanwhile stays as it is.
+// What a search found out about something that it tried. What has become the project's own idea meanwhile stays as it is, also
+// when somebody has tested it since and then deleted it. A new one has the same create_time and delete_time, which makes it found.
 func (q *Queries) SaveFind(ctx context.Context, arg SaveFindParams) error {
 	_, err := q.db.Exec(ctx, saveFind,
 		arg.ID,

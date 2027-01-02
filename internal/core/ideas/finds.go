@@ -20,6 +20,19 @@ import (
 // Searches returns what pug tried by itself: for coming back first, and then for the project's goals. Those without a search
 // yet aren't among them. What it tried comes without what Get says beyond that, and first what the largest share of people did.
 func (s *Service) Searches(ctx context.Context, projectID string) ([]*ideasv1.Search, error) {
+	// All of it is of one moment. Else a search that is stored meanwhile would put what it found beside what the last one counted.
+	tx, err := s.pg.Begin(ctx)
+	if err == nil {
+		defer func() { _ = tx.Rollback(ctx) }()
+		_, err = tx.Exec(ctx, "set transaction isolation level repeatable read, read only")
+	}
+	if err != nil {
+		return nil, broken(ctx, fmt.Errorf("begin to read the searches of project %s: %w", projectID, err))
+	}
+	return NewService(tx, s.ch, goals.NewService(tx, s.ch)).searches(ctx, projectID)
+}
+
+func (s *Service) searches(ctx context.Context, projectID string) ([]*ideasv1.Search, error) {
 	known, err := s.known(ctx, projectID)
 	if err != nil {
 		return nil, err

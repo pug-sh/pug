@@ -59,7 +59,7 @@ type reader interface {
 	EachRow(ctx context.Context, what, projectID, sql string, args []any, scan func(driver.Rows) error) error
 }
 
-// database is a pool, or a transaction that an idea is saved in.
+// database is a pool, or a transaction that ideas are saved or read in.
 type database interface {
 	dbwrite.DBTX
 	Begin(ctx context.Context) (pgx.Tx, error)

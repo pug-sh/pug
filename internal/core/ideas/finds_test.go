@@ -1,13 +1,16 @@
 package ideas
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/pug-sh/pug/internal/core/goals"
 	ideasv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1"
 	"github.com/pug-sh/pug/internal/testutil"
 )
@@ -245,8 +248,7 @@ func TestADeletedIdeaStaysTried(t *testing.T) {
 	if err := l.goals.Delete(t.Context(), l.project, goal, 1); err != nil {
 		t.Fatal(err)
 	}
-	l.exec(t, "update projects set create_time = $1", at(1, 0, 0))
-	if err := l.searchPass(t.Context(), lastNight.Add(time.Hour)); err != nil {
+	if err := l.ForgetGoals(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if got := l.count(t, "select count(*) from ideas where delete_time is not null and outcome->'sameDayEvent' is not null"); got != 0 {
@@ -255,6 +257,120 @@ func TestADeletedIdeaStaysTried(t *testing.T) {
 	third := l.create(t, does("help_opened"), signup)
 	if got := l.count(t, "select tried_count from ideas where id = $1", third.GetId()); got != 3 {
 		t.Errorf("without the goal, the project's third idea counts as its %dth", got)
+	}
+}
+
+// waits returns once somebody waits for a lock in the test's database, and fails when they end without having to.
+func waits[T any](t *testing.T, s *store, ended <-chan T) {
+	t.Helper()
+	for s.count(t, "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'") == 0 {
+		select {
+		case got := <-ended:
+			t.Fatalf("nobody waited for the lock: %v", got)
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+}
+
+// A search that is stored while somebody opens the page is there as a whole or not at all: what it found belongs to the people that
+// it counted.
+func TestSearchesAreOfOneMoment(t *testing.T) {
+	l := invited(t)
+	signup := reaches(does("signup"))
+	l.goal(t, "Sign up", "signup")
+	l.searches(t, lastNight.Add(-7*day), signup)
+	before := l.searched(t, signup)
+	tx, err := l.pg.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+	if _, err := tx.Exec(t.Context(), "lock table ideas in access exclusive mode"); err != nil {
+		t.Fatal(err)
+	}
+	opened := make(chan []*ideasv1.Search, 1)
+	go func() {
+		all, err := l.Searches(t.Context(), l.project)
+		if err != nil {
+			t.Error(err)
+		}
+		opened <- all
+	}()
+	waits(t, l.store, opened) // it has read what the last search counted, and not yet what it found
+	if err := NewService(tx, l, goals.NewService(tx, l)).search(t.Context(), l.project, signup, lastNight); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-opened; len(got) != 1 || !proto.Equal(got[0], before) {
+		t.Errorf("while the next search was stored, the page had %v, want the one before: %v", got, before)
+	}
+	after := l.searched(t, signup)
+	if after.GetArrivalCount() == before.GetArrivalCount() || proto.Equal(find(t, after, "invite_sent"), find(t, before, "invite_sent")) {
+		t.Fatal("both searches say the same, so nothing was tested here")
+	}
+}
+
+// Opening the page takes one connection to Postgres. If it took a second one while it holds the first, enough people who open it at
+// once would all wait for each other.
+func TestSearchesTakeOneConnection(t *testing.T) {
+	s := newStore(t)
+	config := s.pg.Config()
+	config.MaxConns, config.MinConns, config.MinIdleConns = 1, 0, 0
+	one, err := pgxpool.NewWithConfig(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer one.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if _, err := NewService(one, nil, goals.NewService(one, nil)).Searches(ctx, s.project); err != nil {
+		t.Errorf("with one connection: %v", err)
+	}
+}
+
+// A server of the version before runs beside this one during a rollout, and alone when somebody goes back to it. What pug tried
+// looks to it like something that somebody deleted, so it takes that over, and can delete it. It knows nothing of who tried it.
+func TestAnOlderServerTakesOverAFind(t *testing.T) {
+	l := invited(t)
+	signup := reaches(does("signup"))
+	goal := l.goal(t, "Sign up", "signup")
+	l.searches(t, lastNight.Add(-7*day), signup)
+	kept, deleted := find(t, l.searched(t, signup), "invite_sent"), find(t, l.searched(t, signup), "search")
+	for _, f := range []*ideasv1.Idea{kept, deleted} { // as its RestoreIdea does
+		l.exec(t, "update ideas set delete_time = null, event = event, outcome = outcome where project_id = $1 and id = $2", l.project, f.GetId())
+	}
+	l.exec(t, `update ideas set delete_time = now(), display_name = '', event = null, outcome = null
+		where project_id = $1 and id = $2 and delete_time is null`, l.project, deleted.GetId()) // as its DeleteIdea does
+
+	next := l.create(t, does("tour_taken"), signup)
+	if got := l.count(t, "select tried_count from ideas where id = $1", next.GetId()); got != 3 {
+		t.Errorf("the project's next idea counts as its %dth, want the 3rd after those two", got)
+	}
+	// Neither what a search tidies up nor the end of the goal takes what is the project's own, or that the other one was tried.
+	l.exec(t, "update ideas set search_time = $2 where id = $1", kept.GetId(), lastNight.Add(-366*day))
+	l.searches(t, lastNight, signup)
+	if err := l.goals.Delete(t.Context(), l.project, goal, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.ForgetGoals(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	l.whole(t, kept)
+	l.whole(t, next)
+	stored := func() [2]int {
+		return [2]int{l.count(t, "select count(*) from ideas"), l.count(t, "select count(*) from ideas where delete_time is null")}
+	}
+	if got, want := stored(), [2]int{3, 2}; got != want {
+		t.Errorf("%d are stored and %d of them the project's, want %d and %d", got[0], got[1], want[0], want[1])
+	}
+	migrations := testutil.PostgresMigrations(t, &testutil.TestPostgres{PgW: l.pg})
+	if _, err := migrations.DownTo(t.Context(), 69); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := stored(), [2]int{3, 2}; got != want {
+		t.Errorf("without the searches, %d are stored and %d of them the project's, want %d and %d", got[0], got[1], want[0], want[1])
 	}
 }
 

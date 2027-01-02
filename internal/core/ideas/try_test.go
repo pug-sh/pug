@@ -574,15 +574,7 @@ func TestDeletingWaitsForWhoBeginsATry(t *testing.T) {
 	}
 	deleted := make(chan error, 1)
 	go func() { deleted <- l.Delete(t.Context(), l.project, idea.GetId()) }()
-	for l.count(t, "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'") == 0 {
-		select {
-		case err := <-deleted:
-			t.Fatalf("Delete = %v while somebody held the project's lock", err)
-		case <-t.Context().Done():
-			t.Fatal("Delete neither waits nor ends")
-		case <-time.After(5 * time.Millisecond):
-		}
-	}
+	waits(t, l.store, deleted)
 	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}

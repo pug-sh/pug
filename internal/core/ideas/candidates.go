@@ -20,12 +20,14 @@ import (
 )
 
 const (
-	// fewestTry is how many arrivals have to have done something for a search to try it.
+	// fewestTry is how many people have to have done something for a search to try it. What somebody on the team does every day has
+	// as many arrivals.
 	fewestTry = 100
 	// mostTried is how many things a search tries. Each one more makes all of them need more people.
 	mostTried = 60
-	// fewestKnown is how many have to have done something for a search to hear of it, and mostKnown how many such things it
-	// hears of. What few do tells how long an answer will take, and what nearly everybody does can be a step to a goal.
+	// fewestKnown is how many arrivals have to have done something for a search to hear of it, and mostKnown of how many such events
+	// it hears, of how many pages and of how many buttons. What few do tells how long an answer will take, and what nearly everybody
+	// does can be a step to a goal.
 	fewestKnown, mostKnown = 10, 200
 	// mostHashes is how many of those who did something are compared with those who did something else.
 	mostHashes = 1000
@@ -70,9 +72,10 @@ func (t thing) askable() bool {
 // candidate is something people did that a search may try.
 type candidate struct {
 	thing
-	did  side
-	last time.Time // when somebody last did it
-	some []uint64  // who did it, as the lowest mostHashes of their hashes. Its last bit is whether they had a page view that day
+	did    side
+	people float64   // who did it, each of them once
+	last   time.Time // when somebody last did it
+	some   []uint64  // who did it, as the lowest mostHashes of their hashes. Its last bit is whether they had a page view that day
 }
 
 // overlap is how many of those who did one of two things did both, from 0 to 1. Pages and buttons are only on a website, so
@@ -142,32 +145,32 @@ func (s *Service) candidates(ctx context.Context, q question) ([]candidate, erro
 				),
 		)).
 		With("done", chq.NewQuery().
-			Select("s.kind AS kind", "s.what AS what", "any(c.reached) AS reached", "max(s.at) AS at",
+			Select("s.kind AS kind", "s.what AS what", "cityHash64(s.person) AS person", "any(c.reached) AS reached", "max(s.at) AS at",
 				"2 * intDiv(cityHash64(s.person, s.day), 2) + any(c.site) AS who").
 			From("things AS s INNER JOIN starts AS c ON c.person = s.person AND c.day = s.day").
 			Where(chq.RawCond("s.at >= c.came AND s.at < c.ends")).
 			GroupBy("s.person", "s.day", "s.kind", "s.what").
 			Having("countIf((s.at, s.event) = c.landing) = 0"))
 	query.
-		Select("kind", "what", "countIf(reached)", "countIf(NOT reached)", "max(at)").
+		Select("kind", "what", "countIf(reached)", "countIf(NOT reached)", "uniqExact(person)", "max(at)").
 		SelectExpr(fmt.Sprintf("groupArraySorted(%d)(who)", mostHashes)).
 		From("done").
 		GroupBy("kind", "what").
 		HavingExpr("count() >= ?", fewestKnown).
 		OrderBy("kind IN ('page_view', 'click')", "count() DESC", "kind", "what").
-		Limit(mostKnown)
+		LimitBy(mostKnown, "if(kind IN ('page_view', 'click'), kind, '')")
 	var out []candidate
 	err := s.each(ctx, "what people did", q.projectID, query, func(rows driver.Rows) error {
 		var (
-			kind, what   string
-			reached, not uint64
-			last         int64
-			some         []uint64
+			kind, what           string
+			reached, not, people uint64
+			last                 int64
+			some                 []uint64
 		)
-		if err := rows.Scan(&kind, &what, &reached, &not, &last, &some); err != nil {
+		if err := rows.Scan(&kind, &what, &reached, &not, &people, &last, &some); err != nil {
 			return err
 		}
-		c := candidate{kind: kind, did: side{float64(reached), float64(not)}, last: time.UnixMilli(last).UTC(), some: some}
+		c := candidate{kind: kind, did: side{float64(reached), float64(not)}, people: float64(people), last: time.UnixMilli(last).UTC(), some: some}
 		if !c.isEvent() {
 			c.property, c.value = property(kind), what
 		}
@@ -255,10 +258,10 @@ func could(found []candidate, who counted, since time.Time, outcome *ideasv1.Out
 	return out, theirs
 }
 
-// choose is what it does try of that, the most done first. It leaves out another name for an idea of the project's or for
-// something it tries. Of two such names an event says the most and a button the least, and what was tried before goes on. Events
-// have their places first, since a site has more pages than anybody could try.
-func choose(possible, theirs []candidate, tried []thing) []candidate {
+// choose is what it does try of that, the most done first: what fewest people or more did. It leaves out another name for an idea of
+// the project's or for something it tries. Of two such names an event says the most and a button the least, and what was tried before
+// goes on. Events have their places first, since a site has more pages than anybody could try.
+func choose(possible, theirs []candidate, tried []thing, fewest float64) []candidate {
 	rank := func(c candidate) int {
 		switch {
 		case c.isEvent():
@@ -284,7 +287,7 @@ func choose(possible, theirs []candidate, tried []thing) []candidate {
 	var out []candidate
 	for _, c := range inTurn {
 		isSame := func(o candidate) bool { return c.overlap(o) >= samePeople }
-		if len(out) < mostTried && c.did.n() >= fewestTry && !slices.ContainsFunc(theirs, isSame) && !slices.ContainsFunc(out, isSame) {
+		if len(out) < mostTried && c.people >= fewest && !slices.ContainsFunc(theirs, isSame) && !slices.ContainsFunc(out, isSame) {
 			out = append(out, c)
 		}
 	}

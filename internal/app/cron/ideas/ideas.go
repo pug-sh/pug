@@ -101,9 +101,9 @@ func Run(ctx context.Context) error {
 		slowly := executor.ForCron(max(1, cores/coreShare), queryTimeout)
 		service := coreideas.NewService(pgW, slowly, coregoals.NewService(pgW, slowly))
 		state := cron.NewState(pgW, pgW, cron.JobIdeas)
-		// Somebody waits for the tests and the tries, so they come first. When none of them worked, that says nothing about the
-		// searches.
-		err = carryOut(ctx, state, cron.TaskTestIdeas, now, service.Pass)
+		// Somebody waits for the tests and the tries, so they come before the searches. When none of them worked, that says nothing
+		// about those.
+		err = errors.Join(service.ForgetGoals(ctx), carryOut(ctx, state, cron.TaskTestIdeas, now, service.Pass))
 		if ctx.Err() == nil {
 			err = errors.Join(err, service.TryPass(ctx, now))
 		}

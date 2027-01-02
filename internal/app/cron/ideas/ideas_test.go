@@ -272,6 +272,48 @@ func TestRunSearches(t *testing.T) {
 	}
 }
 
+// A goal's filters can name a person, so what pug tried for one that is gone goes in the next run, whether or not the job still
+// searches and whatever else of it works.
+func TestRunForgetsGoals(t *testing.T) {
+	for name, breaks := range map[string]func(t *testing.T, s stack) error{
+		"it searches":           func(*testing.T, stack) error { return nil },
+		"it no longer searches": func(t *testing.T, _ stack) error { t.Setenv("PUG_IDEA_SEARCH_ENABLED", "false"); return nil },
+		"nothing can be tested": func(t *testing.T, s stack) error { return s.ch.Conn.Exec(t.Context(), "drop table events") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := setupStack(t)
+			s.exec(t, "insert into idea_searches (project_id, outcome_key, result, search_time) values ($1, 'gone', '{}', now())", s.project)
+			s.exec(t, `insert into ideas (id, project_id, event, outcome, event_key, outcome_key, tried_count, create_time, delete_time, search_time)
+				values ($1, $2, '{"kind": "search"}', '{"sameDayEvent": {"event": {"kind": "purchase"}}}', 'event', 'gone', 1, now(), now(), now())`,
+				xid.New().String(), s.project)
+			if err := breaks(t, s); err != nil {
+				t.Fatal(err)
+			}
+			_ = Run(t.Context()) // which fails when nothing can be tested
+			var left int
+			if err := s.pg.PgW.QueryRow(t.Context(), `select (select count(*) from idea_searches where outcome_key = 'gone')
+				+ (select count(*) from ideas where outcome_key = 'gone')`).Scan(&left); err != nil {
+				t.Fatal(err)
+			}
+			if left != 0 {
+				t.Errorf("%d rows are left of what pug tried for the goal, want none", left)
+			}
+		})
+	}
+}
+
+// Without a project's goals nobody knows what to take out. The run tests its ideas all the same and fails, or nobody would hear of it.
+func TestRunWhenGoalsCantBeRead(t *testing.T) {
+	t.Setenv("PUG_IDEA_SEARCH_ENABLED", "false")
+	s := setupStack(t)
+	s.exec(t, "insert into idea_searches (project_id, outcome_key, attempt_time) values ($1, 'gone', now())", s.project)
+	s.exec(t, `insert into goals (id, project_id, display_name, event) values ($1, $2, 'Buy', '{"kind": 1}')`, xid.New().String(), s.project)
+	if err := Run(t.Context()); err == nil {
+		t.Error("Run = nil, want the error of the goals")
+	}
+	s.want(t, true, true)
+}
+
 // An idea that can't be tested says nothing about the searches. The run still fails, or nobody would hear of it.
 func TestRunSearchesWhenNoIdeaCanBeTested(t *testing.T) {
 	s := setupStack(t)
