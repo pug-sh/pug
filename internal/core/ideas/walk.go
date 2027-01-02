@@ -98,7 +98,8 @@ func class(n int, bounds []int) state {
 }
 
 // walk follows the steps somebody took before until, which is when they reached an outcome of the same day. The steps are
-// in the order they took them. narrowed has the ideas that are only some events of their kind, as bits, by kind.
+// in the order they took them. narrowed has the ideas that are only some events of their kind, as bits, by kind. Only the first
+// mostSteps count, so the next one ends the walk: nobody knows what came after it, but they were still there.
 //
 // What came while they were away is no step of theirs and makes them no more active. It finds them in the state of the last
 // step they took, which they wait in until the next one.
@@ -118,6 +119,11 @@ func (a *arrival) walk(steps []step, until uint32, narrowed []uint64) {
 		if s.ms >= until {
 			break
 		}
+		isStep := s.matches&passive == 0
+		if isStep && taken == mostSteps {
+			until = s.ms
+			break
+		}
 		ideas := s.matches & allIdeas
 		lands := s.matches&opened != 0 && !landed
 		if lands {
@@ -127,7 +133,6 @@ func (a *arrival) walk(steps []step, until uint32, narrowed []uint64) {
 			done |= a.landed
 			ideas = 0
 		}
-		isStep := s.matches&passive == 0
 		if isStep {
 			waits(s.ms)
 			since = s.ms
