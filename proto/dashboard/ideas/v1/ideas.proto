@@ -459,7 +459,8 @@ export message Comparison {
   repeated SystemComparison systems = 9;
   // The others are those who had done as many other things of the same kind by then, such as open another page or start
   // another lesson, instead of those who had been as active in any way. It is so for an event with filters, unless they
-  // leave hardly anybody who did something else of its kind. Unset while the shares are.
+  // leave hardly anybody who did something else of its kind, or it is one that comes by itself, such as a push. Unset
+  // while the shares are.
   bool others_same_kind = 10;
   // How many of all who did it reached the outcome afterwards, also of those who have no others like them.
   double did_reached_share = 11;

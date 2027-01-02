@@ -119,7 +119,8 @@ func look(c crowd, q asked, until time.Time) found {
 	if first := slices.IndexFunc(c.arrivals, func(a arrival) bool { _, did := a.deed(q.idea); return did }); first >= 0 {
 		c = c.between(midnight(c.arrivals[first].at, 0), until)
 	}
-	q.ofItsKind, q.byItself = c.leavesOthers(q.idea), c.comesByItself(q.idea)
+	q.byItself = c.comesByItself(q.idea)
+	q.ofItsKind = !q.byItself && c.leavesOthers(q.idea) // whoever presses a button is keen, but not whoever gets a push
 	z := q.width()
 	sight := c.compare(q.idea, howeverActive)
 	p := c.pace(sight.sides(z, nil).did, until)

@@ -162,7 +162,7 @@ func TestSearchPassWhenReadsFail(t *testing.T) {
 	if got := l.looked(t, lastNight.Add(time.Hour)); len(got) != 0 {
 		t.Errorf("an hour later the searches were %q, want none", got)
 	}
-	if ok, err := l.SearchPass(t.Context(), lastNight.Add(day)); !errors.Is(err, unread) && (ok || err == nil) {
+	if ok, err := l.SearchPass(t.Context(), lastNight.Add(day)); ok || err == nil {
 		t.Errorf("with nothing but the broken one SearchPass = %t, %v, want an error", ok, err)
 	}
 }
@@ -180,6 +180,22 @@ func TestSearchPassWithAProjectThatIsTooBig(t *testing.T) {
 	}{{0, true}, {time.Hour, false}, {day, true}} { // after an hour nothing is due, so nothing is known either
 		if ok, err := l.SearchPass(t.Context(), lastNight.Add(c.later)); err != nil || ok != c.works {
 			t.Errorf("%v later SearchPass = %t, %v, want %t", c.later, ok, err, c.works)
+		}
+	}
+}
+
+// Most runs have nothing to search, since a week lies between two searches. The job works all the same, or after two days the page
+// would say that nobody searches.
+func TestSearchPassWithNothingToSearch(t *testing.T) {
+	l := newLab(t)
+	l.exec(t, "delete from projects")
+	if works, err := l.SearchPass(t.Context(), lastNight); err != nil || !works {
+		t.Errorf("without a project SearchPass = %t, %v, want that it works", works, err)
+	}
+	l.live(t, "")
+	for _, later := range []time.Duration{0, time.Hour, 5 * day} { // the first one searches
+		if works, err := l.SearchPass(t.Context(), lastNight.Add(later)); err != nil || !works {
+			t.Errorf("%v later SearchPass = %t, %v, want that it works", later, works, err)
 		}
 	}
 }

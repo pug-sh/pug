@@ -238,22 +238,60 @@ func TestASearchBesideAnotherOne(t *testing.T) {
 	}
 }
 
-// A week later each is tried again, by what the last test said, and whoever came since counts apart.
+// What the project has as an idea has its test every night, so a search reads only who came and what they did, and no more about it.
+func TestASearchLeavesTheProjectsIdeas(t *testing.T) {
+	l := invited(t)
+	signup := reaches(does("signup"))
+	l.create(t, does("invite_sent"), signup)
+	l.create(t, does("search"), signup)
+	l.searches(t, lastNight, signup)
+	if len(l.asked) != 2 {
+		t.Errorf("it asked for %q, want only who came and what they did", l.asked)
+	}
+}
+
+// A week later each is tried again, by what the last test said, and whoever came since counts apart. So is what somebody took up
+// and deleted meanwhile, though its name is gone.
 func TestTheNextSearch(t *testing.T) {
 	l := invited(t)
 	signup := reaches(does("signup"))
 	l.goal(t, "Sign up", "signup")
 	first := lastNight.Add(-7 * day)
 	l.searches(t, first, signup)
-	before := find(t, l.searched(t, signup), "invite_sent")
+	before := l.searched(t, signup)
+	l.delete(t, l.create(t, does("search"), signup))
 	insert(t, l.ch, l.project, visitors("new", 300, at(283, 3, 0))) // enough of them for an answer of their own, three months on
 	l.searches(t, at(383, 3, 30), signup)
-	after := find(t, l.searched(t, signup), "invite_sent")
-	if after.GetId() != before.GetId() || !proto.Equal(after.GetCreateTime(), before.GetCreateTime()) {
-		t.Errorf("found %v, want the same as before: %v", after, before)
+	for kind, want := range map[string]ideasv1.Verdict{
+		"invite_sent": ideasv1.Verdict_VERDICT_HOLDS_UP, "search": ideasv1.Verdict_VERDICT_OTHER_WAY,
+	} {
+		was, is := find(t, before, kind), find(t, l.searched(t, signup), kind)
+		if is.GetId() != was.GetId() || !proto.Equal(is.GetCreateTime(), was.GetCreateTime()) {
+			t.Errorf("found %v, want the same as before: %v", is, was)
+		}
+		if got := l.whole(t, is).GetTest(); !got.HasEarlierComparison() || got.GetVerdict() != want {
+			t.Errorf("the test of %s is %v, want %v, by those who came since it was first tried", kind, got, want)
+		}
 	}
-	if got := l.whole(t, after).GetTest(); !got.HasEarlierComparison() || got.GetVerdict() != ideasv1.Verdict_VERDICT_HOLDS_UP {
-		t.Errorf("its test is %v, want one of those who came since it was first tried", got)
+}
+
+// Two names for the same people are one, and the one that was tried first stays. Else what pug found would be gone as soon as a few
+// people more do it under the other name.
+func TestAFindKeepsItsName(t *testing.T) {
+	l := invited(t)
+	signup := reaches(does("signup"))
+	l.goal(t, "Sign up", "signup")
+	l.searches(t, lastNight.Add(-7*day), signup)
+	var events []testutil.Event
+	for i := range 500 {
+		if invites, _ := behaves(i); invites || i < 10 { // six of whom only search
+			events = append(events, acts(fmt.Sprint("v", i), at(126, 2, 2).Add(time.Duration(i)*8*time.Hour), "friend_invited"))
+		}
+	}
+	insert(t, l.ch, l.project, events)
+	l.searches(t, lastNight, signup)
+	if got := kinds(l.searched(t, signup).GetFinds()); !slices.Equal(got, []string{"search", "invite_sent"}) {
+		t.Errorf("tried %q, want each under the name it had", got)
 	}
 }
 
@@ -263,6 +301,7 @@ func TestWhatEachFindCountsAs(t *testing.T) {
 	signup := reaches(does("signup"))
 	l.goal(t, "Sign up", "signup")
 	l.create(t, does("tour_taken"), signup)
+	l.delete(t, l.create(t, does("help_opened"), signup)) // what nobody does, so no search tries it again
 	l.searches(t, lastNight.Add(-7*day), signup)
 	// Something that 120 people did that week.
 	insert(t, l.ch, l.project, doing("film", 120, at(284, 2, 0), "film_watched"))
@@ -271,7 +310,7 @@ func TestWhatEachFindCountsAs(t *testing.T) {
 	for _, f := range l.searched(t, signup).GetFinds() {
 		got[f.GetEvent().GetKind()] = l.count(t, "select tried_count from ideas where id = $1", f.GetId())
 	}
-	want := map[string]int{"search": 3, "invite_sent": 3, "film_watched": 4}
+	want := map[string]int{"search": 4, "invite_sent": 4, "film_watched": 5}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("they count as the nth tried: %v, want %v", got, want)
 	}

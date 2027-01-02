@@ -241,6 +241,17 @@ func TestWhatComesByItself(t *testing.T) {
 			until(20*hour, 2_000-reminded, 0, "iOS", append(cart, reminder)...).
 			until(3*hour+minute, reminded, 100, "iOS", append(cart, reminder, click(3*hour))...)
 	}
+	// One push among others. Half of them get a welcome, and whoever hasn't ordered after five hours gets the news.
+	news := click(5 * hour).ofKind().passive()
+	welcome := crowd{narrowed: []uint64{1}, rates: everybody(1)}
+	for _, hello := range [][]step{nil, {click(minute, 0).ofKind().passive()}} {
+		day := append(append([]step{page(0), click(second)}, hello...), click(2*minute))
+		welcome = welcome.until(3*minute, 300, 100, "iOS", day...).until(20*hour, 2_700, 0, "iOS", append(day, news)...)
+	}
+	// Some of those who stay get a reminder, and everybody else the news.
+	stays := []step{page(0), click(minute), click(11 * minute), click(22 * minute)}
+	reminders := crowd{narrowed: []uint64{1}, rates: everybody(1)}.with(4_000, 10, "iOS", page(0), click(minute), news).
+		with(2_000, 50, "iOS", append(stays, news)...).with(2_000, 50, "iOS", append(stays, click(5*hour, 0).ofKind().passive())...)
 	tests := []struct {
 		name      string
 		crowd     crowd
@@ -251,12 +262,17 @@ func TestWhatComesByItself(t *testing.T) {
 		{"it brings them back", comeBack(5*hour, 1.5), true, []ideasv1.Verdict{holds}},
 		{"a reminder means nothing for an order", order(200), false, []ideasv1.Verdict{same, keen}},
 		{"it leads to one", order(320), false, []ideasv1.Verdict{holds}},
+		{"a welcome means nothing for an order", welcome, false, []ideasv1.Verdict{same}},
+		{"a reminder to those who stay means nothing", reminders, true, []ideasv1.Verdict{keen}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := look(tt.crowd, asked{tries: 1, comesBack: tt.comesBack, written: today}, today).everybody
 			if !slices.Contains(tt.want, got.verdict) {
 				t.Errorf("verdict = %v, want one of %v, by %v", got.verdict, tt.want, got.comparison)
+			}
+			if got.comparison.GetOthersSameKind() {
+				t.Errorf("the others are those who got another push: %v", got.comparison)
 			}
 		})
 	}
