@@ -245,11 +245,6 @@ func (s pathScan) sessions() (*chq.Query, error) {
 	if err != nil {
 		return nil, err
 	}
-	read := chq.And(s.isNamed(), s.takesPart())
-	if excludeBots(s.spec) {
-		// A bot's event is read even if it can't be a step, since it takes its whole session out. What is left has only steps.
-		read = chq.Or(read, chq.RawCond("e.bot"))
-	}
 	filters, err := s.filters()
 	if err != nil {
 		return nil, err
@@ -268,12 +263,11 @@ func (s pathScan) sessions() (*chq.Query, error) {
 			chq.Lt("e.occur_time", s.to),
 			chq.Neq("e.session_id", "00000000-0000-0000-0000-000000000000"),
 			cookielessExclusionCond(excludeCookielessForPersons(s.spec), "e"),
-			read,
 			scope,
 			filters,
 		).
 		GroupBy("user_key")
-	botSessionHaving(q, excludeBots(s.spec))
+	chq.SessionsOf(q, "e", chq.And(s.isNamed(), s.takesPart()), !excludeBots(s.spec))
 	return q, nil
 }
 

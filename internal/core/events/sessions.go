@@ -252,9 +252,9 @@ func (r *Reader) GetProfileSessions(
 		Where(
 			chq.Eq("project_id", params.ProjectID),
 			chq.RawCond("distinct_id IN ?", ids),
-			chq.Active(""),
 		).
 		GroupBy("session_id")
+	chq.SessionsOf(q, "", chq.Active(""), params.IncludeBots)
 
 	if params.TimeRange != nil {
 		if params.TimeRange.GetFrom() == nil || params.TimeRange.GetTo() == nil {
@@ -270,7 +270,6 @@ func (r *Reader) GetProfileSessions(
 		)
 	}
 
-	chq.SessionBotHaving(q, params.IncludeBots)
 	if params.PageToken != nil {
 		q.HavingExpr(fmt.Sprintf("(%s, session) < (?, ?)", orderExpr),
 			params.PageToken.Value, params.PageToken.SessionID)

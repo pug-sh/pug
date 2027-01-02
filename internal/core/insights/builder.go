@@ -802,11 +802,10 @@ func sessionRowsQuery(spec *insightsv1.InsightQuerySpec, projectID string, readF
 			chq.Lt("occur_time", readTo.Add(chq.SessionMargin)),
 			sites,
 			scopeCond,
-			chq.When(spec.GetSession().GetScope().GetKind() == "", chq.Active("")),
 		).
 		GroupBy("session_id").
 		HavingExpr(having.SQL(), having.Args()...)
-	botSessionHaving(q, excludeBots(spec))
+	chq.SessionsOf(q, "", chq.When(spec.GetSession().GetScope().GetKind() == "", chq.Active("")), !excludeBots(spec))
 	return q, nil
 }
 

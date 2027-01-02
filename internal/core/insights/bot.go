@@ -14,7 +14,3 @@ func excludeBots(spec *insightsv1.InsightQuerySpec) bool {
 func botExclusionCond(exclude bool, alias string) chq.Condition {
 	return chq.BotFilter(!exclude, alias)
 }
-
-func botSessionHaving(q *chq.Query, exclude bool) {
-	chq.SessionBotHaving(q, !exclude)
-}

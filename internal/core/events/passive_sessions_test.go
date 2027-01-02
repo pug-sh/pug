@@ -119,6 +119,44 @@ func TestGetProfileSessions_LeavesOutPassiveEvents(t *testing.T) {
 	}
 }
 
+// TestGetProfileSessions_PassiveEventOfABot lists a visit of which only a passive event is known to be a bot's. That makes the
+// whole visit a bot's, as an active one would. Whoever asks for bots too gets it as its active events have it.
+func TestGetProfileSessions_PassiveEventOfABot(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	ch := testutil.SetupClickHouse(t)
+	began := time.Date(2026, 11, 3, 10, 0, 0, 0, time.UTC)
+	names := insertSessions(t, ch, "proj-bot", began, []sessionEvent{
+		{"a bot's", "page_view", 0, nil, nil},
+		{"a bot's", "page_view", 5, nil, nil},
+		{"a bot's", "notification_received", 9, map[string]string{"$bot": "true"}, nil},
+		{"a person's", "page_view", 60, nil, nil},
+		{"a person's", "page_view", 62, nil, nil},
+		{"a person's", "notification_received", 69, nil, nil},
+	})
+	for includeBots, want := range map[bool][]string{
+		false: {"a person's: 11:00 to 11:02, 2 events"},
+		true:  {"a person's: 11:00 to 11:02, 2 events", "a bot's: 10:00 to 10:05, 2 events"},
+	} {
+		page, _, err := events.NewReader(ch.Conn).GetProfileSessions(t.Context(), events.ProfileSessionsParams{
+			ProjectID: "proj-bot", DistinctID: "visitor", Sort: events.ProfileSessionSortStartedAt, PageSize: 10, IncludeBots: includeBots,
+		})
+		if err != nil {
+			t.Fatalf("GetProfileSessions: %v", err)
+		}
+		var got []string
+		for _, s := range page {
+			got = append(got, fmt.Sprintf("%s: %s to %s, %d events",
+				names[s.SessionID], s.StartedAt.UTC().Format("15:04"), s.EndedAt.UTC().Format("15:04"), s.EventCount))
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("with bots %t: %q, want %q", includeBots, got, want)
+		}
+	}
+}
+
 // TestGetProfileSessions_NamesAssistants lists sessions in which an AI assistant used tools for somebody. It goes by what
 // the assistant calls itself, which can change during a session, be empty or not be there. A session with anything else in it
 // is somebody's own.
