@@ -110,7 +110,7 @@ func TestASearchWithoutAnAnswer(t *testing.T) {
 		},
 		{
 			name: "coming back", outcome: comesBack(), came: append(halves(at(272, 5, 0)), settled), arrivals: 180, cookieless: 2,
-			counting: at(228, 6, 0), needed: 400, expected: at(294, 15, 13), // and by then their second week is over
+			counting: at(228, 6, 0), needed: 470, expected: at(296, 0, 52), // 467 of them, and by then their second week is over
 		},
 		{
 			name: "it takes more than a year", outcome: reaches(does("signup")),
@@ -118,8 +118,8 @@ func TestASearchWithoutAnAnswer(t *testing.T) {
 		},
 		{
 			name: "so many have come, but nobody is like those who search", outcome: comesBack(),
-			came:     []comers{settled, {210, at(267, 5, 0), "iOS", "search", 2}, {210, at(267, 5, 0), "Android", "", 2}},
-			arrivals: 420, counting: at(228, 9, 0),
+			came:     []comers{settled, {240, at(265, 5, 0), "iOS", "search", 2}, {240, at(265, 5, 0), "Android", "", 2}},
+			arrivals: 480, counting: at(228, 9, 0),
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
