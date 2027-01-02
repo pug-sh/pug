@@ -37,14 +37,25 @@ const (
 )
 
 // StartTry notes that the project tries to get more people to do what an idea says, from now on. Something that pug tried by
-// itself becomes the project's idea, written down by customerID. The try that runs for the same outcome ends. While the idea is
-// being tried already, nothing changes. It returns ErrNotFound when there is no such idea, ErrLimit as Create does, and the
-// error of a read that failed, such as an *insights.LimitError. Then nothing has begun and nothing has ended.
-func (s *Service) StartTry(ctx context.Context, projectID, timezone, customerID, id string, now time.Time) (*ideasv1.Idea, error) {
-	return s.testing.once(ctx, "try "+projectID+"/"+id, func() (*ideasv1.Idea, error) {
+// itself becomes the project's idea, written down by customerID. replaced is the try that ends with that, if any: the one that
+// whoever asks has seen running for the same outcome with another idea. While the idea is being tried already, nothing changes. It
+// returns ErrNotFound when there is no such idea, ErrTryRunning when another try runs than replaced, ErrLimit as Create does, and
+// the error of a read that failed, such as an *insights.LimitError. Then nothing has begun and nothing has ended.
+func (s *Service) StartTry(ctx context.Context, projectID, timezone, customerID, id, replaced string, now time.Time) (*ideasv1.Idea, error) {
+	failed := func(err error) error {
+		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrTryRunning) || errors.Is(err, ErrLimit) {
+			return err
+		}
+		return broken(ctx, fmt.Errorf("start a try of idea %s: %w", id, err))
+	}
+	// Whoever has seen another try running can get another answer.
+	return s.testing.once(ctx, "try "+projectID+"/"+id+"/"+replaced, func() (*ideasv1.Idea, error) {
 		idea, err := s.Get(ctx, projectID, id)
 		if err != nil || isTried(idea) {
 			return idea, err
+		}
+		if _, err := otherTry(ctx, s.reads, projectID, id, replaced); err != nil { // before pug counts, so that a no comes at once
+			return nil, failed(err)
 		}
 		try, err := s.begin(ctx, projectID, idea, byClock(ctx, projectID, timezone, now))
 		if err != nil {
@@ -68,10 +79,16 @@ func (s *Service) StartTry(ctx context.Context, projectID, timezone, customerID,
 			if err != nil {
 				return err
 			}
-			if err := writes.EndOtherTry(ctx, dbwrite.EndOtherTryParams{
-				ProjectID: projectID, OutcomeKey: row.OutcomeKey, IdeaID: id, EndTime: postgres.NewTimestamptz(now),
-			}); err != nil {
+			other, err := otherTry(ctx, s.reads.WithTx(tx), projectID, id, replaced) // again, now that nobody else can begin one
+			if err != nil {
 				return err
+			}
+			if other.ID != "" {
+				if err := writes.EndTry(ctx, dbwrite.EndTryParams{
+					ProjectID: projectID, IdeaID: other.IdeaID, ID: other.ID, EndTime: postgres.NewTimestamptz(now),
+				}); err != nil {
+					return err
+				}
 			}
 			if err := writes.CreateTry(ctx, dbwrite.CreateTryParams{
 				ID: xid.New().String(), ProjectID: projectID, IdeaID: id, OutcomeKey: row.OutcomeKey, State: state, StartTime: postgres.NewTimestamptz(now),
@@ -85,15 +102,25 @@ func (s *Service) StartTry(ctx context.Context, projectID, timezone, customerID,
 			known.tries, err = triesOf(ctx, s.reads.WithTx(tx), projectID, id)
 			return err
 		})
-		switch {
-		case errors.Is(err, ErrNotFound), errors.Is(err, ErrLimit):
-			return nil, err
-		case err != nil:
-			return nil, broken(ctx, fmt.Errorf("start a try of idea %s: %w", id, err))
+		if err != nil {
+			return nil, failed(err)
 		}
 		known.link(tried.Idea)
 		return tried.Idea, nil
 	})
+}
+
+// otherTry is the try that has to end before one of an idea can begin: the one that runs for the same outcome with another idea. It
+// is empty when none does, and there is an ErrTryRunning when it isn't replaced, the one that somebody agreed to end.
+func otherTry(ctx context.Context, reads *dbread.Queries, projectID, id, replaced string) (dbread.GetOtherTryRow, error) {
+	other, err := reads.GetOtherTry(ctx, dbread.GetOtherTryParams{ProjectID: projectID, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return other, nil
+	}
+	if err == nil && other.ID != replaced {
+		err = ErrTryRunning
+	}
+	return other, err
 }
 
 // takeUp returns an idea that is the project's own from now on, if it wasn't yet, and that nobody deletes before tx has ended.

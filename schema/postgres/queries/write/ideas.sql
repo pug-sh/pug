@@ -118,12 +118,6 @@ select * from ideas
 where project_id = @project_id and id = @id and event is not null
 for no key update;
 
--- name: EndOtherTry :exec
--- Ends the try that runs for an outcome, unless it is this idea's.
-update idea_tries
-set end_time = greatest(@end_time::timestamptz, start_time)
-where project_id = @project_id and outcome_key = @outcome_key and idea_id <> @idea_id and end_time is null;
-
 -- name: CreateTry :exec
 -- Nothing changes while one runs, which is this idea's then: somebody else has just begun it.
 insert into idea_tries (id, project_id, idea_id, outcome_key, state, start_time, look_time)

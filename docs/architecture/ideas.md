@@ -395,8 +395,12 @@ one in most.
 Somebody presses "I'm trying this" on an idea, or on something that pug found, and then gets more people
 to do it. `StartTry` notes when (`try.go`). What pug found becomes the project's idea with that, if there is
 room for another. One try runs at a time for each outcome, or nobody could tell which of two it was that
-helped, so beginning one ends the other. `StopTry` ends it without another. It names the try, so a page that
-was opened before a colleague began a new one doesn't end that. An idea keeps all its tries.
+helped, so beginning one ends the other. `StopTry` ends it without another. An idea keeps all its tries.
+
+Both calls name the try that they end, since a page can be older than what a colleague has begun since,
+and nobody there has agreed to end that. `StopTry` changes nothing then. `StartTry` is refused
+(`IDEA_TRY_RUNNING`): at once, before it counts anybody, and again as it stores the new try, for what
+began while it counted.
 
 Every night pug answers two questions about it, until there is a result.
 

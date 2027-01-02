@@ -144,6 +144,31 @@ func (q *Queries) GetIdeaOrFind(ctx context.Context, arg GetIdeaOrFindParams) (I
 	return i, err
 }
 
+const getOtherTry = `-- name: GetOtherTry :one
+select t.id, t.idea_id from idea_tries t
+join ideas i on i.project_id = t.project_id and i.outcome_key = t.outcome_key
+where i.project_id = $1 and i.id = $2 and t.idea_id <> i.id and t.end_time is null
+`
+
+type GetOtherTryParams struct {
+	ProjectID string
+	ID        string
+}
+
+type GetOtherTryRow struct {
+	ID     string
+	IdeaID string
+}
+
+// The try that runs for the same outcome as one of the project's ideas, or as something that pug tried, with another idea. There is
+// one at most.
+func (q *Queries) GetOtherTry(ctx context.Context, arg GetOtherTryParams) (GetOtherTryRow, error) {
+	row := q.db.QueryRow(ctx, getOtherTry, arg.ProjectID, arg.ID)
+	var i GetOtherTryRow
+	err := row.Scan(&i.ID, &i.IdeaID)
+	return i, err
+}
+
 const listFinds = `-- name: ListFinds :many
 select i.id, i.project_id, i.display_name, i.event, i.outcome, i.event_key, i.outcome_key, i.tried_count, i.test, i.test_time, i.created_by, i.create_time, i.delete_time, i.attempt_time, i.found, i.search_time from ideas i
 join idea_searches s on s.project_id = i.project_id and s.outcome_key = i.outcome_key and s.search_time = i.search_time
