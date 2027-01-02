@@ -1079,6 +1079,7 @@ func (b0 StartTryResponse_builder) Build() *StartTryResponse {
 type StopTryRequest struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_TryId       *string                `protobuf:"bytes,2,opt,name=try_id,json=tryId"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -1120,9 +1121,24 @@ func (x *StopTryRequest) GetId() string {
 	return ""
 }
 
+func (x *StopTryRequest) GetTryId() string {
+	if x != nil {
+		if x.xxx_hidden_TryId != nil {
+			return *x.xxx_hidden_TryId
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *StopTryRequest) SetId(v string) {
 	x.xxx_hidden_Id = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *StopTryRequest) SetTryId(v string) {
+	x.xxx_hidden_TryId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
 }
 
 func (x *StopTryRequest) HasId() bool {
@@ -1132,15 +1148,29 @@ func (x *StopTryRequest) HasId() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
 }
 
+func (x *StopTryRequest) HasTryId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
 func (x *StopTryRequest) ClearId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Id = nil
+}
+
+func (x *StopTryRequest) ClearTryId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_TryId = nil
 }
 
 type StopTryRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	Id *string
+	// The try to end: its Try.id.
+	TryId *string
 }
 
 func (b0 StopTryRequest_builder) Build() *StopTryRequest {
@@ -1148,8 +1178,12 @@ func (b0 StopTryRequest_builder) Build() *StopTryRequest {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Id != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
 		x.xxx_hidden_Id = b.Id
+	}
+	if b.TryId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_TryId = b.TryId
 	}
 	return m0
 }
@@ -1211,7 +1245,7 @@ func (x *StopTryResponse) ClearIdea() {
 type StopTryResponse_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// The idea with the try that has ended.
+	// The idea with all its tries.
 	Idea *Idea
 }
 
@@ -4537,14 +4571,15 @@ func (b0 SystemComparison_builder) Build() *SystemComparison {
 // A try to get more people to do what an idea says. Pug looks at it every night until it has a result, or somebody ends it.
 type Try struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_StartTime   *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=start_time,json=startTime"`
-	xxx_hidden_EndTime     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=end_time,json=endTime"`
-	xxx_hidden_Before      *TryCount              `protobuf:"bytes,3,opt,name=before"`
-	xxx_hidden_Since       *TryCount              `protobuf:"bytes,4,opt,name=since"`
-	xxx_hidden_MoreDoIt    bool                   `protobuf:"varint,5,opt,name=more_do_it,json=moreDoIt"`
-	xxx_hidden_Verdict     Verdict                `protobuf:"varint,6,opt,name=verdict,enum=dashboard.ideas.v1.Verdict"`
-	xxx_hidden_Comparison  *Comparison            `protobuf:"bytes,7,opt,name=comparison"`
-	xxx_hidden_Result      TryResult              `protobuf:"varint,8,opt,name=result,enum=dashboard.ideas.v1.TryResult"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_StartTime   *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=start_time,json=startTime"`
+	xxx_hidden_EndTime     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=end_time,json=endTime"`
+	xxx_hidden_Before      *TryCount              `protobuf:"bytes,4,opt,name=before"`
+	xxx_hidden_Since       *TryCount              `protobuf:"bytes,5,opt,name=since"`
+	xxx_hidden_MoreDoIt    bool                   `protobuf:"varint,6,opt,name=more_do_it,json=moreDoIt"`
+	xxx_hidden_Verdict     Verdict                `protobuf:"varint,7,opt,name=verdict,enum=dashboard.ideas.v1.Verdict"`
+	xxx_hidden_Comparison  *Comparison            `protobuf:"bytes,8,opt,name=comparison"`
+	xxx_hidden_Result      TryResult              `protobuf:"varint,9,opt,name=result,enum=dashboard.ideas.v1.TryResult"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -4574,6 +4609,16 @@ func (x *Try) ProtoReflect() protoreflect.Message {
 		return ms
 	}
 	return mi.MessageOf(x)
+}
+
+func (x *Try) GetId() string {
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
+	}
+	return ""
 }
 
 func (x *Try) GetStartTime() *timestamppb.Timestamp {
@@ -4613,7 +4658,7 @@ func (x *Try) GetMoreDoIt() bool {
 
 func (x *Try) GetVerdict() Verdict {
 	if x != nil {
-		if protoimpl.X.Present(&(x.XXX_presence[0]), 5) {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 6) {
 			return x.xxx_hidden_Verdict
 		}
 	}
@@ -4629,11 +4674,16 @@ func (x *Try) GetComparison() *Comparison {
 
 func (x *Try) GetResult() TryResult {
 	if x != nil {
-		if protoimpl.X.Present(&(x.XXX_presence[0]), 7) {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 8) {
 			return x.xxx_hidden_Result
 		}
 	}
 	return TryResult_TRY_RESULT_UNSPECIFIED
+}
+
+func (x *Try) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 9)
 }
 
 func (x *Try) SetStartTime(v *timestamppb.Timestamp) {
@@ -4654,12 +4704,12 @@ func (x *Try) SetSince(v *TryCount) {
 
 func (x *Try) SetMoreDoIt(v bool) {
 	x.xxx_hidden_MoreDoIt = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 9)
 }
 
 func (x *Try) SetVerdict(v Verdict) {
 	x.xxx_hidden_Verdict = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 9)
 }
 
 func (x *Try) SetComparison(v *Comparison) {
@@ -4668,7 +4718,14 @@ func (x *Try) SetComparison(v *Comparison) {
 
 func (x *Try) SetResult(v TryResult) {
 	x.xxx_hidden_Result = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 9)
+}
+
+func (x *Try) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
 }
 
 func (x *Try) HasStartTime() bool {
@@ -4703,14 +4760,14 @@ func (x *Try) HasMoreDoIt() bool {
 	if x == nil {
 		return false
 	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
 }
 
 func (x *Try) HasVerdict() bool {
 	if x == nil {
 		return false
 	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
 }
 
 func (x *Try) HasComparison() bool {
@@ -4724,7 +4781,12 @@ func (x *Try) HasResult() bool {
 	if x == nil {
 		return false
 	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
+}
+
+func (x *Try) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
 }
 
 func (x *Try) ClearStartTime() {
@@ -4744,12 +4806,12 @@ func (x *Try) ClearSince() {
 }
 
 func (x *Try) ClearMoreDoIt() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
 	x.xxx_hidden_MoreDoIt = false
 }
 
 func (x *Try) ClearVerdict() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
 	x.xxx_hidden_Verdict = Verdict_VERDICT_UNSPECIFIED
 }
 
@@ -4758,13 +4820,14 @@ func (x *Try) ClearComparison() {
 }
 
 func (x *Try) ClearResult() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
 	x.xxx_hidden_Result = TryResult_TRY_RESULT_UNSPECIFIED
 }
 
 type Try_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
+	Id        *string
 	StartTime *timestamppb.Timestamp
 	// When somebody ended it or began another one for the same outcome. Unset while it runs.
 	EndTime *timestamppb.Timestamp
@@ -4782,8 +4845,8 @@ type Try_builder struct {
 	// The numbers behind the verdict, without months, thirds and systems. While the verdict is VERDICT_NEEDS_MORE_PEOPLE,
 	// needed_count is how many have to do it until an answer is about as likely as not, and expected_time is about when they will
 	// have, as soon as the try begins. needed_count is unset when pug can't say, and expected_time also when that is more than a
-	// year after the start. While the verdict would end the try but hasn't been there for two weeks yet, expected_time is when it
-	// will have been, and needed_count is unset.
+	// year after the start. While the verdict would end the try but hasn't been there on 14 nights in a row yet, expected_time is
+	// when it will have been, and needed_count is unset. A night on which pug can't look doesn't count, so that day can move on.
 	Comparison *Comparison
 	// What came of it. Unset while that is open. Once it is set, nothing but end_time changes any more.
 	Result *TryResult
@@ -4793,21 +4856,25 @@ func (b0 Try_builder) Build() *Try {
 	m0 := &Try{}
 	b, x := &b0, m0
 	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 9)
+		x.xxx_hidden_Id = b.Id
+	}
 	x.xxx_hidden_StartTime = b.StartTime
 	x.xxx_hidden_EndTime = b.EndTime
 	x.xxx_hidden_Before = b.Before
 	x.xxx_hidden_Since = b.Since
 	if b.MoreDoIt != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 9)
 		x.xxx_hidden_MoreDoIt = *b.MoreDoIt
 	}
 	if b.Verdict != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 9)
 		x.xxx_hidden_Verdict = *b.Verdict
 	}
 	x.xxx_hidden_Comparison = b.Comparison
 	if b.Result != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 9)
 		x.xxx_hidden_Result = *b.Result
 	}
 	return m0
@@ -4955,9 +5022,10 @@ const file_dashboard_ideas_v1_ideas_proto_rawDesc = "" +
 	"\x0fStartTryRequest\x12(\n" +
 	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02idX\x02\"B\n" +
 	"\x10StartTryResponse\x12,\n" +
-	"\x04idea\x18\x01 \x01(\v2\x18.dashboard.ideas.v1.IdeaR\x04ideaX\x02\"<\n" +
+	"\x04idea\x18\x01 \x01(\v2\x18.dashboard.ideas.v1.IdeaR\x04ideaX\x02\"m\n" +
 	"\x0eStopTryRequest\x12(\n" +
-	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02idX\x02\"A\n" +
+	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\x12/\n" +
+	"\x06try_id\x18\x02 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x05tryIdX\x02\"A\n" +
 	"\x0fStopTryResponse\x12,\n" +
 	"\x04idea\x18\x01 \x01(\v2\x18.dashboard.ideas.v1.IdeaR\x04ideaX\x02\"\x17\n" +
 	"\x13ListSearchesRequestX\x02\"n\n" +
@@ -5083,20 +5151,21 @@ const file_dashboard_ideas_v1_ideas_proto_rawDesc = "" +
 	"\x14others_reached_share\x18\x04 \x01(\x01R\x12othersReachedShareX\x02\"c\n" +
 	"\x10SystemComparison\x12\x16\n" +
 	"\x06system\x18\x01 \x01(\tR\x06system\x125\n" +
-	"\averdict\x18\x02 \x01(\x0e2\x1b.dashboard.ideas.v1.VerdictR\averdictX\x02\"\xaf\x03\n" +
-	"\x03Try\x129\n" +
+	"\averdict\x18\x02 \x01(\x0e2\x1b.dashboard.ideas.v1.VerdictR\averdictX\x02\"\xbf\x03\n" +
+	"\x03Try\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x129\n" +
 	"\n" +
-	"start_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x125\n" +
-	"\bend_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x124\n" +
-	"\x06before\x18\x03 \x01(\v2\x1c.dashboard.ideas.v1.TryCountR\x06before\x122\n" +
-	"\x05since\x18\x04 \x01(\v2\x1c.dashboard.ideas.v1.TryCountR\x05since\x12\x1c\n" +
+	"start_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x125\n" +
+	"\bend_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x124\n" +
+	"\x06before\x18\x04 \x01(\v2\x1c.dashboard.ideas.v1.TryCountR\x06before\x122\n" +
+	"\x05since\x18\x05 \x01(\v2\x1c.dashboard.ideas.v1.TryCountR\x05since\x12\x1c\n" +
 	"\n" +
-	"more_do_it\x18\x05 \x01(\bR\bmoreDoIt\x125\n" +
-	"\averdict\x18\x06 \x01(\x0e2\x1b.dashboard.ideas.v1.VerdictR\averdict\x12>\n" +
+	"more_do_it\x18\x06 \x01(\bR\bmoreDoIt\x125\n" +
+	"\averdict\x18\a \x01(\x0e2\x1b.dashboard.ideas.v1.VerdictR\averdict\x12>\n" +
 	"\n" +
-	"comparison\x18\a \x01(\v2\x1e.dashboard.ideas.v1.ComparisonR\n" +
+	"comparison\x18\b \x01(\v2\x1e.dashboard.ideas.v1.ComparisonR\n" +
 	"comparison\x125\n" +
-	"\x06result\x18\b \x01(\x0e2\x1d.dashboard.ideas.v1.TryResultR\x06resultX\x02\"N\n" +
+	"\x06result\x18\t \x01(\x0e2\x1d.dashboard.ideas.v1.TryResultR\x06resultX\x02\"N\n" +
 	"\bTryCount\x12#\n" +
 	"\rarrival_count\x18\x01 \x01(\x03R\farrivalCount\x12\x1b\n" +
 	"\tdid_count\x18\x02 \x01(\x03R\bdidCountX\x02*\x95\x02\n" +

@@ -46,7 +46,8 @@ service IdeasService {
   // changes. It counts who did it lately, so it can take most of a minute, and fails with the reasons of an insight query. Then
   // nothing has begun and nothing has ended.
   rpc StartTry(StartTryRequest) returns (StartTryResponse);
-  // StopTry ends the try of an idea that runs. What it said so far stays with the idea. When none runs, nothing changes.
+  // StopTry ends a try of an idea. What it said so far stays with the idea. When that one has ended already, nothing changes, also
+  // when somebody has begun another one since.
   rpc StopTry(StopTryRequest) returns (StopTryResponse);
   // ListJourneys returns a few people who got to an outcome, each with what they did on the way there, for a project that
   // has too few people for a test. Whoever got there last comes first, so the team itself, a young project's first
@@ -158,10 +159,15 @@ export message StopTryRequest {
     required: true
     string: {pattern: "^[0-9a-v]{20}$"}
   }];
+  // The try to end: its Try.id.
+  string try_id = 2 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9a-v]{20}$"}
+  }];
 }
 
 export message StopTryResponse {
-  // The idea with the try that has ended.
+  // The idea with all its tries.
   Idea idea = 1;
 }
 
@@ -498,28 +504,29 @@ export message SystemComparison {
 
 // A try to get more people to do what an idea says. Pug looks at it every night until it has a result, or somebody ends it.
 export message Try {
-  google.protobuf.Timestamp start_time = 1;
+  string id = 1;
+  google.protobuf.Timestamp start_time = 2;
   // When somebody ended it or began another one for the same outcome. Unset while it runs.
-  google.protobuf.Timestamp end_time = 2;
+  google.protobuf.Timestamp end_time = 3;
   // Who came in the four weeks before the day on which it began. When what people do was new in them, such as a page, they begin
   // with it, unless it came on the last of those days.
-  TryCount before = 3;
+  TryCount before = 4;
   // Who came since it began.
-  TryCount since = 4;
+  TryCount since = 5;
   // More people do it than before: clearly so and by a quarter or more, beside people on the same system and from the same
   // source. It takes a week and ten people at least. Then it stays until no more of them do it than before.
-  bool more_do_it = 5;
+  bool more_do_it = 6;
   // What a test says of those who came since it began, of them alone. It is worked out anew every night.
   // VERDICT_NEEDS_MORE_PEOPLE at first.
-  Verdict verdict = 6;
+  Verdict verdict = 7;
   // The numbers behind the verdict, without months, thirds and systems. While the verdict is VERDICT_NEEDS_MORE_PEOPLE,
   // needed_count is how many have to do it until an answer is about as likely as not, and expected_time is about when they will
   // have, as soon as the try begins. needed_count is unset when pug can't say, and expected_time also when that is more than a
-  // year after the start. While the verdict would end the try but hasn't been there for two weeks yet, expected_time is when it
-  // will have been, and needed_count is unset.
-  Comparison comparison = 7;
+  // year after the start. While the verdict would end the try but hasn't been there on 14 nights in a row yet, expected_time is
+  // when it will have been, and needed_count is unset. A night on which pug can't look doesn't count, so that day can move on.
+  Comparison comparison = 8;
   // What came of it. Unset while that is open. Once it is set, nothing but end_time changes any more.
-  TryResult result = 8;
+  TryResult result = 9;
 }
 
 // Who came in a part of a try's time and has had their chance to do it: new people whose first day is over when the outcome is

@@ -432,14 +432,15 @@ type IdeaSearch struct {
 }
 
 type IdeaTry struct {
-	ID         string
-	ProjectID  string
-	IdeaID     string
-	OutcomeKey []byte
-	State      []byte
-	StartTime  pgtype.Timestamptz
-	LookTime   pgtype.Timestamptz
-	EndTime    pgtype.Timestamptz
+	ID           string
+	ProjectID    string
+	IdeaID       string
+	OutcomeKey   []byte
+	State        []byte
+	EndingNights int32
+	StartTime    pgtype.Timestamptz
+	LookTime     pgtype.Timestamptz
+	EndTime      pgtype.Timestamptz
 }
 
 type InsightShare struct {

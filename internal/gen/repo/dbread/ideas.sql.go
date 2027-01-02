@@ -367,10 +367,10 @@ func (q *Queries) ListIdeasToTest(ctx context.Context) ([]ListIdeasToTestRow, er
 }
 
 const listOpenTries = `-- name: ListOpenTries :many
-select t.id, t.project_id, t.idea_id, t.outcome_key, t.state, t.start_time, t.look_time, t.end_time, i.id, i.project_id, i.display_name, i.event, i.outcome, i.event_key, i.outcome_key, i.tried_count, i.test, i.test_time, i.created_by, i.create_time, i.delete_time, i.attempt_time, i.found, i.search_time, p.reporting_timezone from idea_tries t
+select t.id, t.project_id, t.idea_id, t.outcome_key, t.state, t.ending_nights, t.start_time, t.look_time, t.end_time, i.id, i.project_id, i.display_name, i.event, i.outcome, i.event_key, i.outcome_key, i.tried_count, i.test, i.test_time, i.created_by, i.create_time, i.delete_time, i.attempt_time, i.found, i.search_time, p.reporting_timezone from idea_tries t
 join ideas i on i.id = t.idea_id
 join projects p on p.id = t.project_id
-where t.end_time is null and t.state->'result' is null and i.delete_time is null and p.deletion_time is null
+where t.end_time is null and t.state->'result' is null and p.deletion_time is null
 order by t.look_time, t.id
 `
 
@@ -381,7 +381,7 @@ type ListOpenTriesRow struct {
 }
 
 // The tries of live projects that run and have no result yet, each with its idea and its project's time zone, the longest unseen
-// first. An older server that deletes an idea doesn't know of its try, and leaves it running.
+// first.
 func (q *Queries) ListOpenTries(ctx context.Context) ([]ListOpenTriesRow, error) {
 	rows, err := q.db.Query(ctx, listOpenTries)
 	if err != nil {
@@ -397,6 +397,7 @@ func (q *Queries) ListOpenTries(ctx context.Context) ([]ListOpenTriesRow, error)
 			&i.IdeaTry.IdeaID,
 			&i.IdeaTry.OutcomeKey,
 			&i.IdeaTry.State,
+			&i.IdeaTry.EndingNights,
 			&i.IdeaTry.StartTime,
 			&i.IdeaTry.LookTime,
 			&i.IdeaTry.EndTime,
@@ -468,14 +469,19 @@ func (q *Queries) ListSearchTimes(ctx context.Context) ([]ListSearchTimesRow, er
 }
 
 const listTries = `-- name: ListTries :many
-select id, project_id, idea_id, outcome_key, state, start_time, look_time, end_time from idea_tries
-where project_id = $1
+select id, project_id, idea_id, outcome_key, state, ending_nights, start_time, look_time, end_time from idea_tries
+where project_id = $1 and idea_id = any($2::text[])
 order by start_time desc, id desc
 `
 
-// Newest first.
-func (q *Queries) ListTries(ctx context.Context, projectID string) ([]IdeaTry, error) {
-	rows, err := q.db.Query(ctx, listTries, projectID)
+type ListTriesParams struct {
+	ProjectID string
+	IdeaIds   []string
+}
+
+// Those of some of the project's ideas, the newest first.
+func (q *Queries) ListTries(ctx context.Context, arg ListTriesParams) ([]IdeaTry, error) {
+	rows, err := q.db.Query(ctx, listTries, arg.ProjectID, arg.IdeaIds)
 	if err != nil {
 		return nil, err
 	}
@@ -489,6 +495,7 @@ func (q *Queries) ListTries(ctx context.Context, projectID string) ([]IdeaTry, e
 			&i.IdeaID,
 			&i.OutcomeKey,
 			&i.State,
+			&i.EndingNights,
 			&i.StartTime,
 			&i.LookTime,
 			&i.EndTime,

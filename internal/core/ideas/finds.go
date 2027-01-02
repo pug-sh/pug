@@ -33,13 +33,17 @@ func (s *Service) Searches(ctx context.Context, projectID string) ([]*ideasv1.Se
 }
 
 func (s *Service) searches(ctx context.Context, projectID string) ([]*ideasv1.Search, error) {
-	known, err := s.known(ctx, projectID)
-	if err != nil {
-		return nil, err
-	}
 	rows, err := s.reads.ListFinds(ctx, projectID)
 	if err != nil {
 		return nil, broken(ctx, fmt.Errorf("list what pug tried in project %s: %w", projectID, err))
+	}
+	ids := make([]string, len(rows))
+	for i, row := range rows {
+		ids[i] = row.ID
+	}
+	known, err := s.known(ctx, projectID, ids...)
+	if err != nil {
+		return nil, err
 	}
 	finds := map[string][]*ideasv1.Idea{} // by the outcome's key
 	for _, row := range rows {
@@ -118,7 +122,7 @@ func (s *Service) Get(ctx context.Context, projectID, id string) (*ideasv1.Idea,
 	if !idea.GetOutcome().HasKind() {
 		return nil, ErrNotFound
 	}
-	known, err := s.known(ctx, projectID)
+	known, err := s.known(ctx, projectID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +130,7 @@ func (s *Service) Get(ctx context.Context, projectID, id string) (*ideasv1.Idea,
 	return idea.Idea, nil
 }
 
-// known is what a project wants and tries, and what is known there of everything that people do.
+// known is what a project wants, what is known there of everything that people do, and the tries of some of its ideas.
 type known struct {
 	projectID string
 	goals     []goals.Goal
@@ -135,8 +139,9 @@ type known struct {
 	tries     map[string][]*ideasv1.Try    // by the idea, the newest first
 }
 
-func (s *Service) known(ctx context.Context, projectID string) (known, error) {
-	k := known{projectID: projectID, searches: map[string]dbread.IdeaSearch{}, holdsUp: map[string]bool{}, tries: map[string][]*ideasv1.Try{}}
+// known reads that, with the tries of the ideas that have these ids.
+func (s *Service) known(ctx context.Context, projectID string, ids ...string) (known, error) {
+	k := known{projectID: projectID, searches: map[string]dbread.IdeaSearch{}, holdsUp: map[string]bool{}}
 	var err error
 	if k.goals, err = s.goals.List(ctx, projectID); err != nil {
 		return known{}, err
@@ -159,16 +164,10 @@ func (s *Service) known(ctx context.Context, projectID string) (known, error) {
 		}
 		k.holdsUp[string(row.OutcomeKey)+string(k.eventKey(event))] = true
 	}
-	tries, err := s.reads.ListTries(ctx, projectID)
-	if err != nil {
-		return known{}, broken(ctx, fmt.Errorf("list the tries of project %s: %w", projectID, err))
-	}
-	for _, row := range tries {
-		try, err := tryOf(row)
-		if err != nil {
+	if len(ids) > 0 {
+		if k.tries, err = triesOf(ctx, s.reads, projectID, ids...); err != nil {
 			return known{}, broken(ctx, err)
 		}
-		k.tries[row.IdeaID] = append(k.tries[row.IdeaID], try)
 	}
 	return k, nil
 }

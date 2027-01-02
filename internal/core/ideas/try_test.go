@@ -34,7 +34,7 @@ func showing(nights int, v ideasv1.Verdict, did float64) night {
 }
 
 // said is a try after that night. more is whether clearly more people do it than before.
-func said(was *ideasv1.Try, nights int, v ideasv1.Verdict, more bool) *ideasv1.Try {
+func said(was followed, nights int, v ideasv1.Verdict, more bool) followed {
 	did := 10.0
 	if more {
 		did = 15
@@ -53,6 +53,7 @@ func TestHowATryEnds(t *testing.T) {
 		everybody  = ideasv1.Verdict_VERDICT_ALMOST_EVERYBODY
 		inTwoParts = ideasv1.Verdict_VERDICT_NOT_THROUGHOUT
 		tooFew     = ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE
+		missed     = ideasv1.Verdict_VERDICT_UNSPECIFIED // pug didn't look
 
 		open       = ideasv1.TryResult_TRY_RESULT_UNSPECIFIED
 		works      = ideasv1.TryResult_TRY_RESULT_WORKS
@@ -76,16 +77,22 @@ func TestHowATryEnds(t *testing.T) {
 		{"no use, each night in another way", slices.Concat(nights(5, noUse), nights(5, onlyKeen), nights(4, otherWay)), true, didNotHelp, 14},
 		{"no use, while no more do it", nights(14, onlyKeen), false, didNotHelp, 14},
 		{"no use but for a night", slices.Concat(nights(10, noUse), nights(1, tooFew), nights(13, noUse)), true, open, 25},
+		{"no use, and three nights without a look", slices.Concat(nights(5, noUse), nights(3, missed), nights(9, noUse)), true, didNotHelp, 17},
+		{"the same for a night less", slices.Concat(nights(5, noUse), nights(3, missed), nights(8, noUse)), true, open, 17},
+		{"no use on two nights two weeks apart", slices.Concat(nights(1, noUse), nights(13, missed), nights(1, noUse)), true, open, 27},
 		{"no use but for a night, and then for two weeks", slices.Concat(nights(10, noUse), nights(1, holdsUp), nights(14, noUse)), false, didNotHelp, 25},
 		{"the comparisons contradict each other for two weeks", nights(14, torn), true, cannotTell, 14},
 		{"nobody is left to compare with for two weeks", nights(14, everybody), true, cannotTell, 14},
 		{"a contradiction that becomes a no", append(nights(13, torn), noUse), true, didNotHelp, 14},
 		{"it holds up after all", append(nights(13, noUse), holdsUp), true, works, 0},
 	} {
-		var try *ideasv1.Try
+		var try followed
 		for i, v := range c.nights {
 			if try.HasResult() {
 				t.Errorf("%s: it ended on night %d of %d", c.name, i, len(c.nights))
+			}
+			if v == missed {
+				continue
 			}
 			try = said(try, 8+i, v, c.more)
 			if try.GetVerdict() != v || try.GetMoreDoIt() != c.more || try.GetComparison().GetDidCount() != 40 {
@@ -111,7 +118,7 @@ func TestTwoWeeksBeginWithTheFirstNo(t *testing.T) {
 		Verdict:    ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE.Enum(),
 		Comparison: ideasv1.Comparison_builder{NeededCount: proto.Int64(50), ExpectedTime: timestamppb.New(at(109, 0, 0))}.Build(),
 	}.Build()
-	try := said(guess, 9, ideasv1.Verdict_VERDICT_NO_DIFFERENCE, true)
+	try := said(followed{Try: guess}, 9, ideasv1.Verdict_VERDICT_NO_DIFFERENCE, true)
 	if got, want := try.GetComparison().GetExpectedTime().AsTime(), at(122, 0, 0); try.HasResult() || !got.Equal(want) || try.GetComparison().HasNeededCount() {
 		t.Errorf("after the first no the try is %v, want that pug is sure at %v", try, want)
 	}
@@ -120,7 +127,7 @@ func TestTwoWeeksBeginWithTheFirstNo(t *testing.T) {
 // Nobody is kept waiting for more than a year.
 func TestATryEndsAfterAYear(t *testing.T) {
 	const tooFew = ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE
-	was := ideasv1.Try_builder{Comparison: ideasv1.Comparison_builder{NeededCount: proto.Int64(200)}.Build()}.Build()
+	was := followed{Try: ideasv1.Try_builder{Comparison: ideasv1.Comparison_builder{NeededCount: proto.Int64(200)}.Build()}.Build()}
 	for _, c := range []struct {
 		night   int
 		verdict ideasv1.Verdict
@@ -142,12 +149,12 @@ func TestATryEndsAfterAYear(t *testing.T) {
 // Within the first week pug doesn't say that more people do it: a day says little, and some days of the week are unlike others.
 func TestMoreDoItAfterAWeek(t *testing.T) {
 	for night, want := range map[int]bool{7: false, 8: true} { // it began at noon
-		if try := said(nil, night, ideasv1.Verdict_VERDICT_HOLDS_UP, true); try.GetMoreDoIt() != want || try.HasResult() != want {
+		if try := said(followed{}, night, ideasv1.Verdict_VERDICT_HOLDS_UP, true); try.GetMoreDoIt() != want || try.HasResult() != want {
 			t.Errorf("on night %d pug says %v, want more_do_it = %t and a result = %t", night, try, want, want)
 		}
 	}
 	// The numbers are there at once.
-	try := said(nil, 1, ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE, true)
+	try := said(followed{}, 1, ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE, true)
 	before, since := ideasv1.TryCount_builder{ArrivalCount: proto.Int64(2800), DidCount: proto.Int64(280)}.Build(),
 		ideasv1.TryCount_builder{ArrivalCount: proto.Int64(700), DidCount: proto.Int64(105)}.Build()
 	if !proto.Equal(try.GetBefore(), before) || !proto.Equal(try.GetSince(), since) {
@@ -158,9 +165,9 @@ func TestMoreDoItAfterAWeek(t *testing.T) {
 // Once more people do it, that stays so until no more of them do than before, or it would come and go with a few people.
 func TestMoreDoItUntilTheyDoNot(t *testing.T) {
 	const tooFew = ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE
-	yes, no := said(nil, 8, tooFew, true), said(nil, 8, tooFew, false)
+	yes, no := said(followed{}, 8, tooFew, true), said(followed{}, 8, tooFew, false)
 	for _, c := range []struct {
-		was  *ideasv1.Try
+		was  followed
 		did  float64
 		want bool
 	}{{yes, 11, true}, {yes, 10, false}, {no, 11, false}} {
@@ -175,7 +182,7 @@ func TestMoreDoItUntilTheyDoNot(t *testing.T) {
 func TestATryOutlivesTheWeeksBefore(t *testing.T) {
 	const tooFew = ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE
 	for _, more := range []bool{true, false} {
-		was := said(nil, 8, tooFew, more)
+		was := said(followed{}, 8, tooFew, more)
 		later := showing(100, tooFew, 0)
 		later.days, later.sources = turnouts(nil, daily("Direct", 99, 100, 15))
 		later.people = total(later.days).since.did
@@ -199,7 +206,7 @@ func TestWhatATryTakes(t *testing.T) {
 			says: finding{verdict: ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE, pace: came, tries: 1}, seen: pressed,
 		}
 	}
-	check := func(what string, try *ideasv1.Try, needed int64, expected time.Time) {
+	check := func(what string, try interface{ GetComparison() *ideasv1.Comparison }, needed int64, expected time.Time) {
 		t.Helper()
 		c := try.GetComparison()
 		if c.GetNeededCount() != needed || c.HasNeededCount() != (needed > 0) || c.HasExpectedTime() != !expected.IsZero() ||
@@ -207,7 +214,7 @@ func TestWhatATryTakes(t *testing.T) {
 			t.Errorf("%s: it takes %v people until %v, want %d until %v", what, c.GetNeededCount(), c.GetExpectedTime().AsTime(), needed, expected)
 		}
 	}
-	back := begins(true, half).first()
+	back := followed{Try: begins(true, half).first()}
 	check("coming back", back, 130, at(100, 12, 0).Add(130*day/4+14*day))
 	check("a goal", begins(false, half).first(), 62, at(100, 12, 0).Add(62*day/4))
 	check("when nearly nobody reached it", begins(true, pace{came: side{9, 9991}, rates: side{all, all}}).first(), 0, time.Time{})
@@ -254,7 +261,7 @@ func TestWhatATryTakes(t *testing.T) {
 	late.from = late.start.Add(-beforeTry)
 	check("when they come after the try's year", late.after(back), 130, time.Time{})
 	// A night on which too few had reached the outcome to say anything doesn't keep pug from it later.
-	check("once enough reached it", later(20, false).after(&ideasv1.Try{}), 130, in(110, perDay))
+	check("once enough reached it", later(20, false).after(followed{}), 130, in(110, perDay))
 	// Nine of ten do it now. The weeks before say nothing any more about how fast they come.
 	works := later(20, false)
 	works.days, works.sources = turnouts(daily("Direct", 28, 10, 4), daily("Direct", 27, 10, 9))
@@ -272,6 +279,16 @@ func (l *lab) start(t *testing.T, idea *ideasv1.Idea, at time.Time) *ideasv1.Ide
 	got, err := l.StartTry(t.Context(), l.project, "", l.person, idea.GetId(), at)
 	if err != nil || len(got.GetTries()) == 0 {
 		t.Fatalf("start a try of %v: %v, %v", idea, got, err)
+	}
+	return got
+}
+
+// stop ends a try of an idea at a time.
+func (l *lab) stop(t *testing.T, idea *ideasv1.Idea, try string, at time.Time) *ideasv1.Idea {
+	t.Helper()
+	got, err := l.StopTry(t.Context(), l.project, idea.GetId(), try, at)
+	if err != nil {
+		t.Fatalf("stop a try of %v: %v", idea, err)
 	}
 	return got
 }
@@ -327,8 +344,11 @@ func TestStartingATry(t *testing.T) {
 		}
 		try.GetComparison().ClearNeededCount()
 		try.GetComparison().ClearExpectedTime()
+		if n := l.count(t, "select count(*) from idea_tries where id = $1 and idea_id = $2", try.GetId(), c.idea.GetId()); n != 1 {
+			t.Errorf("%s: the try has the id %q, want the one it is stored with", c.name, try.GetId())
+		}
 		want := ideasv1.Try_builder{
-			StartTime: try.GetStartTime(), MoreDoIt: proto.Bool(false), Verdict: ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE.Enum(),
+			Id: new(try.GetId()), StartTime: try.GetStartTime(), MoreDoIt: proto.Bool(false), Verdict: ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE.Enum(),
 			Before:     ideasv1.TryCount_builder{ArrivalCount: &c.came, DidCount: &c.did}.Build(),
 			Since:      ideasv1.TryCount_builder{ArrivalCount: proto.Int64(0), DidCount: proto.Int64(0)}.Build(),
 			Comparison: ideasv1.Comparison_builder{DidCount: proto.Int64(0)}.Build(),
@@ -524,21 +544,15 @@ func TestStoppingATry(t *testing.T) {
 	l := invited(t)
 	signup := reaches(does("signup"))
 	idea, other := l.create(t, does("invite_sent"), signup), l.create(t, does("search"), signup)
-	stop := func(idea *ideasv1.Idea, at time.Time) *ideasv1.Idea {
-		t.Helper()
-		got, err := l.StopTry(t.Context(), l.project, idea.GetId(), at)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return got
-	}
-	if got := stop(idea, at(290, 4, 0)); !proto.Equal(got, l.whole(t, idea)) || len(got.GetTries()) != 0 {
+	const nowhere = "00000000000000000000"
+	if got := l.stop(t, idea, nowhere, at(290, 4, 0)); !proto.Equal(got, l.whole(t, idea)) || len(got.GetTries()) != 0 {
 		t.Errorf("without a try StopTry = %v, want the idea as it is", got)
 	}
 	began := l.start(t, idea, at(290, 5, 0))
-	stop(other, at(290, 6, 0))
-	l.wantRuns(t, "after another one was stopped", idea, "15 05:00 until")
-	got := stop(idea, at(291, 7, 0))
+	first := began.GetTries()[0].GetId()
+	l.stop(t, other, first, at(290, 6, 0))
+	l.wantRuns(t, "after somebody stopped it as another idea's", idea, "15 05:00 until")
+	got := l.stop(t, idea, first, at(291, 7, 0))
 	l.wantRuns(t, "stopped", idea, "15 05:00 until 16 07:00")
 	if !proto.Equal(got, l.whole(t, idea)) || len(got.GetTries()) != 1 {
 		t.Fatalf("StopTry = %v, want the idea as it is read, with its try", got)
@@ -549,13 +563,19 @@ func TestStoppingATry(t *testing.T) {
 	if !proto.Equal(try, began.GetTries()[0]) {
 		t.Errorf("the try is %v, want still %v", try, began.GetTries()[0])
 	}
-	stop(idea, at(292, 8, 0))
+	l.stop(t, idea, first, at(292, 8, 0))
 	l.wantRuns(t, "stopped twice", idea, "15 05:00 until 16 07:00")
-	l.start(t, idea, at(292, 9, 0))
+	second := l.start(t, idea, at(292, 9, 0)).GetTries()[0].GetId()
 	l.wantRuns(t, "begun again", idea, "17 09:00 until", "15 05:00 until 16 07:00")
+	// A page that was opened the day before still shows the first one. Whoever stops that doesn't mean what a colleague has begun since.
+	got = l.stop(t, idea, first, at(292, 10, 0))
+	l.wantRuns(t, "after the first one was stopped once more", idea, "17 09:00 until", "15 05:00 until 16 07:00")
+	if !proto.Equal(got, l.whole(t, idea)) {
+		t.Errorf("StopTry = %v, want the idea as it is, with what runs", got)
+	}
 
-	for name, project := range map[string]string{idea.GetId(): l.other, "00000000000000000000": l.project} {
-		if _, err := l.StopTry(t.Context(), project, name, at(293, 0, 0)); !errors.Is(err, ErrNotFound) {
+	for name, project := range map[string]string{idea.GetId(): l.other, nowhere: l.project} {
+		if _, err := l.StopTry(t.Context(), project, name, second, at(293, 0, 0)); !errors.Is(err, ErrNotFound) {
 			t.Errorf("StopTry of %s in %s = %v, want ErrNotFound", name, project, err)
 		}
 	}
@@ -568,21 +588,127 @@ func TestDeletingWhatIsTried(t *testing.T) {
 	signup := reaches(does("signup"))
 	l.goal(t, "Sign up", "signup")
 	idea, other := l.create(t, does("invite_sent"), signup), l.create(t, does("search"), signup)
+	first := l.start(t, idea, at(290, 1, 0)).GetTries()[0].GetId()
+	stopped := l.stop(t, idea, first, at(290, 2, 0)).GetTries()[0]
 	l.start(t, idea, lastNight)
 	if err := l.Delete(t.Context(), l.other, idea.GetId()); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Delete from another project = %v, want ErrNotFound", err)
 	}
-	l.wantRuns(t, "after somebody deleted it from another project", idea, "15 03:30 until")
+	l.wantRuns(t, "after somebody deleted it from another project", idea, "15 03:30 until", "15 01:00 until 15 02:00")
 	l.delete(t, other)
-	l.wantRuns(t, "after another one was deleted", idea, "15 03:30 until")
+	l.wantRuns(t, "after another one was deleted", idea, "15 03:30 until", "15 01:00 until 15 02:00")
 	l.delete(t, idea)
 	if n := l.count(t, "select count(*) from idea_tries where end_time is null"); n != 0 {
 		t.Errorf("%d tries run, want none", n)
 	}
 	l.searches(t, lastNight.Add(day), signup)
 	found := find(t, l.searched(t, signup), "invite_sent")
-	if tries := found.GetTries(); found.GetId() != idea.GetId() || len(tries) != 1 || !tries[0].HasEndTime() {
-		t.Errorf("pug finds %v, want the idea with the try that has ended", found)
+	if tries := found.GetTries(); found.GetId() != idea.GetId() || len(tries) != 2 || !tries[0].HasEndTime() || !proto.Equal(tries[1], stopped) {
+		t.Errorf("pug finds %v, want the idea with the try that has ended, and the one before as it was: %v", found, stopped)
+	}
+}
+
+// olderDelete deletes an idea as a server does that doesn't know of tries.
+const olderDelete = "update ideas set delete_time = now(), display_name = '', event = null, outcome = null where id = $1"
+
+// A server that doesn't know of tries leaves that of an idea running which somebody deletes there, as after a rollback.
+func TestWhatAnOlderServerLeavesRunning(t *testing.T) {
+	l := newLab(t)
+	signup := reaches(does("signup"))
+	idea, other := l.create(t, does("invite_sent"), signup), l.create(t, does("search"), comesBack())
+	l.start(t, idea, at(290, 4, 0))
+	l.start(t, other, at(290, 4, 0))
+	l.exec(t, olderDelete, idea.GetId())
+	// Whoever writes the idea down again doesn't say that they try it again.
+	idea = l.create(t, does("invite_sent"), signup)
+	ended := idea.GetTries()
+	if len(ended) != 1 || !ended[0].HasEndTime() {
+		t.Fatalf("written down again it is %v, want the idea with the try that has ended", idea)
+	}
+	l.start(t, idea, at(290, 5, 0))
+	l.exec(t, olderDelete, idea.GetId())
+	// Nor does pug, which can find it again in its next search. Before that it looks at what the projects try.
+	if err := l.TryPass(t.Context(), at(290, 6, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if n := l.count(t, "select count(*) from idea_tries where end_time is null and idea_id = $1", idea.GetId()); n != 0 {
+		t.Error("the try of the deleted idea goes on")
+	}
+	l.wantRuns(t, "what the project still tries", other, "15 04:00 until")
+	if tries := l.create(t, does("invite_sent"), signup).GetTries(); len(tries) != 2 || !proto.Equal(tries[1], ended[0]) {
+		t.Errorf("its tries are %v, want two, and the first as it was: %v", tries, ended[0])
+	}
+}
+
+// The time of a press is taken before pug reads who came, so the later of two can be stored first. And the database ends what belongs
+// to a deleted idea by its own clock.
+func TestNoTryEndsBeforeItBegan(t *testing.T) {
+	l := newLab(t)
+	signup := reaches(does("signup"))
+	ahead := func() { l.exec(t, "update idea_tries set start_time = '2999-01-01Z'") }
+	for name, end := range map[string]func(idea *ideasv1.Idea){
+		"somebody begins another one": func(*ideasv1.Idea) { l.start(t, l.create(t, does("search"), signup), at(290, 3, 59)) },
+		"somebody stops it":           func(idea *ideasv1.Idea) { l.stop(t, idea, idea.GetTries()[0].GetId(), at(290, 3, 59)) },
+		"somebody deletes its idea":   func(idea *ideasv1.Idea) { ahead(); l.delete(t, idea) },
+		"somebody writes down its idea, which an older server deleted": func(idea *ideasv1.Idea) {
+			ahead()
+			l.exec(t, olderDelete, idea.GetId())
+			l.create(t, does("invite_sent"), signup)
+		},
+		"it is night, and an older server deleted its idea": func(idea *ideasv1.Idea) {
+			ahead()
+			l.exec(t, olderDelete, idea.GetId())
+			if err := l.TryPass(t.Context(), at(291, 3, 30)); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		l.exec(t, "delete from idea_tries")
+		idea := l.start(t, l.create(t, does("invite_sent"), signup), at(290, 4, 0))
+		end(idea)
+		if n := l.count(t, "select count(*) from idea_tries where idea_id = $1 and end_time = start_time", idea.GetId()); n != 1 {
+			t.Errorf("when %s, its try doesn't end when it began", name)
+		}
+	}
+}
+
+// A try that can't be read must not keep an assistant from the project's ideas, which it gets without tries. Nor must it keep the page
+// from the others once its idea is deleted.
+func TestATryThatCannotBeRead(t *testing.T) {
+	l := newLab(t)
+	signup := reaches(does("signup"))
+	other, idea := l.create(t, does("search"), signup), l.create(t, does("invite_sent"), signup)
+	l.start(t, idea, at(290, 4, 0))
+	check := func(what string) {
+		t.Helper()
+		got, err := l.ListWithoutTries(t.Context(), l.project)
+		if err != nil || len(got) != 2 || !proto.Equal(got[0], idea) || !proto.Equal(got[1], other) {
+			t.Errorf("%s: ListWithoutTries = %v, %v, want both ideas, and no try", what, got, err)
+		}
+	}
+	check("while it is tried")
+	l.exec(t, "update idea_tries set state = '[]'")
+	check("with a try that can't be read")
+	l.whole(t, other)
+	if got, err := l.List(t.Context(), l.project); err == nil {
+		t.Errorf("List = %v, want an error, or the page would say that nobody tries it", got)
+	}
+
+	// Whoever gets an error has to know that nothing was stored.
+	if got, err := l.Update(t.Context(), l.project, idea.GetId(), "Invite"); err == nil {
+		t.Errorf("Update = %v, want an error", got)
+	}
+	if got, err := l.Test(t.Context(), l.project, "", idea.GetId(), lastNight); err == nil {
+		t.Errorf("Test = %v, want an error", got)
+	}
+	l.delete(t, idea)
+	l.check(t, l.project, other)
+	if got, err := l.Create(t.Context(), l.project, l.person, does("invite_sent"), signup); err == nil {
+		t.Errorf("Create = %v, want an error", got)
+	}
+	l.check(t, l.project, other)
+	if n := l.count(t, "select count(*) from ideas where display_name <> '' or test is not null"); n != 0 {
+		t.Error("something was stored all the same")
 	}
 }
 
@@ -717,6 +843,27 @@ func TestATryNightByNight(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Two weeks are 14 nights on which pug looked. One on which it can't read, or on which the job doesn't run, adds nothing, so the day on
+// which it will be sure moves on.
+func TestNightsWithoutALook(t *testing.T) {
+	l, idea := tried(t, reaches(does("signup")), at(307, 0, 0), 2, 9) // it keeps them from signing up
+	look := func(night, sure int) {
+		t.Helper()
+		try := l.tonight(t, idea, lastNight.Add(time.Duration(night)*day))
+		if expected := try.GetComparison().GetExpectedTime().AsTime(); try.GetVerdict() != ideasv1.Verdict_VERDICT_OTHER_WAY || !expected.Equal(at(290+sure, 0, 0)) {
+			t.Errorf("night %d: pug says %v and will be sure at %v, want night %d", night, try.GetVerdict(), expected, sure)
+		}
+	}
+	look(10, 23)
+	l.before = func() error { return errors.New("no answer") }
+	if err := l.TryPass(t.Context(), lastNight.Add(11*day)); err == nil {
+		t.Error("pug looked at it, want that it couldn't")
+	}
+	l.before = nil
+	look(12, 24)
+	look(16, 27)
 }
 
 // Pug looks at a try night after night, so a try has the range of an idea's later tests from its first night on. Else luck would end
@@ -1004,6 +1151,8 @@ func TestATryThatLostItsTurn(t *testing.T) {
 		{"nothing happened", "select $1::text, $2::text", true},
 		{"somebody ended it", "update idea_tries set end_time = now() where idea_id = $1 and project_id = $2", false},
 		{"another run looked at it", "update idea_tries set look_time = '2026-12-15 02:00Z' where idea_id = $1 and project_id = $2", false},
+		{"a run of the night before gave it its result",
+			`update idea_tries set state = state || '{"result": "TRY_RESULT_WORKS"}' where idea_id = $1 and project_id = $2`, false},
 		{"its project was deleted", "update projects set deletion_time = now() where id = $2 and $1 <> ''", false},
 		{"its project has another time zone", "update projects set reporting_timezone = 'Asia/Tokyo' where id = $2 and $1 <> ''", false},
 		{"its idea was deleted", "delete from ideas where id = $1 and project_id = $2", false},
@@ -1051,12 +1200,11 @@ func TestATryThatChangesWhilePugLooks(t *testing.T) {
 // What has ended or has a result isn't looked at, nor what belongs to a deleted project or to a newer version.
 func TestTryPassLooksOnlyAtWhatIsOpen(t *testing.T) {
 	for name, sql := range map[string]string{
-		"it has ended":            "update idea_tries set end_time = now() where idea_id = $1",
-		"it has a result":         `update idea_tries set state = state || '{"result": "TRY_RESULT_WORKS"}' where idea_id = $1`,
-		"its project was deleted": "update projects set deletion_time = now() where id = (select project_id from ideas where id = $1)",
-		"its outcome is unknown":  `update ideas set outcome = '{"thirdWeekReturn": {}}' where id = $1`,
-		// An older server doesn't know of tries, and leaves this one running.
-		"an older server deleted its idea": "update ideas set delete_time = now(), event = null, outcome = null where id = $1",
+		"it has ended":                     "update idea_tries set end_time = now() where idea_id = $1",
+		"it has a result":                  `update idea_tries set state = state || '{"result": "TRY_RESULT_WORKS"}' where idea_id = $1`,
+		"its project was deleted":          "update projects set deletion_time = now() where id = (select project_id from ideas where id = $1)",
+		"its outcome is unknown":           `update ideas set outcome = '{"thirdWeekReturn": {}}' where id = $1`,
+		"an older server deleted its idea": olderDelete,
 	} {
 		t.Run(name, func(t *testing.T) {
 			l, first, _ := twoTries(t)

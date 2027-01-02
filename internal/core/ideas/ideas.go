@@ -83,18 +83,33 @@ func NewService(pg database, ch reader, goals *goals.Service) *Service {
 
 // List returns the project's ideas, newest first.
 func (s *Service) List(ctx context.Context, projectID string) ([]*ideasv1.Idea, error) {
+	return s.list(ctx, projectID, true)
+}
+
+// ListWithoutTries is List for whoever doesn't say what the project tries. It reads none of it.
+func (s *Service) ListWithoutTries(ctx context.Context, projectID string) ([]*ideasv1.Idea, error) {
+	return s.list(ctx, projectID, false)
+}
+
+func (s *Service) list(ctx context.Context, projectID string, withTries bool) ([]*ideasv1.Idea, error) {
 	saved, err := s.saved(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
-	known, err := s.known(ctx, projectID)
+	out := make([]*ideasv1.Idea, len(saved))
+	var tried []string
+	for i, idea := range saved {
+		out[i] = idea.Idea
+		if withTries {
+			tried = append(tried, idea.GetId())
+		}
+	}
+	known, err := s.known(ctx, projectID, tried...)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*ideasv1.Idea, len(saved))
-	for i, idea := range saved {
-		known.link(idea.Idea)
-		out[i] = idea.Idea
+	for _, idea := range out {
+		known.link(idea)
 	}
 	return out, nil
 }
@@ -120,7 +135,7 @@ func (s *Service) Create(ctx context.Context, projectID, customerID string, even
 		return nil, err
 	}
 	var idea stored
-	err = pgx.BeginFunc(ctx, s.pg, func(tx pgx.Tx) error {
+	store := func(tx pgx.Tx) error {
 		reads, writes := s.reads.WithTx(tx), s.writes.WithTx(tx)
 		if err := writes.LockProjectForIdeas(ctx, projectID); err != nil {
 			return err
@@ -161,6 +176,15 @@ func (s *Service) Create(ctx context.Context, projectID, customerID string, even
 		}
 		idea, err = decode(dbread.Idea(row))
 		return err
+	}
+	err = pgx.BeginFunc(ctx, s.pg, func(tx pgx.Tx) error {
+		if err := store(tx); err != nil {
+			return err
+		}
+		// In here, so that nothing is stored when they can't be read.
+		tries, err := triesOf(ctx, s.reads.WithTx(tx), projectID, idea.GetId())
+		known.tries = tries
+		return err
 	})
 	var pgErr *pgconn.PgError
 	switch {
@@ -179,7 +203,7 @@ func (s *Service) Create(ctx context.Context, projectID, customerID string, even
 // Update names an idea, less the spaces around the name, and "" takes the name away. It returns ErrNotFound when the
 // project has no such idea.
 func (s *Service) Update(ctx context.Context, projectID, id, displayName string) (*ideasv1.Idea, error) {
-	known, err := s.known(ctx, projectID) // first, so that nothing can fail once the name is stored
+	known, err := s.known(ctx, projectID, id) // first, so that nothing can fail once the name is stored
 	if err != nil {
 		return nil, err
 	}

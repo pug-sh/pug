@@ -92,7 +92,7 @@ func (q *Queries) CreateTry(ctx context.Context, arg CreateTryParams) error {
 const deleteIdea = `-- name: DeleteIdea :execrows
 with tried as (
   update idea_tries
-  set end_time = now()
+  set end_time = greatest(now(), start_time)
   where idea_tries.project_id = $1 and idea_id = $2 and end_time is null
 )
 update ideas
@@ -117,7 +117,7 @@ func (q *Queries) DeleteIdea(ctx context.Context, arg DeleteIdeaParams) (int64, 
 
 const endOtherTry = `-- name: EndOtherTry :exec
 update idea_tries
-set end_time = $1
+set end_time = greatest($1::timestamptz, start_time)
 where project_id = $2 and outcome_key = $3 and idea_id <> $4 and end_time is null
 `
 
@@ -139,20 +139,39 @@ func (q *Queries) EndOtherTry(ctx context.Context, arg EndOtherTryParams) error 
 	return err
 }
 
+const endTriesOfDeletedIdeas = `-- name: EndTriesOfDeletedIdeas :exec
+update idea_tries t
+set end_time = greatest(now(), t.start_time)
+from ideas i
+where i.id = t.idea_id and i.delete_time is not null and t.end_time is null
+`
+
+// DeleteIdea ends an idea's try. An older server's leaves it running, since that knows of none.
+func (q *Queries) EndTriesOfDeletedIdeas(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, endTriesOfDeletedIdeas)
+	return err
+}
+
 const endTry = `-- name: EndTry :exec
 update idea_tries
-set end_time = $1
-where project_id = $2 and idea_id = $3 and end_time is null
+set end_time = greatest($1::timestamptz, start_time)
+where project_id = $2 and idea_id = $3 and id = $4 and end_time is null
 `
 
 type EndTryParams struct {
 	EndTime   pgtype.Timestamptz
 	ProjectID string
 	IdeaID    string
+	ID        string
 }
 
 func (q *Queries) EndTry(ctx context.Context, arg EndTryParams) error {
-	_, err := q.db.Exec(ctx, endTry, arg.EndTime, arg.ProjectID, arg.IdeaID)
+	_, err := q.db.Exec(ctx, endTry,
+		arg.EndTime,
+		arg.ProjectID,
+		arg.IdeaID,
+		arg.ID,
+	)
 	return err
 }
 
@@ -305,7 +324,7 @@ func (q *Queries) MarkSearchAttempted(ctx context.Context, arg MarkSearchAttempt
 const markTryLooked = `-- name: MarkTryLooked :execrows
 update idea_tries
 set look_time = $1
-where idea_tries.id = $2 and end_time is null and look_time < $3
+where idea_tries.id = $2 and end_time is null and state->'result' is null and look_time < $3
   and exists (select 1 from projects p
     where p.id = idea_tries.project_id and p.deletion_time is null and p.reporting_timezone = $4)
 `
@@ -318,8 +337,8 @@ type MarkTryLookedParams struct {
 }
 
 // The nightly job marks a try before it looks at it, so it does so once a day, whether that works or not. No row means that this
-// one has no turn any more: it has ended, another run has looked at it since the project's midnight, or the project was deleted
-// or has got another time zone.
+// one has no turn any more: it has ended, another run has given it its result or has looked at it since the project's midnight, or
+// the project was deleted or has got another time zone.
 func (q *Queries) MarkTryLooked(ctx context.Context, arg MarkTryLookedParams) (int64, error) {
 	result, err := q.db.Exec(ctx, markTryLooked,
 		arg.LookTime,
@@ -371,9 +390,14 @@ func (q *Queries) RenameIdea(ctx context.Context, arg RenameIdeaParams) (Idea, e
 }
 
 const restoreIdea = `-- name: RestoreIdea :one
+with tried as (
+  update idea_tries
+  set end_time = greatest(now(), start_time)
+  where idea_tries.project_id = $4 and idea_id = $5 and end_time is null
+)
 update ideas
 set delete_time = null, event = $1, outcome = $2, created_by = coalesce(created_by, $3)
-where project_id = $4 and id = $5
+where ideas.project_id = $4 and ideas.id = $5
 returning id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time, found, search_time
 `
 
@@ -386,7 +410,7 @@ type RestoreIdeaParams struct {
 }
 
 // A deleted idea has only the keys of its event and outcome, so it gets both back from whoever wrote it again. What pug tried
-// becomes the project's own in the same way.
+// becomes the project's own in the same way. A try that still runs is one that an older server left, and ends.
 func (q *Queries) RestoreIdea(ctx context.Context, arg RestoreIdeaParams) (Idea, error) {
 	row := q.db.QueryRow(ctx, restoreIdea,
 		arg.Event,
@@ -541,18 +565,24 @@ func (q *Queries) SaveSearch(ctx context.Context, arg SaveSearchParams) (int64, 
 
 const saveTry = `-- name: SaveTry :exec
 update idea_tries
-set state = $1
-where id = $2 and end_time is null and look_time = $3
+set state = $1, ending_nights = $2
+where id = $3 and end_time is null and look_time = $4
 `
 
 type SaveTryParams struct {
-	State    []byte
-	ID       string
-	LookTime pgtype.Timestamptz
+	State        []byte
+	EndingNights int32
+	ID           string
+	LookTime     pgtype.Timestamptz
 }
 
 // What a night says of a try. One that has ended meanwhile, or that another run has looked at, stays as it is.
 func (q *Queries) SaveTry(ctx context.Context, arg SaveTryParams) error {
-	_, err := q.db.Exec(ctx, saveTry, arg.State, arg.ID, arg.LookTime)
+	_, err := q.db.Exec(ctx, saveTry,
+		arg.State,
+		arg.EndingNights,
+		arg.ID,
+		arg.LookTime,
+	)
 	return err
 }

@@ -64,7 +64,7 @@ func (t *trial) result(counting, at time.Time) *ideasv1.IdeaTest {
 // read that failed, such as an *insights.LimitError. The idea then keeps the test it had.
 func (s *Service) Test(ctx context.Context, projectID, timezone, id string, now time.Time) (*ideasv1.Idea, error) {
 	return s.testing.once(ctx, projectID+"/"+id, func() (*ideasv1.Idea, error) {
-		known, err := s.known(ctx, projectID) // first, so that nothing can fail once the test is stored
+		known, err := s.known(ctx, projectID, id) // first, so that nothing can fail once the test is stored
 		if err != nil {
 			return nil, err
 		}

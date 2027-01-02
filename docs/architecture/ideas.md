@@ -395,7 +395,8 @@ one in most.
 Somebody presses "I'm trying this" on an idea, or on something that pug found, and then gets more people
 to do it. `StartTry` notes when (`try.go`). What pug found becomes the project's idea with that, if there is
 room for another. One try runs at a time for each outcome, or nobody could tell which of two it was that
-helped, so beginning one ends the other. `StopTry` ends it without another. An idea keeps all its tries.
+helped, so beginning one ends the other. `StopTry` ends it without another. It names the try, so a page that
+was opened before a colleague began a new one doesn't end that. An idea keeps all its tries.
 
 Every night pug answers two questions about it, until there is a result.
 
@@ -437,9 +438,10 @@ range is that of a project's first idea, 1.4 times as wide from the first night 
 | Pug can't tell | For two weeks the two comparisons contradicted each other, or almost everybody did it. Or a year is over. |
 
 - **Why two weeks.** In a simulation, pug gave up on up to 14 of 100 tries of something that does help when one
-  such night was enough, and on 3 at most when it took 14 of them. Until then `expected_time` says when the two
-  weeks are over. Another verdict in between begins them anew. The answers that end a try count together, and the
-  last one says what came of it.
+  such night was enough, and on 3 at most when it took 14 of them. So two weeks are 14 nights on which pug looked
+  (`ending_nights`). One on which it couldn't adds nothing, and `expected_time`, which says when it will be sure,
+  moves on by a day. Another verdict in between begins them anew. The answers that end a try count together, and
+  the last one says what came of it.
 - **When it holds up but no more people do it,** the try stays open. Nobody was brought to do anything, so
   nothing was tried yet.
 
@@ -453,8 +455,9 @@ and not two.
 
 **What is stored.** `idea_tries` has when each one began and ended, and what pug said last, in counts and shares.
 Deleting an idea ends its try, and the tries stay with what is left of it: they are there again once somebody writes
-the same idea down or pug tries it. When something can't be read as a try begins, nothing has begun and the one
-before it goes on.
+the same idea down or pug tries it. An older server, as after a rollback, deletes an idea without ending its try. Then the
+next nightly run ends it, or whoever writes the idea down again. When something can't be read as a try begins, nothing has
+begun and the one before it goes on.
 
 **When.** Beginning one reads the last 90 days, and has 55 seconds as `Test` does. Then it has its turn in the
 nightly job (`TryPass`) in the first run after its project's midnight, those that weren't looked at for the longest
@@ -478,7 +481,8 @@ Private keys and apps connected over MCP only read them, through `shared.ideas.v
 `list_ideas`). It says less than the app's API, since an assistant passes on whatever it reads: the two
 shares come only with a verdict that compares them, and where nobody counts yet it says that instead of
 `NEEDS_MORE_PEOPLE`. `ObstacleTo` decides when that is, by the same rule as the app's page. It goes by
-the last test: nobody counts until a later one has run.
+the last test: nobody counts until a later one has run. What the project tries isn't in it yet, and isn't read
+for it either (`ListWithoutTries`).
 
 ## Erasure, deletion, retention
 

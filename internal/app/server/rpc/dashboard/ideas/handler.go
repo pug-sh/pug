@@ -161,7 +161,7 @@ func (s *Server) StopTry(ctx context.Context, req *connect.Request[ideasv1.StopT
 	if err != nil {
 		return nil, err
 	}
-	idea, err := s.service.StopTry(ctx, principal.Project.ID, req.Msg.GetId(), time.Now())
+	idea, err := s.service.StopTry(ctx, principal.Project.ID, req.Msg.GetId(), req.Msg.GetTryId(), time.Now())
 	if err != nil {
 		return nil, ideaError(err)
 	}

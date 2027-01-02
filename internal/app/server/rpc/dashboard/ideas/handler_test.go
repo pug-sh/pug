@@ -250,7 +250,7 @@ func TestOnlyMembersChangeAndTestIdeas(t *testing.T) {
 		_, testing := ask(t, o, person, o.client.Test, ideasv1.TestRequest_builder{Id: id}.Build())
 		_, deleting := ask(t, o, person, o.client.Delete, ideasv1.DeleteRequest_builder{Id: id}.Build())
 		_, starting := ask(t, o, person, o.client.StartTry, ideasv1.StartTryRequest_builder{Id: id}.Build())
-		_, stopping := ask(t, o, person, o.client.StopTry, ideasv1.StopTryRequest_builder{Id: id}.Build())
+		_, stopping := ask(t, o, person, o.client.StopTry, ideasv1.StopTryRequest_builder{Id: id, TryId: id}.Build())
 		for what, err := range map[string]error{
 			"Create": creating, "Update": renaming, "Test": testing, "Delete": deleting, "StartTry": starting, "StopTry": stopping,
 		} {
@@ -272,7 +272,7 @@ func TestIdeaErrors(t *testing.T) {
 	wantRefusal(t, "deleting no idea", err, connect.CodeNotFound, "IDEA_NOT_FOUND", missing)
 	_, err = ask(t, o, "member", o.client.StartTry, ideasv1.StartTryRequest_builder{Id: nowhere}.Build())
 	wantRefusal(t, "trying no idea", err, connect.CodeNotFound, "IDEA_NOT_FOUND", missing)
-	_, err = ask(t, o, "member", o.client.StopTry, ideasv1.StopTryRequest_builder{Id: nowhere}.Build())
+	_, err = ask(t, o, "member", o.client.StopTry, ideasv1.StopTryRequest_builder{Id: nowhere, TryId: nowhere}.Build())
 	wantRefusal(t, "no longer trying no idea", err, connect.CodeNotFound, "IDEA_NOT_FOUND", missing)
 
 	_, err = ask(t, o, "member", o.client.Create, before(does("signup")))
@@ -487,7 +487,7 @@ func TestATry(t *testing.T) {
 			t.Errorf("the %s lists %v, %v, want %v", person, listed, err, started.GetIdea())
 		}
 	}
-	stopped, err := ask(t, o, "member", o.client.StopTry, ideasv1.StopTryRequest_builder{Id: &id}.Build())
+	stopped, err := ask(t, o, "member", o.client.StopTry, ideasv1.StopTryRequest_builder{Id: &id, TryId: new(tries[0].GetId())}.Build())
 	if err != nil {
 		t.Fatal(err)
 	}

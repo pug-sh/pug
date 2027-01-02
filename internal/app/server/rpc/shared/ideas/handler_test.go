@@ -27,7 +27,7 @@ type notebook struct {
 	asked []string
 }
 
-func (n *notebook) List(_ context.Context, projectID string) ([]*ideasv1.Idea, error) {
+func (n *notebook) ListWithoutTries(_ context.Context, projectID string) ([]*ideasv1.Idea, error) {
 	n.asked = append(n.asked, projectID)
 	return n.ideas, n.err
 }

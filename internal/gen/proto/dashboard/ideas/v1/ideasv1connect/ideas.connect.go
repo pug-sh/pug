@@ -86,7 +86,8 @@ type IdeasServiceClient interface {
 	// changes. It counts who did it lately, so it can take most of a minute, and fails with the reasons of an insight query. Then
 	// nothing has begun and nothing has ended.
 	StartTry(context.Context, *connect.Request[v1.StartTryRequest]) (*connect.Response[v1.StartTryResponse], error)
-	// StopTry ends the try of an idea that runs. What it said so far stays with the idea. When none runs, nothing changes.
+	// StopTry ends a try of an idea. What it said so far stays with the idea. When that one has ended already, nothing changes, also
+	// when somebody has begun another one since.
 	StopTry(context.Context, *connect.Request[v1.StopTryRequest]) (*connect.Response[v1.StopTryResponse], error)
 	// ListJourneys returns a few people who got to an outcome, each with what they did on the way there, for a project that
 	// has too few people for a test. Whoever got there last comes first, so the team itself, a young project's first
@@ -265,7 +266,8 @@ type IdeasServiceHandler interface {
 	// changes. It counts who did it lately, so it can take most of a minute, and fails with the reasons of an insight query. Then
 	// nothing has begun and nothing has ended.
 	StartTry(context.Context, *connect.Request[v1.StartTryRequest]) (*connect.Response[v1.StartTryResponse], error)
-	// StopTry ends the try of an idea that runs. What it said so far stays with the idea. When none runs, nothing changes.
+	// StopTry ends a try of an idea. What it said so far stays with the idea. When that one has ended already, nothing changes, also
+	// when somebody has begun another one since.
 	StopTry(context.Context, *connect.Request[v1.StopTryRequest]) (*connect.Response[v1.StopTryResponse], error)
 	// ListJourneys returns a few people who got to an outcome, each with what they did on the way there, for a project that
 	// has too few people for a test. Whoever got there last comes first, so the team itself, a young project's first
