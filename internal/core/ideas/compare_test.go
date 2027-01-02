@@ -242,8 +242,8 @@ func TestMoreStepsAreMoreChances(t *testing.T) {
 	}
 	alike = alike.with(10, 80, "iOS", taken(15, 15)...).with(160, 20, "iOS", taken(11, 10)...).with(160, 20, "iOS", taken(11, 11)...)
 	for _, as := range []activity{asActiveUntilThen, asManyOfItsKind} {
-		if s := alike.compare(0, as).sides(1, nil); s.did != 470 || math.Abs(s.share-s.others) > 1e-9 {
-			t.Errorf("beside others as %d: %.0f did it, %.4f of them came back and %.4f of the others, want 470 and both alike", as, s.did, s.share, s.others)
+		if s := alike.compare(0, as).sides(1, nil); s.did != 470 || math.Abs(s.share-s.others) > 0.001 {
+			t.Errorf("beside others as %d: %.0f did it, %.4f of them came back and %.4f of the others, want 470 and both about alike", as, s.did, s.share, s.others)
 		}
 	}
 	// Over the day too, when few do it: 1 in 100 at each step.

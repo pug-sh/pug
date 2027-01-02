@@ -670,7 +670,9 @@ func TestReadALongDay(t *testing.T) {
 	}
 	gets := func(who, about string) func(time.Time) testutil.Event {
 		return func(when time.Time) testutil.Event {
-			return with(acts(who, when, "notification_received"), "about", about)
+			e := acts(who, when, "notification_received")
+			e.Custom = map[string]string{"about": about}
+			return e
 		}
 	}
 	for _, who := range []string{"ada", "bo", "cy", "dee", "eve"} {
