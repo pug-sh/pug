@@ -195,6 +195,8 @@ func TestWhatATryTakes(t *testing.T) {
 	check("a goal", begins(false, half).first(), 62, at(100, 12, 0).Add(62*day/4))
 	check("when nearly nobody reached it", begins(true, pace{came: side{9, 9991}, rates: side{all, all}}).first(), 0, time.Time{})
 	check("when nine of 100 reached it", begins(true, pace{came: side{9, 91}, rates: side{all, all}}).first(), 0, time.Time{})
+	check("when nobody reached it", begins(true, pace{came: side{0, 5000}, rates: side{all, all}}).first(), 0, time.Time{})
+	check("when nobody came", begins(true, pace{}).first(), 0, time.Time{})
 
 	// 130 of these would take over a year, so there is no day.
 	slow := begins(true, half)
