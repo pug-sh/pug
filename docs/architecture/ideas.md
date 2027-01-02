@@ -279,9 +279,10 @@ nothing is compared.
 visit, so whoever follows the link finds there what the list says. A visit from before midnight is told from
 its first page or screen on. What a server sent knows no session. It is told with the visit in the middle of
 which it came, though the page of that visit doesn't show it. When that is how they reached the event, or when
-it came while they were away and on no visit of theirs, it is the last visit before it. Where a server sends
-the page views too, it isn't known which visit it was. Then it is all of their first 24 hours, or that day
-until then, and there is no session.
+it came while they were away and on no visit of theirs, it is the last visit before it, with what a server
+sent in between too. It isn't known which visit it was where a server sent the page with which they first
+came, or for an event all pages of that day and the event itself. Then it is all of their first 24 hours, or
+that day until then, and there is no session.
 
 **What is told of it** is at most four things, in the order in which they first did them, each with how many
 times. Left out is:
