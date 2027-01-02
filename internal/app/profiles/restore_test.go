@@ -340,7 +340,7 @@ func TestRestore_LeavesOut(t *testing.T) {
 		return id
 	}
 	traits := map[string]any{"plan": "free"}
-	for _, who := range []string{"person-back", "person-since", "person-open", "person-failed", "anon-gone"} {
+	for _, who := range []string{"person-back", "person-since", "person-open", "person-failed", "person-returned", "anon-gone"} {
 		s.event(t, who, "view", time.Hour)
 	}
 	if got := erasuretest.Settle(t, s.pg, s.db, project, erase("person-back")); got != "completed" {
@@ -354,22 +354,25 @@ func TestRestore_LeavesOut(t *testing.T) {
 	refused = s.postgresRefuses(t)
 	s.identify(t, identity{project: gone, person: "person-1", traits: traits})
 	s.identify(t, identity{project: foreign, person: "person-1", traits: traits})
-	for _, who := range []string{"person-back", "person-since", "person-open", "person-failed"} {
+	for _, who := range []string{"person-back", "person-since", "person-open", "person-failed", "person-returned"} {
 		s.identify(t, identity{person: who, traits: traits})
 	}
 	s.identify(t, identity{person: "person-8", anonymous: "anon-gone", traits: traits})
 	s.settle(t)
 	refused()
-	since := erase("person-since")
-	if got := erasuretest.Settle(t, s.pg, s.db, project, since); got != "completed" {
-		t.Fatalf("the erasure is %s", got)
+	for _, who := range []string{"person-since", "person-returned"} {
+		if got := erasuretest.Settle(t, s.pg, s.db, project, erase(who)); got != "completed" {
+			t.Fatalf("the erasure is %s", got)
+		}
 	}
+	s.identify(t, identity{person: "person-returned", traits: traits})
+	s.settle(t)
 	failed := erase("person-failed")
 	s.sql(t, "update compliance_requests set status = 'failed' where id = $1", failed)
 	erase("person-open")
 	erase("anon-gone")
 	s.sql(t, "update profiles set deletion_time = now() where external_id = 'person-deleted'")
-	s.wantDLQ(t, 8)
+	s.wantDLQ(t, 9)
 
 	out, err := s.restore(t)
 	if err == nil {
@@ -385,16 +388,18 @@ func TestRestore_LeavesOut(t *testing.T) {
 6        d5k2n8a60mo1c7q9t4vg  identify  left out         person erased
 7        d5k2n8a60mo1c7q9t4vg  identify  left out         person erased
 8        d5k2n8a60mo1c7q9t4vg  identify  left out         person erased
-9        d5k2n8a60mo1c7q9t4vg  identify  to store         its anonymous id was erased
+9        d5k2n8a60mo1c7q9t4vg  identify  left out         person erased
+10       d5k2n8a60mo1c7q9t4vg  identify  to store         its anonymous id was erased
 
-8 messages: 2 to store, 0 stored already, 5 left out, 1 can't be stored.
+9 messages: 2 to store, 0 stored already, 6 left out, 1 can't be stored.
 
 2 messages are stored now.
-7 messages removed from the DLQ. 1 stays, since it can't be stored: 4.
+8 messages removed from the DLQ. 1 stays, since it can't be stored: 4.
 `)
 	s.wantDLQ(t, 1)
 	s.wantPerson(t, "person-back", traits)
 	s.wantPerson(t, "person-8", traits)
+	s.wantPerson(t, "person-returned", traits)
 	for _, who := range []string{"person-since", "person-open", "person-failed", "person-deleted"} {
 		s.wantNobody(t, who)
 	}
@@ -423,48 +428,74 @@ func TestRestore_LeavesOutTheAnonymousIDsOfErasedPeople(t *testing.T) {
 
 // An erasure can be asked for after a person was looked up, and before the worker stores them.
 func TestRestore_SaysWhomAnErasureMissed(t *testing.T) {
-	s := newStack(t)
-	stop := s.work(t, "identify")
-	s.work(t, "upsert", "alias")
-	s.event(t, "person-1", "view", time.Hour)
-	accept := s.postgresRefuses(t)
-	s.identify(t, identity{person: "person-1", traits: map[string]any{"plan": "free"}})
-	s.settle(t)
-	accept()
-	stop()
+	for _, tt := range []struct {
+		name               string
+		stopped, completed bool // before the restore looks again
+	}{
+		{name: "in the same run"},
+		{name: "in the next run", stopped: true},
+		{name: "in the next run, after the erasure", stopped: true, completed: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newStack(t)
+			stopWorker := s.work(t, "identify")
+			s.work(t, "upsert", "alias")
+			s.event(t, "person-1", "view", time.Hour)
+			accept := s.postgresRefuses(t)
+			s.identify(t, identity{person: "person-1", traits: map[string]any{"plan": "free"}})
+			s.settle(t)
+			accept()
+			stopWorker()
 
-	last := s.last(t)
-	var request string
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		for s.last(t) == last {
-			time.Sleep(10 * time.Millisecond)
-		}
-		var err error
-		if request, _, err = s.people.RequestErasureByExternalID(t.Context(), project, "person-1", "ops"); err != nil {
-			t.Errorf("ask for an erasure: %v", err)
-		}
-		s.work(t, "identify")
-	}()
-	out, err := s.restore(t)
-	<-done
-	if err == nil {
-		t.Errorf("a restore that brought back somebody succeeded:\n%s", out)
-	}
-	contains(t, out, "\n1 erasure asked for during the restore missed somebody whom it brought back: "+request+".\n")
-	s.wantDLQ(t, 0)
+			var request string
+			ask := func() {
+				t.Helper()
+				var err error
+				if request, _, err = s.people.RequestErasureByExternalID(t.Context(), project, "person-1", "ops"); err != nil {
+					t.Fatalf("ask for an erasure: %v", err)
+				}
+			}
+			erase := func() {
+				t.Helper()
+				if got := erasuretest.Settle(t, s.pg, s.db, project, request); got != "completed" {
+					t.Fatalf("the erasure is %s", got)
+				}
+			}
+			out, err := s.cli(t, &output{}, func(ctx context.Context, c *CLI, out io.Writer) error {
+				ctx, stop := context.WithCancel(ctx)
+				defer stop()
+				c.Accepted = &overtaken{c.Accepted, natsworker.ProfileIdentifySubject, s.last(t), func() {
+					ask()
+					s.work(t, "identify")
+					if tt.stopped {
+						s.settle(t)
+						stop()
+					}
+				}}
+				return c.Restore(ctx, out, RestoreOptions{})
+			})
+			if tt.stopped {
+				if !errors.Is(err, dlq.ErrStopped) {
+					t.Errorf("a stopped restore: got %v, want %v\n%s", err, dlq.ErrStopped, out)
+				}
+				if tt.completed {
+					erase()
+				}
+				out, err = s.restore(t)
+			}
+			if err == nil {
+				t.Errorf("a restore that found somebody there again succeeded:\n%s", out)
+			}
+			contains(t, out, "\n1 erasure missed somebody who was stored meanwhile: "+request+".\n")
+			s.wantDLQ(t, 0)
 
-	// What it says to do works.
-	for range 2 {
-		if got := erasuretest.Settle(t, s.pg, s.db, project, request); got != "completed" {
-			t.Fatalf("the erasure is %s", got)
-		}
-		if request, _, err = s.people.RequestErasureByExternalID(t.Context(), project, "person-1", "ops"); err != nil {
-			t.Fatalf("ask again: %v", err)
-		}
+			// What it says to do works.
+			erase()
+			ask()
+			erase()
+			s.wantNobody(t, "person-1")
+		})
 	}
-	s.wantNobody(t, "person-1")
 }
 
 func TestRestore_StopsWhileTheCauseIsThere(t *testing.T) {
@@ -687,6 +718,7 @@ func TestRestore_LeavesWhatNATSNoLongerKnows(t *testing.T) {
 	s.wantPerson(t, "person-2", traits) // as Postgres has them, whatever came later
 }
 
+// NATS still has the alias, but not the identify behind it, or any that used the id since.
 func TestRestore_LeavesAnAliasThatIsTooOld(t *testing.T) {
 	s := newStack(t)
 	s.work(t)
@@ -694,7 +726,7 @@ func TestRestore_LeavesAnAliasThatIsTooOld(t *testing.T) {
 	s.identify(t, identity{person: "person-1", anonymous: "anon-1", traits: map[string]any{"plan": "free"}})
 	s.settle(t)
 	accept()
-	if err := s.stream(t, natsworker.ProfilesStream).Purge(t.Context()); err != nil {
+	if err := s.stream(t, natsworker.ProfilesStream).Purge(t.Context(), jetstream.WithPurgeSequence(s.last(t))); err != nil {
 		t.Fatalf("purge: %v", err)
 	}
 
@@ -837,6 +869,28 @@ func TestRestore_ReplacesALaterCopyInClickHouse(t *testing.T) {
 	if sent := s.last(t) - last; sent != 1 {
 		t.Errorf("it sent %d messages, want only the person for ClickHouse", sent)
 	}
+}
+
+// ClickHouse keeps only milliseconds, so it can't tell the first of two changes in one from the second.
+func TestRestore_SendsTheSecondChangeOfAMillisecond(t *testing.T) {
+	s := newStack(t)
+	s.work(t)
+	s.identify(t, identity{person: "person-1", traits: map[string]any{"plan": "free"}})
+	s.settle(t)
+	s.sql(t, "alter table profiles disable trigger update_timestamp") // the second gets the first one's time
+	accept := s.clickhouseRefuses(t, "profiles")
+	s.identify(t, identity{person: "person-1", traits: map[string]any{"plan": "pro"}})
+	s.settle(t)
+
+	out, err := s.restore(t)
+	if err == nil {
+		t.Errorf("a restore that stored nothing succeeded:\n%s", out)
+	}
+	contains(t, out, "\nThe workers gave up on 1 message again,")
+	accept()
+	contains(t, s.mustRestore(t), "\n1 message is stored now.\n")
+	s.wantDLQ(t, 0)
+	s.wantPerson(t, "person-1", map[string]any{"plan": "pro"})
 }
 
 // overtaken calls a func once, when a restore that sent something begins to wait for one worker.

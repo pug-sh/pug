@@ -143,6 +143,7 @@ type plan struct {
 	unfit bool     // a message, in the DLQ or not, can't be stored
 
 	expired []uint64 // numbers of messages that NATS dropped meanwhile
+	revived []string // erasures whose person is there again
 }
 
 func (r *restore) survey(ctx context.Context) (plan, error) {
@@ -172,6 +173,7 @@ func (r *restore) survey(ctx context.Context) (plan, error) {
 		left = left[n:]
 		for _, m := range messages {
 			total[m.outcome]++
+			p.revived = union(p.revived, m.revived)
 			switch m.outcome {
 			case toStore:
 				p.send = append(p.send, m.ref)
@@ -336,7 +338,7 @@ func (r *restore) carryOut(ctx context.Context, p plan) error {
 	if err := r.Remove(ctx, p.done); err != nil {
 		return err
 	}
-	total := result{removed: len(p.done), stuck: p.stuck, expired: p.expired}
+	total := result{removed: len(p.done), stuck: p.stuck, expired: p.expired, revived: p.revived}
 	left := inTurns(p.send)
 	for len(left) > 0 {
 		n := groupLen(left)
@@ -398,7 +400,7 @@ func (r *restore) report(got result, notSent int) {
 		r.Print("\n")
 	}
 	if n := len(got.revived); n > 0 {
-		r.Print("%s asked for during the restore missed somebody whom it brought back: %s.\n"+
+		r.Print("%s missed somebody who was stored meanwhile: %s.\n"+
 			"Ask for each again once it is completed.\n", dlq.Count(n, "erasure", "erasures"), strings.Join(got.revived, ", "))
 	}
 	if notSent > 0 {

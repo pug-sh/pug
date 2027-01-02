@@ -59,8 +59,8 @@ func (s *state) movedAfter(id inProject, m *message) bool {
 	return d.owner != "" && d.owner != s.byExternalID[m.person].ID && d.updated.After(m.accepted)
 }
 
-// revived has the open erasures of a person who is there under a profile that those don't name,
-// and so won't delete.
+// revived has the erasures of a person that weren't completed when the profile was made that is
+// there now, and don't name it, so they don't delete it.
 func (s *state) revived(who inProject) []string {
 	p, ok := s.byExternalID[who]
 	if !ok {
@@ -69,7 +69,7 @@ func (s *state) revived(who inProject) []string {
 	var ids []string
 	for _, e := range s.erasures[who] {
 		named := slices.ContainsFunc(s.erasures[inProject{p.ProjectID, p.ID}], func(n dbread.ListErasuresOfPeopleRow) bool { return n.ID == e.ID })
-		if e.Open && !named {
+		if !named && (e.Open || e.CompletedAt.Time.After(p.CreateTime.Time)) {
 			ids = append(ids, e.ID)
 		}
 	}

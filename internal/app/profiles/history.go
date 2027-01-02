@@ -145,8 +145,12 @@ func (h *history) add(msg *jetstream.RawStreamMsg) {
 	}
 }
 
-// has says whether the profiles stream still has everything that came after what m says.
+// has says whether the profiles stream still has everything that came after what m says. An alias
+// only repeats what an identify said, so the last one that used its id has to be there.
 func (h *history) has(m *message) bool {
+	if m.alias != nil {
+		return h.last[h.hash(anonymousThing(m.inProject(m.alias.GetAliasId())))].number != 0
+	}
 	return m.since >= h.first && h.originals[h.original(m.number, m.data)]
 }
 

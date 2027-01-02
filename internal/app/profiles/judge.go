@@ -43,7 +43,7 @@ type verdict struct {
 	why     string
 	missing []part   // what the databases lack of a message to store
 	parcel  parcel   // what brings it
-	revived []string // the erasures whose person this restore brought back
+	revived []string // the erasures whose person is there again
 }
 
 // part is what one worker stores of a change. Both a message in the DLQ and what the databases
@@ -116,13 +116,8 @@ func (r *restore) verdictOn(ctx context.Context, m *message, s *state) (verdict,
 }
 
 func (r *restore) judgeIdentify(ctx context.Context, m *message, s *state) (verdict, error) {
-	sent := r.tries[identifyPart(m.since)] > 0
 	if s.erased(m.person, m.accepted) {
-		v := verdict{outcome: leftOut, why: "person erased"}
-		if sent {
-			v.revived = s.revived(m.person)
-		}
-		return v, nil
+		return verdict{outcome: leftOut, why: "person erased", revived: s.revived(m.person)}, nil
 	}
 	left, why := r.stillTrue(m, s)
 	traits := left.GetTraits().AsMap()
@@ -148,7 +143,7 @@ func (r *restore) judgeIdentify(ctx context.Context, m *message, s *state) (verd
 	}
 	own := v.parcel.part
 	v.why, v.missing = why, missing
-	if missing[len(missing)-1] == own && (len(missing) == 1 || sent) {
+	if missing[len(missing)-1] == own && (len(missing) == 1 || r.tries[identifyPart(m.since)] > 0) {
 		return v, nil
 	}
 	if !r.history.has(m) {
@@ -240,10 +235,14 @@ func (r *restore) judgeAlias(m *message, s *state) verdict {
 
 func (r *restore) judgeUpsert(ctx context.Context, m *message, s *state) (verdict, error) {
 	p, exists := s.byID[m.inProject(m.upsert.GetProfileId())]
+	own := upsertPart(inProject{p.ProjectID, p.ID})
+	_, failed := r.failed[own]
+	// ClickHouse keeps only milliseconds, so its copy can be of an earlier change in the same one.
+	unsure := m.upsert.GetUpdateTime().AsTime().Equal(p.UpdateTime.Time) && (failed || r.tries[own] == 0)
 	switch {
 	case !exists:
 		return verdict{outcome: leftOut, why: deletedSince}, nil
-	case s.current(p):
+	case s.current(p) && !unsure:
 		return verdict{outcome: stored}, nil
 	}
 	return r.sendPerson(ctx, p)

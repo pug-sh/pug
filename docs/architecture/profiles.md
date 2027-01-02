@@ -24,7 +24,7 @@ The API answers once NATS has an `identify`, and three workers store it later. S
 
 | Message | What it says | What is wrong after it failed |
 |---|---|---|
-| `profiles.identify` | What the app said: this person has these traits, and this anonymous id and this device are theirs | Both databases have the person as they were, or not at all. The SDKs send the anonymous id only with the first `identify`, so the link to it is lost |
+| `profiles.identify` | What the app said: this person has these traits, and this anonymous id and this device are theirs | The app shows the person as they were, or not at all. Postgres can have the new traits already, since the worker stores those first. The SDKs send the anonymous id only with the first `identify`, so the link to it is lost |
 | `profiles.upsert` | For ClickHouse: the person as Postgres has them, or that an anonymous id is gone | The app shows the person as they were, until their next `identify` |
 | `profiles.alias` | For ClickHouse: whose an anonymous id is | What the person did before signing in doesn't count as theirs |
 
@@ -51,7 +51,7 @@ The identify worker makes the other two. NATS keeps every message for 30 days in
 
 - It first waits until the workers are done with everything accepted so far, since a change on its way looks like a missing one. After it has sent some, it waits again and looks them up. If the person changed meanwhile and ClickHouse kept the older copy, it sends them again, as Postgres has them then.
 - It never sends two messages of one person at once. ClickHouse keeps the copy that arrives last, and that can be the older one.
-- ClickHouse has a person's latest change only if its `update_time` is the one in Postgres. A later one won't do: when two changes overlap, the one that Postgres stores last can have the earlier time.
+- ClickHouse has a person's latest change only if its `update_time` is the one in Postgres. A later one won't do: when two changes overlap, the one that Postgres stores last can have the earlier time. ClickHouse keeps that time in milliseconds, and two changes sent together often share one. So if the failed `upsert` was about the latest change, the person is sent in any case.
 - It leaves out the messages of deleted projects, and those of people whose erasure isn't completed or was completed after the message was accepted. A failed erasure counts too: it can be asked for again, and then wouldn't find a profile that an `identify` made meanwhile. It also leaves out an `upsert` or an `alias` of somebody whom Postgres no longer has.
 - It holds the lock of `pug cron erasure` until the workers are done with what it sent.
 - It sends 10 messages first, of people from all over the DLQ, and then groups of up to 250 messages or 4 MB. When none of the first 10 arrives, it sends no more, since the cause isn't fixed then.
@@ -61,12 +61,12 @@ The identify worker makes the other two. NATS keeps every message for 30 days in
 
 **What it can't do**
 
-- Once `profiles` no longer has a message, what came after it can be gone as well. The message then stays in the DLQ, unless nothing of it is missing. An `upsert` is restored all the same, since the person is sent as they are.
+- Once `profiles` no longer has a message, what came after it can be gone as well. The message then stays in the DLQ, unless nothing of it is missing. An `upsert` is restored all the same, since the person is sent as they are. An `alias` needs an `identify` with its anonymous id to be there, since only that says who used the id last.
 - NATS refuses a message over 1 MB, so a person with more traits than that stays in the DLQ.
 - A person whom a restore creates gets the time of the restore as their create time.
 - A push subscription can give a device to somebody else, and no message in `profiles` says so. A device that is somebody else's therefore stays theirs if anything about it changed after the message was accepted.
 - If a person changes just when their old change is sent, either one can win, as with any two changes that arrive together.
-- If a person's erasure is asked for just when their `identify` is sent, the erasure completes and the person is there again, under a new profile id. The restore prints the ids of such requests. Each has to be made again once it is completed, which then works.
+- If a person's erasure is asked for just when their `identify` is sent, the erasure completes and the person is there again, under a new profile id. The restore prints the ids of such requests. If it is stopped first, the next one prints them, unless the workers stored the person only after the erasure was completed. Each has to be made again once it is completed, which then works.
 
 ## Profiles Read API
 
