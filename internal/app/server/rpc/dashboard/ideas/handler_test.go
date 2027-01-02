@@ -154,11 +154,11 @@ func before(event *commonv1.EventFilter) *ideasv1.CreateRequest {
 	}.Build()
 }
 
-// found is something that pug tried by itself.
+// found is something that pug tried by itself: it has had its delete_time from the start.
 func (o *office) found(t *testing.T, kind string) string {
 	t.Helper()
 	id := o.create(t, kind)
-	o.exec(t, "update ideas set delete_time = now(), found = true, created_by = null where id = $1", id)
+	o.exec(t, "update ideas set delete_time = create_time, created_by = null where id = $1", id)
 	return id
 }
 
