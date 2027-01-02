@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/pug-sh/pug/internal/attribution"
 	"github.com/pug-sh/pug/internal/core/insights"
 	commonerrorsv1 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
 	ideasv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1"
@@ -169,6 +170,22 @@ func TestMoreDoItUntilTheyDoNot(t *testing.T) {
 	}
 }
 
+// A server may delete events that are older than a year or less, and with them the weeks before a try that still runs. What they said
+// stays then.
+func TestATryOutlivesTheWeeksBefore(t *testing.T) {
+	const tooFew = ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE
+	for _, more := range []bool{true, false} {
+		was := said(nil, 8, tooFew, more)
+		later := showing(100, tooFew, 0)
+		later.days, later.sources = turnouts(nil, daily("Direct", 99, 100, 15))
+		later.people = total(later.days).since.did
+		try := later.after(was)
+		if !proto.Equal(try.GetBefore(), was.GetBefore()) || try.GetMoreDoIt() != more || try.GetSince().GetArrivalCount() != 9900 {
+			t.Errorf("after %v it is %v, want the same before and more_do_it = %t", was, try, more)
+		}
+	}
+}
+
 // How many it takes for an answer, and when they will have done it.
 func TestWhatATryTakes(t *testing.T) {
 	// Half of everybody reached the outcome, and there are many of them. Then 130 have to do it for coming back until half of the
@@ -243,6 +260,10 @@ func TestWhatATryTakes(t *testing.T) {
 	works.days, works.sources = turnouts(daily("Direct", 28, 10, 4), daily("Direct", 27, 10, 9))
 	works.people = total(works.days).since.did
 	check("once more people do it", works.after(back), 130, in(110, 27*9/26.5))
+	// Nor do weeks in which nobody came, or whose events were deleted.
+	alone := later(20, false)
+	alone.days, alone.sources = turnouts(nil, daily("Direct", 27, 10, 5))
+	check("when nobody came before", alone.after(back), 130, in(110, 27*5/26.5))
 }
 
 // start begins a try of an idea at a time.
@@ -324,14 +345,14 @@ func TestStartingATry(t *testing.T) {
 
 // Days are the project's own, here also the four weeks before.
 func TestATryByTheProjectsDays(t *testing.T) {
-	l := newLab(t, visitors("v", 30, at(280, 18, 0))...) // at 18:00, 2:00 and 10:00
+	l := newLab(t, visitors("v", 33, at(279, 18, 0))...) // at 18:00, 2:00 and 10:00
 	l.exec(t, "update projects set reporting_timezone = 'Asia/Kolkata' where id = $1", l.project)
 	idea := l.create(t, does("invite_sent"), reaches(does("signup")))
 	got, err := l.StartTry(t.Context(), l.project, "Asia/Kolkata", l.person, idea.GetId(), at(289, 18, 40)) // ten past midnight there
 	if err != nil || len(got.GetTries()) != 1 {
 		t.Fatalf("StartTry = %v, %v, want the idea with a try", got, err)
 	}
-	// Until 18:30, so with the one who came at 18:00 that day.
+	// Until 18:30, so with the one who came at 18:00 that day. Everything is new, so they begin with the second of the 11 who did it.
 	for when, try := range map[string]*ideasv1.Try{"at once": got.GetTries()[0], "the next night": l.tonight(t, idea, at(290, 18, 40))} {
 		if before := try.GetBefore(); before.GetArrivalCount() != 28 || before.GetDidCount() != 10 {
 			t.Errorf("%s: before it began came %v, want 28, of whom 10 did it", when, before)
@@ -470,7 +491,7 @@ func TestATryThatCannotBegin(t *testing.T) {
 	l.exec(t, "update idea_tries set end_time = null")
 	unread := errors.New("no answer")
 	for n := range reads {
-		l.failFrom(n+1, unread)
+		l.failOnly(n+1, unread)
 		check(fmt.Sprintf("when read %d of %d fails", n+1, reads), begin(l.project, other), unread)
 	}
 	l.before = nil
@@ -728,6 +749,72 @@ func TestWhoCameOnTheDayItBegan(t *testing.T) {
 	}
 	if did, of := try.GetComparison().GetDidCount(), try.GetSince().GetDidCount(); did != 4 || of != 4 {
 		t.Errorf("%d and %d did it since, want 4", did, of)
+	}
+}
+
+// More people do what is new since the press only because it wasn't there before. So the weeks before begin with it, by the hour.
+// Somebody on the team who tried it out earlier doesn't make it older, and neither do other events of its kind.
+func TestTryingWhatIsNew(t *testing.T) {
+	tour, signup := does("page_view", is(attribution.PropPathname, "/tour")), reaches(does("signup"))
+	// Somebody comes at ten past every hour. One in three looks at the tour once it is there. Three in four of them sign up, and one
+	// in four of the others.
+	hourly := func(first, there time.Time) []testutil.Event {
+		var out []testutil.Event
+		for i, when := 0, first; when.Before(at(298, 0, 0)); i, when = i+1, when.Add(time.Hour) {
+			who := fmt.Sprint("h", i)
+			out = append(out, sees(who, when, "/"))
+			looks := i%3 == 0 && !when.Before(there)
+			if looks {
+				out = append(out, sees(who, when.Add(time.Minute), "/tour"))
+			}
+			if looks == (i/3%4 > 0) {
+				out = append(out, acts(who, when.Add(5*time.Minute), "signup"))
+			}
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name         string
+		outcome      *ideasv1.Outcome
+		first, there time.Time // when the first visitor came, and when the tour did
+		team         bool      // somebody tries it out on the 278th
+		came, did    int64     // before the press
+		perDay       int64     // how many do it, by which pug says when there will be an answer. 0 when it names no day
+		more         bool
+	}{
+		{"it was always there", signup, at(255, 0, 10), at(255, 0, 0), false, 28 * 24, 28 * 8, 8, false},
+		{"it came three evenings before", signup, at(255, 0, 10), at(287, 18, 0), true, 6 + 2*24, 2 + 2*8, 8, false},
+		// Whoever launches something and presses the next day means the launch.
+		{"it came the evening before", signup, at(255, 0, 10), at(289, 18, 0), false, 28 * 24, 2, 0, true},
+		{"it came after the press", signup, at(255, 0, 10), at(290, 4, 0), false, 28 * 24, 0, 0, true},
+		// A tenth of the ten days is over when a tenth of them have done it.
+		{"everything is new", signup, at(280, 0, 10), at(280, 0, 0), false, 9 * 24, 9 * 8, 8, false},
+		// Here people count from the 278th day on, so a quarter of the time before the press is three days. Of the 52 who did it in
+		// it a tenth had by three in the morning after.
+		{"it came in a project of six weeks", comesBack(), at(250, 0, 10), at(283, 12, 0), false, 21 + 5*24, 7 + 5*8, 0, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			events := hourly(c.first, c.there)
+			if c.team {
+				events = append(events, sees("team", at(278, 15, 0), "/"))
+				for i := range 5 {
+					events = append(events, sees("team", at(278, 15, i+1), "/tour"))
+				}
+			}
+			l := newLab(t, events...)
+			idea := l.create(t, tour, c.outcome)
+			began, when := l.start(t, idea, lastNight).GetTries()[0].GetComparison(), time.Time{}
+			if c.perDay > 0 {
+				when = lastNight.Add(time.Duration(began.GetNeededCount()) * day / time.Duration(c.perDay))
+			}
+			if began.HasExpectedTime() != !when.IsZero() || !when.IsZero() && !began.GetExpectedTime().AsTime().Equal(when) {
+				t.Errorf("as it begins it takes %d until %v, want %v", began.GetNeededCount(), began.GetExpectedTime().AsTime(), when)
+			}
+			try := l.tonight(t, idea, at(298, 3, 30))
+			if before := try.GetBefore(); before.GetArrivalCount() != c.came || before.GetDidCount() != c.did || try.GetMoreDoIt() != c.more {
+				t.Errorf("before it began came %v and more_do_it = %t, want %d of whom %d did it, and %t", before, try.GetMoreDoIt(), c.came, c.did, c.more)
+			}
+		})
 	}
 }
 

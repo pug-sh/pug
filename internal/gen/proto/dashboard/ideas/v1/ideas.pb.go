@@ -4768,7 +4768,8 @@ type Try_builder struct {
 	StartTime *timestamppb.Timestamp
 	// When somebody ended it or began another one for the same outcome. Unset while it runs.
 	EndTime *timestamppb.Timestamp
-	// Who came in the four weeks before the day on which it began.
+	// Who came in the four weeks before the day on which it began. When what people do was new in them, such as a page, they begin
+	// with it, unless it came on the last of those days.
 	Before *TryCount
 	// Who came since it began.
 	Since *TryCount

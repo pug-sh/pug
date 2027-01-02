@@ -413,6 +413,20 @@ counts once their first 24 hours are over, and a visit once its day is. All of t
 
 Then it stays so until no more of them do it than before.
 
+**What is new in those four weeks** would always look as if more people do it, because nobody could do it earlier. So
+the weeks before begin in the hour by which 1 in 10 of those who did it in them had, when that took longer than a
+quarter of that time (`possibleFrom`). The very first of them would be too early: somebody always tries a thing out before
+everybody gets it, and some clocks are slow. What came on the last of those days belongs to the try, as if it had come
+on the day itself: all four weeks stay, and more people do it. In a simulation of something that ten or more people a day
+do, launched two days or more before the try and then left alone, pug said wrongly that more of them do it in up to
+100 of 100 tries without this rule, and in 2 at most with it. Two things still look like more people: what reaches more
+of them day by day as the try begins, such as an app's new version, and, in a small project, what the team tried out
+so often that it makes up more than 1 in 10 of all who did it.
+
+A server that keeps events for less than a year can delete the weeks before while a try runs. Once all of them are gone,
+what pug last said of them stays: their numbers, and whether more people do it. Until then it goes by what is left. New
+people who came again count there from their first event that is still stored.
+
 **Do those who do it get there more often?** That is the test of an idea on those who came since, of them alone. The
 range is that of a project's first idea, 1.4 times as wide from the first night on.
 
@@ -430,11 +444,12 @@ range is that of a project's first idea, 1.4 times as wide from the first night 
   nothing was tried yet.
 
 **When there will be an answer.** From its first moment on a try says how many have to do it and about when they
-will have: at the pace of the four weeks before and since, or of the time since alone once more people do it. With
-so many an answer is about as likely as not. With the number that makes it sure, as an idea has it, hardly any
-project would see a day at all. It is worked out anew every night, so the day moves. In the simulation the first one
-was kept in about half of the tries of something that means nothing, and in 61 to 100 of 100 of something that
-helps. For an event on the same day it takes half as many people, since one comparison decides there and not two.
+will have: at the pace of the weeks before and since, or of the time since alone once more people do it, or when nobody
+is left from before. With so many an answer is about as likely as not. With the number that makes it sure, as an idea
+has it, hardly any project would see a day at all. It is worked out anew every night, so the day moves. In the
+simulation the first one was kept in about half of the tries of something that means nothing, and in 61 to 100 of 100
+of something that helps. For an event on the same day it takes half as many people, since one comparison decides there
+and not two.
 
 **What is stored.** `idea_tries` has when each one began and ended, and what pug said last, in counts and shares.
 Deleting an idea ends its try, and the tries stay with what is left of it: they are there again once somebody writes

@@ -60,6 +60,17 @@ func (l *lab) failFrom(n int, err error) {
 	}
 }
 
+// failOnly fails the nth query, counted from now, and no other one, so that whatever goes on without its answer shows.
+func (l *lab) failOnly(n int, err error) {
+	at := len(l.asked) + n
+	l.before = func() error {
+		if len(l.asked) == at {
+			return err
+		}
+		return nil
+	}
+}
+
 // tested is an idea's test, as it is listed.
 func (l *lab) tested(t *testing.T, idea *ideasv1.Idea) *ideasv1.IdeaTest {
 	t.Helper()

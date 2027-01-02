@@ -16,6 +16,7 @@ import (
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/profiles"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	ideasv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -203,7 +204,7 @@ const (
 )
 
 // turnouts reads who came in the weeks before a try began and since, and who of them did it. New people count from counting on,
-// and once their first day is over.
+// and once their first day is over. Where it is new, the weeks before begin with it.
 func (s *Service) turnouts(ctx context.Context, projectID string, idea *ideasv1.Idea, counting time.Time, n *night) error {
 	n.from, n.until = midnight(n.start, beforeTry), midnight(n.now, 0)
 	if n.comesBack {
@@ -216,6 +217,11 @@ func (s *Service) turnouts(ctx context.Context, projectID string, idea *ideasv1.
 	if err != nil {
 		return broken(ctx, err)
 	}
+	possible, err := s.possibleFrom(ctx, q, idea.GetEvent().GetKind(), window{n.from, midnight(n.start, 0)})
+	if err != nil {
+		return err
+	}
+	n.from = latest(n.from, possible)
 	start := n.start.UnixMilli()
 	query := q.query().
 		With("turnout", chq.NewQuery().
@@ -223,8 +229,11 @@ func (s *Service) turnouts(ctx context.Context, projectID string, idea *ideasv1.
 			SelectExpr("came >= ? AS since", start).
 			SelectExpr("toInt64(toDate(fromUnixTimestamp64Milli(came), ?)) AS local_day", q.zone().String()).
 			From("arrivals").
-			// Who came before it began on its first day belongs to neither.
-			Where(chq.Or(chq.Lt("came", midnight(n.start, 0).UnixMilli()), chq.Gte("came", start)))).
+			Where(
+				chq.Gte("came", n.from.UnixMilli()),
+				// Who came before it began on its first day belongs to neither.
+				chq.Or(chq.Lt("came", midnight(n.start, 0).UnixMilli()), chq.Gte("came", start)),
+			)).
 		Select("toUInt8(grouping(local_day, os)) AS part",
 			"countIf(NOT since) AS came_before", "countIf(NOT since AND does)", "countIf(since)", "countIf(since AND does)",
 			"uniqExactIf(person, since AND does)").
@@ -254,6 +263,25 @@ func (s *Service) turnouts(ctx context.Context, projectID string, idea *ideasv1.
 	})
 }
 
+// possibleFrom is from when on people could do something that is new in the weeks before a try: the hour by which 1 in 10 of those
+// who did it in them had. That isn't the first of them, since somebody always tries it out before, and some clocks are slow. It is
+// zero when nobody did it, when they took no more than a quarter of the time, as with anything that was always there, and when that
+// was on the last day. Then it came with the try, and too few came since to compare with.
+func (s *Service) possibleFrom(ctx context.Context, q question, kind string, w window) (time.Time, error) {
+	query := profiles.WithIdentityUnion(chq.NewQuery(), q.projectID).
+		With("done", q.scan(w.from, w.until, kind).Where(q.did[0])).
+		With("firsts", chq.NewQuery().Select("min(at) AS did_at").From("done").GroupBy("person", "day")).
+		Select("quantileExact(0.1)(did_at)").
+		From("firsts")
+	var tenth int64
+	err := s.each(ctx, "from when on they could do it", q.projectID, query, func(rows driver.Rows) error { return rows.Scan(&tenth) })
+	from := time.UnixMilli(tenth)
+	if err != nil || from.Sub(w.from) <= w.until.Sub(w.from)/4 || w.until.Sub(from) < day {
+		return time.Time{}, err
+	}
+	return from.Truncate(time.Hour), nil
+}
+
 func (h headcount) count() *ideasv1.TryCount {
 	return ideasv1.TryCount_builder{ArrivalCount: new(int64(h.came)), DidCount: new(int64(h.did))}.Build()
 }
@@ -278,9 +306,12 @@ func (n night) after(was *ideasv1.Try) *ideasv1.Try {
 	most := c.GetNeededCount() // that an answer takes, as for an idea
 	c.ClearNeededCount()
 	c.ClearExpectedTime()
-	more := n.until.Sub(n.start) >= soonest && moreDoIt(n.days, n.sources, n.people, was.GetMoreDoIt())
 	came := total(n.days)
-	try := ideasv1.Try_builder{Before: came.before.count(), Since: came.since.count(), MoreDoIt: &more, Verdict: &verdict, Comparison: c}.Build()
+	before, more := came.before.count(), n.until.Sub(n.start) >= soonest && moreDoIt(n.days, n.sources, n.people, was.GetMoreDoIt())
+	if came.before.came == 0 { // their events can be deleted by now
+		before, more = was.GetBefore(), was.GetMoreDoIt()
+	}
+	try := ideasv1.Try_builder{Before: before, Since: came.since.count(), MoreDoIt: &more, Verdict: &verdict, Comparison: c}.Build()
 
 	end := endsWith(verdict)
 	switch {
@@ -339,7 +370,8 @@ func (n night) half() float64 {
 }
 
 // expect says how many have to have done it for an answer, and when they will have, at the pace of the weeks before the try and
-// since, or since alone once more people do it. It names no day that is more than a year after the start.
+// since. It goes by the time since alone once more people do it, and when nobody came before. It names no day that is more than a
+// year after the start.
 func (n night) expect(c *ideasv1.Comparison, needed int64, more bool) {
 	if needed == 0 {
 		return
@@ -348,7 +380,7 @@ func (n night) expect(c *ideasv1.Comparison, needed int64, more bool) {
 	p := pace{since: latest(n.start, n.seen)}
 	came, from := total(n.days), n.from
 	did := came.since.did
-	if more {
+	if more || came.before.came == 0 {
 		from = n.start
 	} else {
 		did += came.before.did
