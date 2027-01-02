@@ -141,6 +141,9 @@ func TestIdeas(t *testing.T) {
 		name, project string
 		idea          *ideasv1.Idea
 	}{{"another project's", s.other, invite}, {"a deleted", s.project, guide}} {
+		if _, err := s.Get(t.Context(), c.project, c.idea.GetId()); !errors.Is(err, ErrNotFound) {
+			t.Errorf("read %s idea = %v, want ErrNotFound", c.name, err)
+		}
 		if _, err := s.Update(t.Context(), c.project, c.idea.GetId(), "Mine"); !errors.Is(err, ErrNotFound) {
 			t.Errorf("rename %s idea = %v, want ErrNotFound", c.name, err)
 		}
@@ -517,4 +520,7 @@ func TestIdeasOfANewerServer(t *testing.T) {
 	s.exec(t, `update ideas set outcome = '{"addedLater": {}}' where id = $1`, unknown.GetId())
 	idea.SetTest(ideasv1.IdeaTest_builder{Verdict: ideasv1.Verdict_VERDICT_HOLDS_UP.Enum()}.Build())
 	s.check(t, s.project, idea)
+	if _, err := s.Get(t.Context(), s.project, unknown.GetId()); !errors.Is(err, ErrNotFound) {
+		t.Errorf("read the one whose outcome is unknown = %v, want ErrNotFound", err)
+	}
 }
