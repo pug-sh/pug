@@ -1,11 +1,9 @@
 package protoset
 
 import (
-	"encoding/base64"
 	"fmt"
 	"mime"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -87,30 +85,11 @@ func success(resp capture.Response) bool {
 
 // getMessage reads a Connect GET request's message from its query.
 func (r *Registry) getMessage(md protoreflect.MessageDescriptor, query string) (*dynamicpb.Message, error) {
-	q, err := url.ParseQuery(query)
+	data, encoding, err := capture.GETMessage(query)
 	if err != nil {
-		return nil, fmt.Errorf("query: %w", err)
+		return nil, err
 	}
-	data := []byte(q.Get("message"))
-	if q.Get("base64") == "1" {
-		// URL-safe base64, with its padding optional.
-		if data, err = base64.RawURLEncoding.DecodeString(strings.TrimRight(q.Get("message"), "=")); err != nil {
-			return nil, fmt.Errorf("query message: %w", err)
-		}
-	}
-	if c := q.Get("compression"); c != "" {
-		if data, err = capture.Decompress(c, data); err != nil {
-			return nil, fmt.Errorf("query message: %w", err)
-		}
-	}
-	switch enc := q.Get("encoding"); enc {
-	case "proto":
-		return r.unmarshal(md, false, data)
-	case "json":
-		return r.unmarshal(md, true, data)
-	default:
-		return nil, fmt.Errorf("unsupported query encoding %q", enc)
-	}
+	return r.unmarshal(md, encoding == "json", data)
 }
 
 // decode reads a body by its Content-Type: application/proto or application/json for one
