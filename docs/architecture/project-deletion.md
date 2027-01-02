@@ -290,7 +290,7 @@ Three things cover this, with no change to the ingest path.
    left for a worker to read, and only a worker that has waited for its database
    since before then can still hold one. A dead letter is kept for 30 days of its
    own, so whatever sends one back to its stream must skip deleted projects, as
-   `pug events restore` does.
+   `pug events restore` and `pug profiles restore` do.
 
 ## Usage and billing
 

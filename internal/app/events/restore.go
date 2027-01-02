@@ -7,15 +7,13 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strings"
 	"text/tabwriter"
 	"time"
 
 	"github.com/nats-io/nats.go/jetstream"
 
-	"github.com/pug-sh/pug/internal/app/cron"
+	"github.com/pug-sh/pug/internal/app/dlq"
 	coreevents "github.com/pug-sh/pug/internal/core/events"
-	natsworker "github.com/pug-sh/pug/internal/deps/nats"
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
 )
 
@@ -25,10 +23,6 @@ const (
 	// As much as the worker stores in one go, so live events hardly wait.
 	groupBatches = 250
 	groupBytes   = 4 << 20
-
-	askWorker = 250 * time.Millisecond
-	retryLock = time.Second
-	sayEvery  = 10 * time.Second
 )
 
 // RestoreOptions says which batches a restore looks at: the numbered ones, those accepted from
@@ -41,36 +35,32 @@ type RestoreOptions struct {
 
 type restore struct {
 	*CLI
+	*dlq.Progress
 	RestoreOptions
-	out       io.Writer
 	publisher *coreevents.Publisher
 	last      uint64 // the last batch accepted before asOf
 	asOf      time.Time
-	said      time.Time // when it last said how far it is, or began
 }
-
-var errStopped = errors.New("stopped before the end. Run it again to go on")
 
 // Restore returns an error if an event that should be stored isn't in the end. It can be stopped
 // at any moment, since the next run finds what this one stored.
 func (c *CLI) Restore(ctx context.Context, out io.Writer, opts RestoreOptions) (err error) {
 	defer func() {
 		if err != nil && ctx.Err() != nil {
-			err = errStopped
+			err = dlq.ErrStopped
 		}
 	}()
-	if err := c.openStores(ctx, out); err != nil {
+	if err := c.OpenStores(ctx, out); err != nil {
 		return err
 	}
 	r := &restore{
 		CLI:            c,
+		Progress:       dlq.NewProgress(out),
 		RestoreOptions: opts,
-		out:            out,
-		publisher:      coreevents.NewPublisher(c.nats.GetJetStream()),
-		said:           time.Now(),
+		publisher:      coreevents.NewPublisher(c.NATS.GetJetStream()),
 	}
 	if r.DryRun {
-		r.print("Dry run: nothing is sent or removed.\n")
+		r.Print("Dry run: nothing is sent or removed.\n")
 	}
 	if err := r.catchUp(ctx); err != nil {
 		return err
@@ -79,7 +69,7 @@ func (c *CLI) Restore(ctx context.Context, out io.Writer, opts RestoreOptions) (
 		_, err := r.survey(ctx)
 		return err
 	}
-	return r.withLock(ctx, func(ctx context.Context) error {
+	return r.WithLock(ctx, r.Progress, func(ctx context.Context) error {
 		// Again, since a restore that was stopped can have left batches on their way.
 		if err := r.catchUp(ctx); err != nil {
 			return err
@@ -92,38 +82,10 @@ func (c *CLI) Restore(ctx context.Context, out io.Writer, opts RestoreOptions) (
 	})
 }
 
-func (r *restore) print(format string, args ...any) {
-	fmt.Fprintf(r.out, format, args...)
-}
-
-func (r *restore) say(format string, args ...any) {
-	if time.Since(r.said) >= sayEvery {
-		r.said = time.Now()
-		r.print(format, args...)
-	}
-}
-
-// withLock holds the lock of `pug cron erasure` while fn runs. An erasure then can't miss what
-// is on its way to ClickHouse, and no other restore sends the same events.
-func (r *restore) withLock(ctx context.Context, fn func(context.Context) error) error {
-	for said := false; ; said = true {
-		err := cron.WithLock(ctx, r.pg, cron.JobErasure, fn)
-		if !errors.Is(err, cron.ErrLockHeld) {
-			return err
-		}
-		if !said {
-			r.print("Waiting for an erasure pass or another restore to end.\n")
-		}
-		if err := sleep(ctx, retryLock); err != nil {
-			return err
-		}
-	}
-}
-
 // catchUp waits for every batch accepted so far. One still on its way would look like a missing
 // one, and be stored twice.
 func (r *restore) catchUp(ctx context.Context) error {
-	info, err := lookUp(ctx, r.accepted)
+	info, err := dlq.LookUp(ctx, r.Accepted)
 	if err != nil {
 		return err
 	}
@@ -131,41 +93,7 @@ func (r *restore) catchUp(ctx context.Context) error {
 	if info.State.Msgs == 0 {
 		return nil
 	}
-	return r.await(ctx, r.last)
-}
-
-// await returns once the worker stored or gave up on every batch up to the one numbered last.
-func (r *restore) await(ctx context.Context, last uint64) error {
-	worker, err := r.accepted.Consumer(ctx, natsworker.EventsConsumer)
-	if err != nil {
-		return fmt.Errorf("look up the events worker: %w", err)
-	}
-	var done uint64
-	moved := time.Now()
-	for {
-		info, err := worker.Info(ctx)
-		if err != nil {
-			return fmt.Errorf("ask how far the events worker is: %w", err)
-		}
-		at := info.AckFloor.Stream
-		// The ack floor alone won't do: a batch whose worker was killed in its last try holds it
-		// back until another one is acknowledged.
-		if at >= last || info.Delivered.Stream >= last && info.NumAckPending == 0 {
-			return nil
-		}
-		if at > done {
-			done, moved = at, time.Now()
-		}
-		left := batchCount(int(min(last-at, info.NumPending+uint64(info.NumAckPending))))
-		if time.Since(moved) >= r.patience {
-			return fmt.Errorf("the events worker has finished no batch for %s, with %s left. Is it running, and is ClickHouse up? Run this again once it goes on",
-				strings.TrimSuffix(r.patience.String(), "0s"), left)
-		}
-		r.say("Waiting for the worker, which has %s left.\n", left)
-		if err := sleep(ctx, askWorker); err != nil {
-			return err
-		}
-	}
+	return r.Await(ctx, r.Progress, worker, r.last)
 }
 
 type plan struct {
@@ -176,11 +104,11 @@ type plan struct {
 }
 
 func (r *restore) survey(ctx context.Context) (plan, error) {
-	r.print("The worker is done with everything accepted before %s UTC.\n\n", r.asOf.UTC().Format(time.TimeOnly))
+	r.Print("The worker is done with everything accepted before %s UTC.\n\n", r.asOf.UTC().Format(time.TimeOnly))
 	var p plan
 	var batches int
 	var total tally
-	tw := tabwriter.NewWriter(r.out, 0, 0, 2, ' ', 0)
+	tw := tabwriter.NewWriter(r.Out, 0, 0, 2, ' ', 0)
 	listed := false
 	seen := map[eventKey]uint64{}
 	err := r.inGroups(ctx, func(group []*batch) error {
@@ -188,7 +116,7 @@ func (r *restore) survey(ctx context.Context) (plan, error) {
 			return err
 		}
 		batches += len(group)
-		r.say("%s compared so far.\n", batchCount(batches))
+		r.Say("%s compared so far.\n", batchCount(batches))
 		for _, b := range group {
 			repeats := leaveRepeatsOut(seen, b)
 			t := b.tally()
@@ -208,37 +136,37 @@ func (r *restore) survey(ctx context.Context) (plan, error) {
 			if r.Since.IsZero() || t[toStore] > 0 || unfit {
 				if !listed {
 					listed = true
-					row(tw, "Batch", "Project", "Events", "To store", "Stored already", "Left out", "Can't store", "Why")
+					dlq.Row(tw, "Batch", "Project", "Events", "To store", "Stored already", "Left out", "Can't store", "Why")
 				}
-				row(tw, numberText(b.number), b.projectID, num(len(b.events)), num(t[toStore]), num(t[stored]),
-					num(t[leftOut]), num(t[cantStore]), short(b.why()))
+				dlq.Row(tw, dlq.NumberText(b.number), b.projectID, dlq.Num(len(b.events)), dlq.Num(t[toStore]), dlq.Num(t[stored]),
+					dlq.Num(t[leftOut]), dlq.Num(t[cantStore]), dlq.Short(b.why()))
 			}
 		}
 		return nil
 	})
 	if listed {
-		row(tw)
+		dlq.Row(tw)
 	}
 	if err := errors.Join(err, tw.Flush()); err != nil {
 		return plan{}, err
 	}
 	if batches == 0 {
 		if r.Since.IsZero() {
-			r.print("The DLQ is empty.\n")
+			r.Print("The DLQ is empty.\n")
 		} else {
-			r.print("No batch was accepted in that time.\n")
+			r.Print("No batch was accepted in that time.\n")
 		}
 		return plan{}, nil
 	}
-	r.print("%s, %s: %s to store, %s stored already, %s left out, %s can't be stored.\n", batchCount(batches),
+	r.Print("%s, %s: %s to store, %s stored already, %s left out, %s can't be stored.\n", batchCount(batches),
 		eventCount(total[toStore]+total[stored]+total[leftOut]+total[cantStore]),
-		num(total[toStore]), num(total[stored]), num(total[leftOut]), num(total[cantStore]))
+		dlq.Num(total[toStore]), dlq.Num(total[stored]), dlq.Num(total[leftOut]), dlq.Num(total[cantStore]))
 	if total[stored] > 0 {
-		r.print("An event counts once for each batch it is in, including retries and restores.\n" +
+		r.Print("An event counts once for each batch it is in, including retries and restores.\n" +
 			"This looks only for missing events. `pug clickhouse repair-rollups` lists where charts count wrong.\n")
 	}
-	if len(r.Batches) == 0 && r.Since.IsZero() && r.full() {
-		r.print(noRoom)
+	if len(r.Batches) == 0 && r.Since.IsZero() && r.Full() {
+		r.Print(noRoom)
 	}
 	return p, nil
 }
@@ -271,11 +199,11 @@ func (r *restore) each(ctx context.Context, fn func(*batch) error) error {
 	case !r.Since.IsZero():
 		return r.eachAccepted(ctx, fn)
 	}
-	info, err := lookUp(ctx, r.dlq)
+	info, err := dlq.LookUp(ctx, r.DLQ)
 	if err != nil {
 		return err
 	}
-	for msg, err := range read(ctx, r.dlq, jetstream.OrderedConsumerConfig{}, info.State.LastSeq) {
+	for msg, err := range dlq.Read(ctx, r.DLQ, jetstream.OrderedConsumerConfig{}, info.State.LastSeq) {
 		if err != nil {
 			return err
 		}
@@ -287,15 +215,15 @@ func (r *restore) each(ctx context.Context, fn func(*batch) error) error {
 }
 
 func (r *restore) eachNumbered(ctx context.Context, fn func(*batch) error) error {
-	failed, err := r.failures(ctx, 1)
+	failed, err := r.Failures(ctx, 1)
 	if err != nil {
 		return err
 	}
 	numbers := slices.Compact(slices.Sorted(slices.Values(r.Batches)))
-	for chunk := range slices.Chunk(numbers, atOnce) {
+	for chunk := range slices.Chunk(numbers, dlq.AtOnce) {
 		refs := make([]ref, len(chunk))
 		for i, n := range chunk {
-			refs[i] = ref{number: n, dlq: failed[n].dlq}
+			refs[i] = ref{number: n, dlq: failed[n].Place}
 		}
 		batches, err := r.load(ctx, refs)
 		if err != nil {
@@ -314,18 +242,18 @@ func (r *restore) eachNumbered(ctx context.Context, fn func(*batch) error) error
 }
 
 func (r *restore) eachAccepted(ctx context.Context, fn func(*batch) error) error {
-	info, err := lookUp(ctx, r.accepted)
+	info, err := dlq.LookUp(ctx, r.Accepted)
 	if err != nil {
 		return err
 	}
 	if st := info.State; st.FirstSeq > 1 && r.Since.Before(st.FirstTime) {
-		r.print("NATS no longer has what was accepted before %s UTC.\n\n", st.FirstTime.UTC().Format(time.DateTime))
+		r.Print("NATS no longer has what was accepted before %s UTC.\n\n", st.FirstTime.UTC().Format(time.DateTime))
 	}
-	failed, err := r.failures(ctx, 1)
+	failed, err := r.Failures(ctx, 1)
 	if err != nil {
 		return err
 	}
-	for msg, err := range read(ctx, r.accepted, jetstream.OrderedConsumerConfig{
+	for msg, err := range dlq.Read(ctx, r.Accepted, jetstream.OrderedConsumerConfig{
 		DeliverPolicy: jetstream.DeliverByStartTimePolicy,
 		OptStartTime:  &r.Since,
 	}, r.last) {
@@ -336,8 +264,8 @@ func (r *restore) eachAccepted(ctx context.Context, fn func(*batch) error) error
 			return nil
 		}
 		b := newBatch(ref{number: msg.Sequence}, msg)
-		if f, ok := failed[b.number]; ok && f.msgID == b.msgID {
-			b.dlq = f.dlq
+		if f, ok := failed[b.number]; ok && f.MsgID == b.msgID {
+			b.dlq = f.Place
 		}
 		if err := fn(b); err != nil {
 			return err
@@ -376,9 +304,9 @@ func (r *result) addReason(reason string) {
 
 func (r *restore) carryOut(ctx context.Context, p plan) error {
 	if len(p.send)+len(p.done)+len(p.stuck) > 0 {
-		r.print("\n")
+		r.Print("\n")
 	}
-	if err := r.remove(ctx, p.done); err != nil {
+	if err := r.Remove(ctx, p.done); err != nil {
 		return err
 	}
 	total := result{removed: len(p.done)}
@@ -398,7 +326,7 @@ func (r *restore) carryOut(ctx context.Context, p plan) error {
 		if got.stored == 0 && len(got.failed)+len(got.lost) > 0 {
 			break
 		}
-		r.say("%s of %s are done.\n", num(len(p.send)-len(left)), batchCount(len(p.send)))
+		r.Say("%s of %s are done.\n", dlq.Num(len(p.send)-len(left)), batchCount(len(p.send)))
 	}
 	r.report(total, p.stuck, len(left))
 	if p.unfit || len(total.failed)+len(total.lost)+len(total.expired) > 0 {
@@ -409,41 +337,41 @@ func (r *restore) carryOut(ctx context.Context, p plan) error {
 
 func (r *restore) report(got result, stuck []uint64, notSent int) {
 	if got.stored > 0 {
-		r.print("%s sent to the worker, and found in ClickHouse afterwards.\n", eventCount(got.stored))
+		r.Print("%s sent to the worker, and found in ClickHouse afterwards.\n", eventCount(got.stored))
 	}
 	if n := len(got.failed); n > 0 {
-		r.print("The worker gave up on %s again, in the DLQ as %s now:\n", batchCount(n), numberList(got.failed))
+		r.Print("The worker gave up on %s again, in the DLQ as %s now:\n", batchCount(n), dlq.NumberList(got.failed))
 		const most = 5
 		for _, reason := range got.reasons[:min(most, len(got.reasons))] {
-			r.print("  %s\n", short(reason))
+			r.Print("  %s\n", dlq.Short(reason))
 		}
 		if more := len(got.reasons) - most; more > 0 {
-			r.print("  and %s more\n", num(more))
+			r.Print("  and %s more\n", dlq.Num(more))
 		}
 	}
 	if n := len(got.lost); n > 0 {
-		r.print("%s arrived neither in ClickHouse nor in the DLQ: %s.\n"+
+		r.Print("%s arrived neither in ClickHouse nor in the DLQ: %s.\n"+
 			"Either these settings name another ClickHouse than the worker's, or the DLQ is full and the\n"+
-			"worker's log says why it gave up.\n", batchCount(n), numberList(got.lost))
+			"worker's log says why it gave up.\n", batchCount(n), dlq.NumberList(got.lost))
 	}
 	if n := len(got.expired); n > 0 {
-		r.print("NATS dropped %s during the restore, since it keeps each for 30 days: %s.\n", batchCount(n), numberList(got.expired))
+		r.Print("NATS dropped %s during the restore, since it keeps each for 30 days: %s.\n", batchCount(n), dlq.NumberList(got.expired))
 	}
 	if got.removed > 0 || len(stuck) > 0 {
-		r.print("%s removed from the DLQ.", batchCount(got.removed))
+		r.Print("%s removed from the DLQ.", batchCount(got.removed))
 		switch n := len(stuck); {
 		case n == 1:
-			r.print(" 1 stays, since not all of its events can be stored: %s.", numberList(stuck))
+			r.Print(" 1 stays, since not all of its events can be stored: %s.", dlq.NumberList(stuck))
 		case n > 1:
-			r.print(" %s stay, since not all of their events can be stored: %s.", num(n), numberList(stuck))
+			r.Print(" %s stay, since not all of their events can be stored: %s.", dlq.Num(n), dlq.NumberList(stuck))
 		}
-		r.print("\n")
+		r.Print("\n")
 	}
 	if notSent > 0 {
-		r.print("The other %s were not sent. ", num(notSent))
+		r.Print("The other %s were not sent. ", dlq.Num(notSent))
 	}
 	if len(got.failed)+len(got.lost) > 0 {
-		r.print("Fix the cause, then run this again.\n")
+		r.Print("Fix the cause, then run this again.\n")
 	}
 }
 
@@ -479,7 +407,7 @@ func (r *restore) sendGroup(ctx context.Context, refs []ref) (result, error) {
 	if err := r.compare(ctx, batches); err != nil {
 		return result{}, err
 	}
-	dlq, err := lookUp(ctx, r.dlq)
+	before, err := dlq.LookUp(ctx, r.DLQ)
 	if err != nil {
 		return result{}, err
 	}
@@ -489,20 +417,20 @@ func (r *restore) sendGroup(ctx context.Context, refs []ref) (result, error) {
 	}
 	if len(sent) > 0 {
 		last := slices.MaxFunc(sent, func(a, b sending) int { return cmp.Compare(a.number, b.number) })
-		if err := r.await(ctx, last.number); err != nil {
+		if err := r.Await(ctx, r.Progress, worker, last.number); err != nil {
 			return result{}, err
 		}
 		if err := r.compare(ctx, batches); err != nil {
 			return result{}, err
 		}
 	}
-	failed, err := r.failures(ctx, dlq.State.LastSeq+1)
+	failed, err := r.Failures(ctx, before.State.LastSeq+1)
 	if err != nil {
 		return result{}, err
 	}
 	got, done := settle(batches, sent, failed)
 	got.expired = expired
-	if err := r.remove(ctx, done); err != nil {
+	if err := r.Remove(ctx, done); err != nil {
 		got.removed = 0
 		return got, err
 	}
@@ -524,7 +452,7 @@ func (r *restore) sendMissing(ctx context.Context, batches []*batch) ([]sending,
 			sent = append(sent, s)
 		}
 	}
-	err := together(ctx, len(sent), func(ctx context.Context, i int) error {
+	err := dlq.Together(ctx, len(sent), func(ctx context.Context, i int) error {
 		events := make([]*eventsv1.Event, len(sent[i].items))
 		for j, it := range sent[i].items {
 			events[j] = it.event()
@@ -542,7 +470,7 @@ func (r *restore) sendMissing(ctx context.Context, batches []*batch) ([]sending,
 // settle says what came of sending a group, after compare looked at its batches again, and which
 // places of the DLQ need nothing more. A batch keeps its place for an event that is neither
 // stored nor left out, unless the DLQ has the event in a new batch.
-func settle(batches []*batch, sent []sending, failed map[uint64]failure) (got result, done []uint64) {
+func settle(batches []*batch, sent []sending, failed map[uint64]dlq.Failure) (got result, done []uint64) {
 	again := map[eventKey]bool{}
 	for _, s := range sent {
 		f, gaveUp := failed[s.number]
@@ -561,7 +489,7 @@ func settle(batches []*batch, sent []sending, failed map[uint64]failure) (got re
 		}
 		if gaveUp {
 			got.failed = append(got.failed, s.number)
-			got.addReason(f.reason)
+			got.addReason(f.Reason)
 		} else if lost {
 			got.lost = append(got.lost, s.number)
 		}
@@ -592,13 +520,4 @@ func settle(batches []*batch, sent []sending, failed map[uint64]failure) (got re
 		}
 	}
 	return got, done
-}
-
-func sleep(ctx context.Context, d time.Duration) error {
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-time.After(d):
-		return nil
-	}
 }

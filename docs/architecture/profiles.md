@@ -1,6 +1,6 @@
 # Profiles
 
-Detailed reference for the profiles subsystem (`internal/core/profiles`, `internal/app/server/rpc/shared/profiles`, `proto/shared/profiles`). Linked from the root [`CLAUDE.md`](../../CLAUDE.md). Read this when working on profile reads, the activity summary, soft-delete, or device subscriptions.
+Detailed reference for the profiles subsystem (`internal/core/profiles`, `internal/app/server/rpc/shared/profiles`, `proto/shared/profiles`). Linked from the root [`CLAUDE.md`](../../CLAUDE.md). Read this when working on profile reads, the activity summary, soft-delete, device subscriptions, or changes that were never stored.
 
 ## Profile Properties
 
@@ -17,6 +17,56 @@ Profiles store properties as a single JSONB field (`properties`) rather than sep
 **A message over the NATS server's `max_payload` (1 MiB by default) can never publish**, so `Identify` and `BatchIdentify` answer it with `InvalidArgument` rather than a code a client would retry. Nothing in the proto bounds traits, so validation can't catch this first, and `BatchIdentify` may already have published the messages before it.
 
 **`BatchIdentify` is not atomic.** It publishes sequentially and stops at the first failure, logging how far it got, which the response can't say. A client retrying the batch repeats whatever was published, as does a retry after a lost response. A repeated anonymous merge finds the source already gone and carries on; repeated traits and device links overwrite anything newer.
+
+## Changes that fail
+
+The API answers once NATS has an `identify`, and three workers store it later. So a change to a person can still fail after the app got a 200. A worker gives up on a message after five tries, or at once when it can never be stored. An outage uses up no tries ([clickhouse.md](clickhouse.md)).
+
+| Message | What it says | What is wrong after it failed |
+|---|---|---|
+| `profiles.identify` | What the app said: this person has these traits, and this anonymous id and this device are theirs | Both databases have the person as they were, or not at all. The SDKs send the anonymous id only with the first `identify`, so the link to it is lost |
+| `profiles.upsert` | For ClickHouse: the person as Postgres has them, or that an anonymous id is gone | The app shows the person as they were, until their next `identify` |
+| `profiles.alias` | For ClickHouse: whose an anonymous id is | What the person did before signing in doesn't count as theirs |
+
+The identify worker makes the other two. NATS keeps every message for 30 days in the stream `profiles`, stored or not. A message's number is its place there, which log lines call `stream_sequence`. A copy of each one that failed is in `dlq-profiles`, the DLQ, with its number and the reason. The DLQ holds 1 GB and then refuses more.
+
+**What an operator does** (`pug profiles`, in `internal/app/profiles`)
+
+1. `pug profiles failed` lists the DLQ and says why each message failed. With a message's number it describes that one and names its traits. It reads only NATS, so it works while a database is down.
+2. Fix the cause. If a bug in pug refused the message, update the workers first.
+3. `pug profiles restore --dry-run` says which servers it uses and what a restore would do, and `pug profiles restore` does it.
+4. The DLQ can lack a message for the same reasons as a batch of events ([ingestion.md](ingestion.md#batches-that-fail)). `pug profiles restore <number>` restores one that is only in `profiles`.
+
+**A restore can't just send a message again.** An event never changes, but a person does, and the workers store what comes last. An old message would undo a newer change. So a restore sends only what is still true:
+
+| Message | What a restore sends |
+|---|---|
+| `profiles.identify` | The message, without each trait that was set again since, and without an anonymous id or a device that was used again since |
+| `profiles.upsert` | The person as Postgres has them now |
+| `profiles.alias` | The message, unless somebody else used the anonymous id since |
+
+**Only NATS knows what came later,** since neither database says when a trait was set. So a restore reads `profiles` from its oldest message to the end, and before each group it sends, whatever came in meanwhile. A laptop read 85,000 messages a second. At a billion events a month, with an `identify` for every tenth event, that is 20 minutes for all 30 days. What a restore sends again has the number of the first copy in its header `restored_from`, because what it says is still as old as that.
+
+**What a restore does**
+
+- It first waits until the workers are done with everything accepted so far, since a change on its way looks like a missing one. After it has sent some, it waits again and looks them up. If the person changed meanwhile and ClickHouse kept the older copy, it sends them again, as Postgres has them then.
+- It never sends two messages of one person at once. ClickHouse keeps the copy that arrives last, and that can be the older one.
+- ClickHouse has a person's latest change only if its `update_time` is the one in Postgres. A later one won't do: when two changes overlap, the one that Postgres stores last can have the earlier time.
+- It leaves out the messages of deleted projects, and those of people whose erasure isn't completed or was completed after the message was accepted. A failed erasure counts too: it can be asked for again, and then wouldn't find a profile that an `identify` made meanwhile. It also leaves out an `upsert` or an `alias` of somebody whom Postgres no longer has.
+- It holds the lock of `pug cron erasure` until the workers are done with what it sent.
+- It sends 10 messages first, and then groups of up to 250 messages or 4 MB. When nothing of a group arrives, it sends no more, since the cause isn't fixed then.
+- A message leaves the DLQ once nothing of it is missing, or once it is left out. One that fails again is in the DLQ under a new number, in place of the old one.
+- It can be stopped at any moment. The next run finds what this one stored.
+- It prints no trait's value and no person's id. ClickHouse quotes traits in one of its errors, so that part of a reason is cut.
+
+**What it can't do**
+
+- Once `profiles` no longer has a message, what came after it can be gone as well. The message then stays in the DLQ, unless nothing of it is missing. An `upsert` is restored all the same, since the person is sent as they are.
+- NATS refuses a message over 1 MB, so a person with more traits than that stays in the DLQ.
+- A person whom a restore creates gets the time of the restore as their create time.
+- A push subscription can give a device to somebody else, and no message in `profiles` says so. A device that is somebody else's therefore stays theirs if anything about it changed after the message was accepted.
+- If a person changes just when their old change is sent, either one can win, as with any two changes that arrive together.
+- If a person's erasure is asked for just when their `identify` is sent, the erasure completes and the person is there again, under a new profile id. The restore prints the ids of such requests. Each has to be made again once it is completed, which then works.
 
 ## Profiles Read API
 

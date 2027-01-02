@@ -433,6 +433,12 @@ or was completed after the batch was accepted, and it holds this job's lock unti
 the worker is done with what it sent. If it is stopped before that, the lock is
 free again, and what it sent is a NATS backlog like any other.
 
+`pug profiles restore` does the same with failed changes to people, and leaves out
+those of a person whose erasure failed as well. A request can still miss one of
+them: if it is made while the person's `identify` is on its way, that creates them
+under a profile id the request doesn't name. The restore prints the ids of such
+requests, and each has to be made again once it is completed.
+
 A person who keeps sending events comes back as a person in reads, and a repeat
 call erases them again, as today.
 
