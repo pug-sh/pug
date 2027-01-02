@@ -158,8 +158,8 @@ func TestGetProfileSessions_PassiveEventOfABot(t *testing.T) {
 }
 
 // TestGetProfileSessions_NamesAssistants lists sessions in which an AI assistant used tools for somebody. It goes by what
-// the assistant calls itself, which can change during a session, be empty or not be there. A session with anything else in it
-// is somebody's own.
+// the assistant calls itself, which can change during a session, be empty or not be there. Whoever sends it without an SDK can
+// take the name that the field has in the catalog. A session with anything else in it is somebody's own.
 func TestGetProfileSessions_NamesAssistants(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -183,6 +183,9 @@ func TestGetProfileSessions_NamesAssistants(t *testing.T) {
 		{"listed them last", "mcp_tools_listed", 45, nil, client("Cursor")},
 		{"with a renewal", "mcp_tool_called", 50, nil, client("ChatGPT")},
 		{"with a renewal", "subscription_renewed", 51, nil, nil},
+		{"sent under either name", "mcp_tool_called", 53, nil, client("copilot-beta")},
+		{"sent under either name", "mcp_tool_called", 54, nil, map[string]string{"clientName": "", "client_name": "Copilot"}},
+		{"sent under both names", "mcp_tool_called", 56, nil, map[string]string{"clientName": "ChatGPT", "client_name": "Cursor"}},
 		{"in a visit", "page_view", 60, nil, nil},
 		{"in a visit", "mcp_tool_called", 61, nil, client("ChatGPT")},
 		{"a visit", "page_view", 70, nil, client("ChatGPT")},
@@ -224,14 +227,16 @@ func TestGetProfileSessions_NamesAssistants(t *testing.T) {
 		return got
 	}
 	want := map[string]string{
-		"named":              `an assistant named "ChatGPT"`,
-		"renamed":            `an assistant named "Copilot"`,
-		"nameless":           `an assistant named ""`,
-		"with a renewal":     `an assistant named "ChatGPT"`,
-		"listed them last":   `an assistant named "ChatGPT"`,
-		"in a visit":         "somebody",
-		"a visit":            "somebody",
-		"almost one of them": "somebody",
+		"named":                  `an assistant named "ChatGPT"`,
+		"renamed":                `an assistant named "Copilot"`,
+		"nameless":               `an assistant named ""`,
+		"with a renewal":         `an assistant named "ChatGPT"`,
+		"listed them last":       `an assistant named "ChatGPT"`,
+		"sent under either name": `an assistant named "Copilot"`,
+		"sent under both names":  `an assistant named "ChatGPT"`,
+		"in a visit":             "somebody",
+		"a visit":                "somebody",
+		"almost one of them":     "somebody",
 	}
 	for _, sort := range []events.ProfileSessionSort{
 		events.ProfileSessionSortStartedAt, events.ProfileSessionSortDuration, events.ProfileSessionSortEventCount,
