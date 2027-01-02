@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	ideasv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1"
+	"github.com/pug-sh/pug/internal/testutil"
 )
 
 // invited is a lab with 500 visitors who came three a day until now. A third of them invite a friend, the others search, and of
@@ -154,20 +155,45 @@ func TestAFindBecomesTheProjects(t *testing.T) {
 	}
 }
 
-// Taking up what pug tried makes its range no narrower. Else what pug can't say yet could hold up the next night, with nothing new.
+// What pug tries has the wider range from its first search on, and keeps it when somebody takes it up. Else what pug can't say yet
+// could hold up the next night, with nothing new. Nor does that range get any wider with what pug tries later.
 func TestAFindKeepsItsRange(t *testing.T) {
-	l := invited(t)
 	signup := reaches(does("signup"))
+	come := func(name string, n int, first time.Time, every time.Duration, kind string, often int) (out []testutil.Event) {
+		for i := range n {
+			who, came := fmt.Sprint(name, i), first.Add(time.Duration(i)*every)
+			out = append(out, sees(who, came, "/"), acts(who, came.Add(time.Minute), kind))
+			if i*7%100 < often {
+				out = append(out, acts(who, came.Add(5*time.Minute), "signup"))
+			}
+		}
+		return out
+	}
+	// A lead that is enough for an idea's first test, and not for a later one.
+	events := append(come("a", 300, at(205, 2, 0), 6*time.Hour, "invite_sent", 40), come("b", 300, at(205, 5, 0), 6*time.Hour, "search", 30)...)
+	l := newLab(t, events...)
+	insert(t, l.ch, l.other, events)
+	own := l.createIn(t, l.other, does("invite_sent"), signup)
+	if got, err := l.Test(t.Context(), l.other, "", own.GetId(), lastNight); err != nil || got.GetTest().GetVerdict() != ideasv1.Verdict_VERDICT_HOLDS_UP {
+		t.Fatalf("an idea's first test says %v, %v, want that it holds up, or the width decides nothing here", got.GetTest(), err)
+	}
+
 	l.goal(t, "Sign up", "signup")
-	l.searches(t, lastNight, signup)
-	found := l.whole(t, find(t, l.searched(t, signup), "invite_sent"))
+	l.searches(t, lastNight.Add(-7*day), signup)
+	tried := func() *ideasv1.Idea { return l.whole(t, find(t, l.searched(t, signup), "invite_sent")) }
+	if got := tried().GetTest(); got.GetVerdict() != ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE {
+		t.Errorf("the first search says %v, want that it needs more people", got)
+	}
+	insert(t, l.ch, l.project, come("c", 120, at(284, 2, 0), time.Hour, "film_watched", 30))
+	l.searches(t, lastNight, signup) // tries the film as well
+	before := tried()
 	l.create(t, does("invite_sent"), signup)
-	got, err := l.Test(t.Context(), l.project, "", found.GetId(), lastNight.Add(time.Hour))
+	got, err := l.Test(t.Context(), l.project, "", before.GetId(), lastNight.Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if was, is := found.GetTest().GetComparison(), got.GetTest().GetComparison(); !proto.Equal(is, was) {
-		t.Errorf("as the project's idea its comparison is %v, want still %v", is, was)
+	if was, is := before.GetTest(), got.GetTest(); is.GetVerdict() != was.GetVerdict() || !proto.Equal(is.GetComparison(), was.GetComparison()) {
+		t.Errorf("as the project's idea its test is %v, want still %v", is, was)
 	}
 }
 
