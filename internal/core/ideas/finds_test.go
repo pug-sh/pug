@@ -242,6 +242,9 @@ func TestADeletedIdeaStaysTried(t *testing.T) {
 	if err := l.searchPass(t.Context(), lastNight.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
+	if got := l.count(t, "select count(*) from ideas where delete_time is not null and outcome->'sameDayEvent' is not null"); got != 0 {
+		t.Errorf("without the goal, %d of what was tried for it can still be read, want none", got)
+	}
 	third := l.create(t, does("help_opened"), signup)
 	if got := l.count(t, "select tried_count from ideas where id = $1", third.GetId()); got != 3 {
 		t.Errorf("without the goal, the project's third idea counts as its %dth", got)
@@ -320,5 +323,14 @@ func TestWhatElseItIsGoodFor(t *testing.T) {
 	}
 	if got := says(find(t, l.searched(t, signup), "invite_sent")); got != says(find(t, up, "invite_sent")) {
 		t.Errorf("for signing up, inviting is now %s, want still %s", got, says(find(t, up, "invite_sent")))
+	}
+	// What only the project tried counts as well, but not what pug's last search left out, since nobody does it any more.
+	l.exec(t, `update ideas set test = '{"verdict": "VERDICT_HOLDS_UP"}', test_time = $2 where id = $1`, own.GetId(), lastNight)
+	if got := l.create(t, does("tour_taken"), signup); !got.GetHoldsUpForSecondWeekReturn() {
+		t.Errorf("for signing up, the tour is %s, want that it holds up for coming back", says(got))
+	}
+	l.searches(t, lastNight.Add(40*day), signup)
+	if got := l.whole(t, invites); len(got.GetHoldsUpForGoalIds()) != 0 {
+		t.Errorf("40 days later inviting is %s, want that it holds up for no goal", says(got))
 	}
 }
