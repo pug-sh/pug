@@ -82,8 +82,9 @@ type IdeasServiceClient interface {
 	Test(context.Context, *connect.Request[v1.TestRequest]) (*connect.Response[v1.TestResponse], error)
 	// StartTry notes that the project tries to get more people to do what an idea says, from now on, such as with a hint on the
 	// first page. Something that pug tried by itself becomes the project's own idea by that, as with Create, and it gets
-	// IDEA_LIMIT_REACHED like Create. The try that runs for the same outcome ends. While the idea is being tried already, nothing
-	// changes. It counts who did it lately, so it can take most of a minute, and fails with the reasons of an insight query. Then
+	// IDEA_LIMIT_REACHED like Create. While the idea is being tried already, nothing changes. Otherwise the try that runs for the
+	// same outcome ends, and replaced_try_id has to name it: when another one runs, StartTry gets ABORTED with IDEA_TRY_RUNNING. It
+	// counts who did it lately, so it can take most of a minute, and fails with the reasons of an insight query. When it fails,
 	// nothing has begun and nothing has ended.
 	StartTry(context.Context, *connect.Request[v1.StartTryRequest]) (*connect.Response[v1.StartTryResponse], error)
 	// StopTry ends a try of an idea. What it said so far stays with the idea. When that one has ended already, nothing changes, also
@@ -262,8 +263,9 @@ type IdeasServiceHandler interface {
 	Test(context.Context, *connect.Request[v1.TestRequest]) (*connect.Response[v1.TestResponse], error)
 	// StartTry notes that the project tries to get more people to do what an idea says, from now on, such as with a hint on the
 	// first page. Something that pug tried by itself becomes the project's own idea by that, as with Create, and it gets
-	// IDEA_LIMIT_REACHED like Create. The try that runs for the same outcome ends. While the idea is being tried already, nothing
-	// changes. It counts who did it lately, so it can take most of a minute, and fails with the reasons of an insight query. Then
+	// IDEA_LIMIT_REACHED like Create. While the idea is being tried already, nothing changes. Otherwise the try that runs for the
+	// same outcome ends, and replaced_try_id has to name it: when another one runs, StartTry gets ABORTED with IDEA_TRY_RUNNING. It
+	// counts who did it lately, so it can take most of a minute, and fails with the reasons of an insight query. When it fails,
 	// nothing has begun and nothing has ended.
 	StartTry(context.Context, *connect.Request[v1.StartTryRequest]) (*connect.Response[v1.StartTryResponse], error)
 	// StopTry ends a try of an idea. What it said so far stays with the idea. When that one has ended already, nothing changes, also

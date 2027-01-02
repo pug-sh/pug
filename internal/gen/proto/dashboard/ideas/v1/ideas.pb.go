@@ -930,12 +930,13 @@ func (b0 TestResponse_builder) Build() *TestResponse {
 }
 
 type StartTryRequest struct {
-	state                  protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
-	XXX_raceDetectHookData protoimpl.RaceDetectHookData
-	XXX_presence           [1]uint32
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id            *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_ReplacedTryId *string                `protobuf:"bytes,2,opt,name=replaced_try_id,json=replacedTryId"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *StartTryRequest) Reset() {
@@ -973,9 +974,24 @@ func (x *StartTryRequest) GetId() string {
 	return ""
 }
 
+func (x *StartTryRequest) GetReplacedTryId() string {
+	if x != nil {
+		if x.xxx_hidden_ReplacedTryId != nil {
+			return *x.xxx_hidden_ReplacedTryId
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *StartTryRequest) SetId(v string) {
 	x.xxx_hidden_Id = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *StartTryRequest) SetReplacedTryId(v string) {
+	x.xxx_hidden_ReplacedTryId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
 }
 
 func (x *StartTryRequest) HasId() bool {
@@ -985,15 +1001,30 @@ func (x *StartTryRequest) HasId() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
 }
 
+func (x *StartTryRequest) HasReplacedTryId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
 func (x *StartTryRequest) ClearId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Id = nil
+}
+
+func (x *StartTryRequest) ClearReplacedTryId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ReplacedTryId = nil
 }
 
 type StartTryRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	Id *string
+	// The Try.id of what the caller has seen running for the same outcome with another idea, which ends with this. Empty when
+	// nothing was. When it has ended by now and nothing else runs, the new one begins all the same.
+	ReplacedTryId *string
 }
 
 func (b0 StartTryRequest_builder) Build() *StartTryRequest {
@@ -1001,8 +1032,12 @@ func (b0 StartTryRequest_builder) Build() *StartTryRequest {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Id != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
 		x.xxx_hidden_Id = b.Id
+	}
+	if b.ReplacedTryId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_ReplacedTryId = b.ReplacedTryId
 	}
 	return m0
 }
@@ -5018,9 +5053,10 @@ const file_dashboard_ideas_v1_ideas_proto_rawDesc = "" +
 	"\vTestRequest\x12(\n" +
 	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02idX\x02\">\n" +
 	"\fTestResponse\x12,\n" +
-	"\x04idea\x18\x01 \x01(\v2\x18.dashboard.ideas.v1.IdeaR\x04ideaX\x02\"=\n" +
+	"\x04idea\x18\x01 \x01(\v2\x18.dashboard.ideas.v1.IdeaR\x04ideaX\x02\"\x7f\n" +
 	"\x0fStartTryRequest\x12(\n" +
-	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02idX\x02\"B\n" +
+	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\x12@\n" +
+	"\x0freplaced_try_id\x18\x02 \x01(\tB\x18\xbaH\x15r\x132\x11^$|^[0-9a-v]{20}$R\rreplacedTryIdX\x02\"B\n" +
 	"\x10StartTryResponse\x12,\n" +
 	"\x04idea\x18\x01 \x01(\v2\x18.dashboard.ideas.v1.IdeaR\x04ideaX\x02\"m\n" +
 	"\x0eStopTryRequest\x12(\n" +
