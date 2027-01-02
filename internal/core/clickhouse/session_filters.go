@@ -57,8 +57,9 @@ func SessionPage(f *commonv1.PropertyFilter) (Condition, error) {
 }
 
 // SessionLookUp finds the sessions that a query's events are of. They are the project's, in the spans that the query reads
-// events in and SessionMargin around them, by what they did on the sites that it keeps events of. Alias is the query's name
-// for its events. A query that reads the newest copy of each event alone, with FINAL, sets Newest, so that the look-up does.
+// events in and SessionMargin around them, by what they did on the sites that it keeps events of. A passive page is none of a
+// session's. Alias is the query's name for its events. A query that reads the newest copy of each event alone, with FINAL, sets
+// Newest, so that the look-up does.
 type SessionLookUp struct {
 	ProjectID, Alias string
 	Spans            []Span
@@ -82,6 +83,7 @@ func (s SessionLookUp) Condition(pages Condition) (Condition, error) {
 		Where(
 			Eq("project_id", s.ProjectID),
 			In("kind", pageKinds),
+			Active(""),
 			HasSession,
 			around(s.Spans, SessionMargin),
 			s.Sites,

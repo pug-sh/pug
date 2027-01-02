@@ -18,6 +18,8 @@ two. A Sankey.
   value of `node_property`, such as `$pathname` for pages.
 - `scope` says which events can be a step, by `kind` and `filters`. For the way through pages, set
   it to `page_view`: otherwise a click is a step too.
+- Passive events, such as a push that arrived, can come while the person isn't there. They are on no
+  path unless `after`, `before` or `scope` names their `kind`.
 - `leave_out` takes out steps by their names. Ask once, look, and leave out what says little, such
   as an event that everybody sends all the time. With `after` or `before`, who counts stays the
   same.

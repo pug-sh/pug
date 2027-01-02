@@ -546,6 +546,7 @@ export message ProfileActivitySummary {
   google.protobuf.Timestamp last_seen = 2;
   int64 total_events = 3;
   int64 pageviews = 4;
+  // Sessions with an active event.
   int64 sessions = 5;
   string browser = 6;
   string browser_version = 7;

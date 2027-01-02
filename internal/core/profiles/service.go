@@ -584,7 +584,7 @@ func activityMerges() []string {
 		"maxMerge(states.last_passive_state) AS last_passive",
 		"countMerge(states.total_events_state) AS total_events",
 		"sumMerge(states.pageviews_state) AS pageviews",
-		"uniqMerge(states.sessions_state) AS sessions",
+		"uniqMerge(states.active_sessions_state) AS sessions",
 		chq.LastBrowser.FromStates("states") + " AS latest_browser",
 		chq.LastBrowserVersion.FromStates("states") + " AS latest_browser_version",
 		chq.LastOS.FromStates("states") + " AS latest_os",

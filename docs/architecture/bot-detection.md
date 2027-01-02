@@ -150,11 +150,11 @@ signal (`user_agent` / `asn` / `screen`); an unparseable `X-Pug-ASN` counts on
 `include_bots` on `InsightQuerySpec` (field 14), default false = bots excluded.
 It mirrors `include_cookieless` but is wider: it applies to every metric and
 every insight, because a monitor's pageviews are wrong in a pageview count just
-as much as in a visitor count. `internal/core/insights/bot.go` holds the three
-pieces: `excludeBots(spec)`, `botExclusionCond` (row-level `bot = 0`, `e.bot`
-under the identity join) and `botSessionHaving` (session-level, below);
-`botExclusionCond` delegates to `chq.BotFilter` in
-`internal/core/clickhouse/bot.go`, shared with the activity readers. The raw
+as much as in a visitor count. `internal/core/insights/bot.go` holds
+`excludeBots(spec)` and `botExclusionCond` (row-level `bot = 0`, `e.bot`
+under the identity join), which delegates to `chq.BotFilter` in
+`internal/core/clickhouse/bot.go`, shared with the activity readers.
+`chq.SessionsOf` beside it is session-level (below). The raw
 path is `WHERE bot = 0`. The rollup fast path reads the `bot` key column
 migration 012 added to `dashboard_event_rollup_daily`
 exactly the way 011 added `cookieless` (new UInt8 in the ORDER BY, no DEFAULT,
@@ -167,7 +167,10 @@ accepted the same way. A session's events can straddle `bot = 0/1`:
 per request. The session predicate is therefore session-level, `HAVING max(bot)
 = 0` after grouping by `session_id`, on the raw session CTE and user flow alike:
 a row-level `WHERE bot = 0` would return half a session, with a false bounce and
-truncated entry/exit values. `SegmentUsers` carries no spec and excludes
+truncated entry/exit values. `HAVING` only sees what `WHERE` lets through, and
+sessions go by [active](ingestion.md#passive-events) events, so
+`chq.SessionsOf` reads a bot's passive ones too: one of them takes its session
+out like any other. `SegmentUsers` carries no spec and excludes
 unconditionally, like cookieless. Pinned per builder by `TestBotExclusion_EveryInsightType`
 and `TestBotExclusion_EverySessionMetric` and end to end by
 `TestIntegrationBotTagging` (counts, toggle, rollup-vs-raw parity, a straddling
@@ -177,7 +180,7 @@ session dropped whole).
 reads: four event reads (`GetActivityFeed`, `GetEventExplorer`,
 `GetActivityHeatmap`, `GetProfileStats`) sharing the row-level predicate via
 `chq.BotFilter`, plus `GetProfileSessions` via the session-level
-`chq.SessionBotHaving`.
+`chq.SessionsOf`.
 Four consequences are deliberate. The four event reads are row-level (including
 when the request scopes to one `session_id`), so an event list shows the human
 half of a straddling session that session *metrics* drop whole: an event list is

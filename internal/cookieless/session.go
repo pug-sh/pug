@@ -140,6 +140,32 @@ func (r *Resolver) SessionID(ctx context.Context, projectID, distinctID string, 
 	return fresh, corruptOrNone(corrupt)
 }
 
+// RunningSession returns the session that SessionID would have an event at occur join,
+// or "" when that would start one. It changes nothing in Redis: a passive event can come
+// while the visitor isn't there, so it starts no session and makes none longer.
+//
+// A DegradeReason says that Redis didn't tell, and comes with "".
+func (r *Resolver) RunningSession(ctx context.Context, projectID, distinctID string, occur time.Time) (string, DegradeReason) {
+	key := sessKeyPrefix + projectID + ":" + distinctID
+	val, err := r.rdb.Get(ctx, key).Result()
+	switch {
+	case errors.Is(err, redis.Nil):
+		return "", DegradeNone
+	case err != nil:
+		r.reportUnavailable(ctx, DegradeGetFailed, err, "leaving a passive event out of it")
+		return "", DegradeGetFailed
+	}
+	sid, last, ok := parseSession(val)
+	switch {
+	case !ok:
+		r.reportCorruptState(ctx, key, val)
+		return "", DegradeCorruptState
+	case !withinInactivity(occur, last):
+		return "", DegradeNone
+	}
+	return sid, DegradeNone
+}
+
 func corruptOrNone(corrupt bool) DegradeReason {
 	if corrupt {
 		return DegradeCorruptState
@@ -163,24 +189,30 @@ func (r *Resolver) reportCorruptState(ctx context.Context, key, val string) {
 		return
 	}
 	err := fmt.Errorf("cookieless: unparseable session state at %s (%d bytes)", key, len(val))
-	slog.ErrorContext(correlation.WithoutTenant(ctx), "cookieless session state is corrupt, minting a replacement",
+	slog.ErrorContext(correlation.WithoutTenant(ctx), "cookieless session state is corrupt until an active event replaces it",
 		slogx.Error(err), slog.String("reason", string(DegradeCorruptState)))
 	telemetry.RecordError(ctx, err)
 }
 
 // degrade records a Redis failure and returns the coarse day fallback.
+func (r *Resolver) degrade(ctx context.Context, reason DegradeReason, err error, distinctID string, day Day) (string, DegradeReason) {
+	r.reportUnavailable(ctx, reason, err, "falling back to the visitor-day session")
+	return r.fallbackSessionID(distinctID, day), reason
+}
+
+// reportUnavailable records a Redis failure, and what is done without the state.
 //
 // This package detects these errors, so per the telemetry convention it is the
 // layer that must log and record them, the handler only labels its counter.
 // Returning just a reason would throw away the underlying error string, which is
 // the one thing that distinguishes a permanent deployment fault from a blip.
-func (r *Resolver) degrade(ctx context.Context, reason DegradeReason, err error, distinctID string, day Day) (string, DegradeReason) {
-	if r.shouldReportDegrade(reason) {
-		slog.ErrorContext(correlation.WithoutTenant(ctx), "cookieless session state unavailable, falling back to the visitor-day session",
-			slogx.Error(err), slog.String("reason", string(reason)))
-		telemetry.RecordError(ctx, err)
+func (r *Resolver) reportUnavailable(ctx context.Context, reason DegradeReason, err error, instead string) {
+	if !r.shouldReportDegrade(reason) {
+		return
 	}
-	return r.fallbackSessionID(distinctID, day), reason
+	slog.ErrorContext(correlation.WithoutTenant(ctx), "cookieless session state unavailable, "+instead,
+		slogx.Error(err), slog.String("reason", string(reason)))
+	telemetry.RecordError(ctx, err)
 }
 
 // degradeLogInterval bounds how often one repeating degrade reason is logged.

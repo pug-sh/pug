@@ -1,6 +1,8 @@
 package activity
 
 import (
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -80,5 +82,42 @@ func TestPassiveEvents_ReachTheClient(t *testing.T) {
 	}
 	if away := stats("away"); away.HasLastSeen() || away.GetTotalEvents() != 1 {
 		t.Errorf("whoever has passive events alone: last seen %v and %d events, want none and 1", away.GetLastSeen(), away.GetTotalEvents())
+	}
+}
+
+// TestGetProfileSessions_AssistantReachesTheClient: a session in which an assistant used tools says so, also when it has no
+// name, and somebody's own says nothing of one. Which is which is events.TestGetProfileSessions_NamesAssistants.
+func TestGetProfileSessions_AssistantReachesTheClient(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+
+	ctx := t.Context()
+	pg := testutil.SetupPostgres(t)
+	ch := testutil.SetupClickHouse(t)
+	const projectID = "proj-activity-assistants"
+	at := time.Date(2026, 11, 3, 10, 0, 0, 0, time.UTC)
+	for i, e := range []struct {
+		kind   string
+		custom map[string]string
+	}{{"mcp_tool_called", map[string]string{"clientName": "ChatGPT"}}, {"mcp_tool_called", nil}, {"page_view", nil}} {
+		testutil.InsertEvents(ctx, t, ch.Conn, testutil.Event{
+			EventID: uuid.NewString(), ProjectID: projectID, DistinctID: "visitor", Kind: e.kind, SessionID: uuid.NewString(),
+			Custom: e.custom, OccurTime: at.Add(-time.Duration(i) * time.Hour),
+		})
+	}
+
+	srv := NewServer(ch.Conn, nil, dbread.New(pg.PgRO))
+	reqCtx := authn.SetInfo(ctx, &rpc.Principal{AuthType: rpc.AuthTypePrivateKey, Project: &dbread.Project{ID: projectID}})
+	resp, err := srv.GetProfileSessions(reqCtx, connect.NewRequest(activityv1.GetProfileSessionsRequest_builder{DistinctId: proto.String("visitor")}.Build()))
+	if err != nil {
+		t.Fatalf("GetProfileSessions: %v", err)
+	}
+	var got []string
+	for _, s := range resp.Msg.GetSessions() {
+		got = append(got, fmt.Sprintf("%t %q", s.HasAssistant(), s.GetAssistant().GetName()))
+	}
+	if want := []string{`true "ChatGPT"`, `true ""`, `false ""`}; !slices.Equal(got, want) {
+		t.Errorf("assistants = %v, want %v", got, want)
 	}
 }

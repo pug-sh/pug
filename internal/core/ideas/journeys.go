@@ -271,7 +271,7 @@ func (s *Service) whoReached(ctx context.Context, projectID string, event *commo
 	// itself, such as a payment, is the outcome that was asked for.
 	question{projectID: projectID, window: window{from, now}, outcome: event, reaches: reaches}.addReached(query,
 		chq.RawCond("NOT startsWith(e.distinct_id, ?)", cookieless.IDPrefix), storedBefore(now),
-		chq.When(slices.Contains(arrivalKinds, event.GetKind()), chq.RawCond("NOT e.passive")))
+		chq.When(slices.Contains(arrivalKinds, event.GetKind()), chq.Active("e")))
 	query.
 		With("newest", chq.NewQuery().
 			Select("person", "reached_at").
@@ -356,7 +356,7 @@ func (s *Service) visits(ctx context.Context, projectID string, now time.Time) (
 			Where(
 				chq.Eq("e.project_id", projectID),
 				chq.BotFilter(false, "e"),
-				chq.RawCond("NOT e.passive"),
+				chq.Active("e"),
 				chq.Gte("e.occur_time", midnight(now, recently)),
 				chq.Lt("e.occur_time", midnight(now, 0)),
 				storedBefore(now),
@@ -430,7 +430,7 @@ func during(projectID string, stays []stay, now time.Time) *chq.Query {
 		Where(
 			chq.Eq("e.project_id", projectID),
 			chq.BotFilter(false, "e"),
-			chq.RawCond("NOT e.passive"),
+			chq.Active("e"),
 			chq.Gte("e.occur_time", time.UnixMilli(slices.Min(since))),
 			chq.Lt("e.occur_time", time.UnixMilli(slices.Max(until))),
 			storedBefore(now),

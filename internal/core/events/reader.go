@@ -571,7 +571,7 @@ func explorerQuery(params EventExplorerParams) (*chq.Query, error) {
 			chq.When(params.DistinctID != "", chq.Eq("distinct_id", params.DistinctID)),
 			eventCond,
 			chq.When(params.SessionID != "", chq.Eq("session_id", params.SessionID)),
-			chq.When(params.ExcludePassive, chq.RawCond("NOT passive")),
+			chq.When(params.ExcludePassive, chq.Active("")),
 			chq.When(params.TimeRange == nil, chq.And(
 				chq.Gte("occur_time", minuteKeyFrom),
 				chq.Lt("occur_time", minuteKeyTo),
@@ -822,7 +822,7 @@ func (r *Reader) queryHeatmap(
 			chq.When(!from.IsZero(), chq.Gte("occur_time", from)),
 			chq.When(!to.IsZero(), chq.Lt("occur_time", to)),
 			chq.BotFilter(includeBots, ""),
-			chq.RawCond("NOT passive"),
+			chq.Active(""),
 		)
 
 	sql, args, err := q.GroupBy("day").OrderBy("day").Build()

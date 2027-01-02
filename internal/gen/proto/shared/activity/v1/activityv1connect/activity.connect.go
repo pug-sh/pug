@@ -101,6 +101,9 @@ type ActivityServiceClient interface {
 	// a profile with more events than any one page can hold still lists every
 	// session, with exact durations and counts. Resolves profile aliases so merged anonymous events are
 	// included.
+	// Passive events, which can come while the person isn't there, belong to no session:
+	// they start none, make none longer and aren't counted in any. When assistant is set, an
+	// AI assistant such as ChatGPT used tools for the person in that session.
 	// To page, send the previous response's next_page_token back as page_token; an
 	// empty next_page_token means there are no more pages. A token is only valid for
 	// the sort it was issued under: to change sort, start again with no page_token.
@@ -267,6 +270,9 @@ type ActivityServiceHandler interface {
 	// a profile with more events than any one page can hold still lists every
 	// session, with exact durations and counts. Resolves profile aliases so merged anonymous events are
 	// included.
+	// Passive events, which can come while the person isn't there, belong to no session:
+	// they start none, make none longer and aren't counted in any. When assistant is set, an
+	// AI assistant such as ChatGPT used tools for the person in that session.
 	// To page, send the previous response's next_page_token back as page_token; an
 	// empty next_page_token means there are no more pages. A token is only valid for
 	// the sort it was issued under: to change sort, start again with no page_token.

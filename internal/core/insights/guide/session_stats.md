@@ -9,6 +9,9 @@ Several session metrics at once, also beside an earlier period.
   how many events they have. There are no events and no breakdowns.
 - `session.scope` says which events count. With `page_view`, a bounce is a visit of one page, and
   events per session are pages.
+- Passive events are in no session, since they can come while the person isn't there: a push that
+  arrived, a renewal, an event with `$passive`. To count one all the same, name its `kind` in
+  `session.scope`.
 - `filter_groups` choose sessions, and each is measured over all its events in `session.scope`. By
   `$channel`, `$referrer`, `$referrerDomain`, `$utmCampaign` and its like, they go by the first
   event, whatever the operator, so by where a session began. By anything else, one event is enough:

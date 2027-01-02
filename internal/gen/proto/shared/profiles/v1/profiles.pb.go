@@ -3615,9 +3615,10 @@ type ProfileActivitySummary_builder struct {
 	FirstSeen *timestamppb.Timestamp
 	// When the person was last there: the time of their last active event. Unset
 	// when they have none, even if they have passive events.
-	LastSeen       *timestamppb.Timestamp
-	TotalEvents    *int64
-	Pageviews      *int64
+	LastSeen    *timestamppb.Timestamp
+	TotalEvents *int64
+	Pageviews   *int64
+	// Sessions with an active event.
 	Sessions       *int64
 	Browser        *string
 	BrowserVersion *string
