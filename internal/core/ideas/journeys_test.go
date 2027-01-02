@@ -208,6 +208,22 @@ func TestFirstDays(t *testing.T) {
 			want: []string{"10 09:00, back on 1, product_viewed"},
 		},
 		{
+			name: "only the one with their first page, where something else came on another in that moment",
+			did: []testutil.Event{
+				sees("ada", at(10, 9, 0), "/"), elsewhere(acts("ada", at(10, 9, 0), "search")), acts("ada", at(10, 9, 5), "product_viewed"),
+				elsewhere(acts("ada", at(10, 9, 6), "add_to_cart")), back,
+			},
+			want: []string{"10 09:00, back on 1, product_viewed"},
+		},
+		{
+			name: "only the one with their first page, the other way around",
+			did: []testutil.Event{
+				elsewhere(sees("ada", at(10, 9, 0), "/")), acts("ada", at(10, 9, 0), "search"), elsewhere(acts("ada", at(10, 9, 5), "product_viewed")),
+				acts("ada", at(10, 9, 6), "add_to_cart"), back,
+			},
+			want: []string{"10 09:00, back on 1, product_viewed"},
+		},
+		{
 			name: "what a server sent during that visit",
 			did: []testutil.Event{
 				sees("ada", at(10, 9, 0), "/"), unseen(acts("ada", at(10, 9, 5), "coupon_applied")), acts("ada", at(10, 9, 10), "product_viewed"),
@@ -226,6 +242,14 @@ func TestFirstDays(t *testing.T) {
 			name: "within 24 hours where it isn't known which visit was the first",
 			did: []testutil.Event{
 				unseen(sees("ada", at(10, 9, 0), "/")), acts("ada", at(10, 12, 0), "product_viewed"), acts("ada", at(10, 15, 0), "add_to_cart"), back,
+			},
+			want: []string{"10 09:00, on no visit, back on 1, product_viewed, add_to_cart"},
+		},
+		{
+			name: "within 24 hours where a server sent their first page in the moment of something else",
+			did: []testutil.Event{
+				unseen(sees("ada", at(10, 9, 0), "/")), acts("ada", at(10, 9, 0), "product_viewed"), sees("ada", at(10, 15, 0), "/"),
+				acts("ada", at(10, 15, 0), "add_to_cart"), back,
 			},
 			want: []string{"10 09:00, on no visit, back on 1, product_viewed, add_to_cart"},
 		},

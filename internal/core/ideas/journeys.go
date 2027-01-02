@@ -500,10 +500,10 @@ func (s *Service) habits(ctx context.Context, projectID string, others []stay, n
 }
 
 // visited finds which visit is told of each of some people, and narrows their stay down to it: the one on which they reached
-// an event when last is true, or else the first. They did something on a visit, so one with only what came while they were
-// away is none, and what a server sent is on none. When they reached the event by such a one, it is the last visit before
-// that, with what a server sent until then. Where it isn't known which visit it was, as when a server sent all their pages,
-// their stay is left as it is. It also finds what each stay began with.
+// an event when last is true, or else the one with what they first came with. They did something on a visit, so one with only
+// what came while they were away is none, and what a server sent is on none. When they reached the event by such a one, it is
+// the last visit before that, with what a server sent until then. Where it isn't known which visit it was, as when a server
+// sent all their pages, their stay is left as it is. It also finds what each stay began with.
 func (s *Service) visited(ctx context.Context, projectID string, people []*person, last bool, now time.Time) error {
 	came, seen := make([]int64, len(people)), make([]bool, len(people))
 	reached, by := make([]int64, len(people)), make([]uint32, len(people))
@@ -511,13 +511,13 @@ func (s *Service) visited(ctx context.Context, projectID string, people []*perso
 		came[i], seen[i], reached[i], by[i] = p.came, p.seen, p.reached, p.by
 	}
 	outcome := chq.RawCond("(at = arrayElement(?, who) AND event = arrayElement(?, who))", reached, by)
-	whole, order := stays(people), []string{"who", "began", "empty(session)", "session"}
+	whole, isIt := stays(people), chq.RawCond("minIf(at, arrives) = arrayElement(?, who)", came)
 	if last {
 		for i := range whole { // they can have come to that visit before midnight
 			whole[i].since -= chq.SessionMargin.Milliseconds()
 		}
-		// Any visit that is known before none.
-		order = []string{"who", "empty(session)", "own DESC", "ended DESC", "session"}
+		// Where a server sent all their pages, only a visit with the event itself is known to be the one.
+		isIt = chq.RawCond("(empty(session) OR own OR arrayElement(?, who))", seen)
 	}
 	const first = ", (at, NOT arrives, event), there)"
 	query := chq.NewQuery().
@@ -533,9 +533,9 @@ func (s *Service) visited(ctx context.Context, projectID string, people []*perso
 		From("moments").
 		GroupBy("who", "session").
 		HavingExpr("ended >= arrayElement(?, who)", came).
-		// Where a server sent all their pages, only a visit with the event itself is known to be the one.
-		HavingExpr("(empty(session) OR own OR arrayElement(?, who))", seen).
-		OrderBy(order...).
+		HavingExpr(isIt.SQL(), isIt.Args()...).
+		// Any visit that is known before none.
+		OrderBy("who", "empty(session)", "own DESC", "ended DESC", "session").
 		LimitBy(1, "who")
 	return s.each(ctx, "visits of some people", projectID, query, func(rows driver.Rows) error {
 		var (
