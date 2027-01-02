@@ -267,11 +267,8 @@ func (s *Service) whoReached(ctx context.Context, projectID string, event *commo
 	}
 	from := midnight(now, firstLook)
 	query := profiles.WithIdentityUnion(chq.NewQuery(), projectID)
-	// A page that opened by itself is neither what somebody landed on nor what they went to. Any other event that comes by
-	// itself, such as a payment, is the outcome that was asked for.
 	question{projectID: projectID, window: window{from, now}, outcome: event, reaches: reaches}.addReached(query,
-		chq.RawCond("NOT startsWith(e.distinct_id, ?)", cookieless.IDPrefix), storedBefore(now),
-		chq.When(slices.Contains(arrivalKinds, event.GetKind()), chq.Active("e")))
+		chq.RawCond("NOT startsWith(e.distinct_id, ?)", cookieless.IDPrefix), storedBefore(now))
 	query.
 		With("newest", chq.NewQuery().
 			Select("person", "reached_at").

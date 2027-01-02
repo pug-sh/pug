@@ -25,7 +25,7 @@ const (
 	// ahead is by how much those who did it have to be ahead, of the others' share: less isn't worth a goal.
 	ahead = 0.1
 	// wellAhead is what a no rules out. In between are ideas that need more people. It is also how far ahead over the whole
-	// day contradicts such a no, since keen people do more in the same time, and so nearly everything is a little ahead then.
+	// day contradicts such a no, since what people mostly do late in a visit is a little ahead then, whatever it is.
 	wellAhead = 0.25
 	// nearlyAll is a part so big that what is left of the people is nobody to compare with, and that makes something a
 	// step on the way to an outcome.
@@ -48,20 +48,27 @@ type asked struct {
 	again     bool // it has been tested before
 	comesBack bool // the outcome is coming back, so people can be compared over the whole day too
 	ofItsKind bool // the others are those who did something else of its kind, which look finds out
+	byItself  bool // it comes while people are away, which look finds out too
 	written   time.Time
 }
 
 // then and allDay are the comparisons at the moment when somebody did it and over their whole day.
 func (q asked) then() activity {
-	if q.ofItsKind {
+	switch {
+	case q.ofItsKind:
 		return asManyOfItsKind
+	case q.byItself:
+		return asLongAway
 	}
 	return asActiveUntilThen
 }
 
 func (q asked) allDay() activity {
-	if q.ofItsKind {
+	switch {
+	case q.ofItsKind:
 		return itsKindAllDay
+	case q.byItself:
+		return onceAllDay
 	}
 	return asActiveAllDay
 }
@@ -94,7 +101,7 @@ func look(c crowd, q asked, until time.Time) found {
 	if first := slices.IndexFunc(c.arrivals, func(a arrival) bool { _, did := a.deed(q.idea); return did }); first >= 0 {
 		c = c.between(midnight(c.arrivals[first].at, 0), until)
 	}
-	q.ofItsKind = c.leavesOthers(q.idea)
+	q.ofItsKind, q.byItself = c.leavesOthers(q.idea), c.comesByItself(q.idea)
 	z := q.width()
 	sight := c.compare(q.idea, howeverActive)
 	p := c.pace(sight.sides(z, nil).did, until)
@@ -242,7 +249,8 @@ func (s signs) saysNo() bool { return s.ruledOut && !s.ahead }
 // ahead or behind, those who did it have to be so in both, and one is enough for a no. Only a no of the moment doesn't stand
 // while they are a quarter ahead over the whole day: whoever does something as they leave looks worse than the others at
 // that moment, and whoever leaves because of it looks better than those whose day was as short. Once that lead is clear, more
-// people won't tell the two apart.
+// people won't tell the two apart. And to be behind, they have to be so over the whole day also where each of the others
+// counts once: nobody leaves twice, so beside others who count for every step, what people do as they leave looks bad.
 func together(views []cells, z float64, in func(group int) bool) signs {
 	moment := views[0].sides(z, in).signs()
 	if len(views) == 1 {
@@ -253,7 +261,7 @@ func together(views []cells, z float64, in func(group int) bool) signs {
 	return signs{
 		enough:   moment.enough && day.enough,
 		ahead:    moment.ahead && day.ahead,
-		behind:   moment.behind && day.behind,
+		behind:   moment.behind && day.behind && views[1].onceEach().sides(z, in).signs().behind,
 		ruledOut: !doubted && (moment.saysNo() || day.saysNo()),
 		torn:     doubted && day.ahead,
 	}
@@ -383,10 +391,10 @@ func (c crowd) pace(did float64, until time.Time) pace {
 // likely is what n who did an idea and the others would say if they reached the outcome as often as everybody. At most so
 // many are read of those who did it and reached it, and as many of those who didn't.
 func (p pace) likely(n, most float64) cells {
-	share, _ := p.came.share(p.rates)
+	share, _ := p.came.share(side{1, 1}, p.rates)
 	did := side{n * share, n * (1 - share)}
 	return cells{
-		of:     []cell{{did: side{min(most, did.reached), min(most, did.not)}, others: p.came, sure: enoughOthers}},
+		of:     []cell{{did: side{min(most, did.reached), min(most, did.not)}, others: p.came, squares: p.came, sure: enoughOthers}},
 		did:    side{all * most / did.reached, all * most / did.not},
 		others: p.rates,
 	}

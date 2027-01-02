@@ -100,6 +100,7 @@ A passive event can come while the person isn't there: a push arrives, a subscri
 | A flow | on no path, and they bridge no pause |
 | `EstimateRecordings` | left out, as of any session |
 | `ListJourneys` ([ideas.md](ideas.md#a-few-people-who-got-there)) | left out. One that is the outcome itself counts, such as a payment, but not a page or an app that opened by itself |
+| Tests of ideas ([ideas.md](ideas.md#who-is-compared)) | no arrival and no step, so nobody is more active for them. An idea can be about one, such as a push, and its outcome can be one, as for `ListJourneys` |
 | Everything else: charts of events, funnels, retention, goals, alerts | counted like any other event |
 
 **An event that a chart names is counted as asked.** So a session chart whose `scope` names the kind `notification_received` counts the sessions that pushes came in, and a flow after it says what people did then. Both take the kind for the name, so a scope of filters alone names none.

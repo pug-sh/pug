@@ -131,6 +131,11 @@ var (
 // with is the crowd and n people who all took these steps. So many in 100 of them reached the outcome. They come evenly over
 // 30 days.
 func (c crowd) with(n, reached int, system string, steps ...step) crowd {
+	return c.until(math.MaxUint32, n, reached, system, steps...)
+}
+
+// until is with for people whose day is over then, such as when they order.
+func (c crowd) until(end uint32, n, reached int, system string, steps ...step) crowd {
 	c.arrivals, c.groups = slices.Clone(c.arrivals), slices.Clone(c.groups)
 	in := slices.Index(c.groups, group{system: system})
 	if in < 0 {
@@ -140,7 +145,7 @@ func (c crowd) with(n, reached int, system string, steps ...step) crowd {
 	for i := range n {
 		a := arrival{at: today.AddDate(0, 0, -60).Add(30 * day / time.Duration(n) * time.Duration(i)), group: in, who: uint32(len(c.arrivals))}
 		a.reached = (i+1)*reached/100 > i*reached/100
-		a.walk(steps, math.MaxUint32, c.narrowed)
+		a.walk(steps, end, c.narrowed)
 		c.arrivals = append(c.arrivals, a)
 	}
 	slices.SortStableFunc(c.arrivals, func(a, b arrival) int { return a.at.Compare(b.at) })
