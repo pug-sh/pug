@@ -40,6 +40,8 @@ var (
 	ErrNotFound = errors.New("idea not found")
 	// ErrLimit is a create in a project that has MaxPerProject ideas.
 	ErrLimit = errors.New("project has all the ideas it can have")
+	// ErrTryRunning is a try that can't begin, since another one runs for its outcome than whoever asks has seen.
+	ErrTryRunning = errors.New("another try runs for the outcome")
 )
 
 // InvalidEventError is an event that no idea can have. Message says what to change, for whoever sent it.

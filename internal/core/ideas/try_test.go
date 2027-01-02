@@ -277,14 +277,34 @@ func TestWhatATryTakes(t *testing.T) {
 	check("when nobody came before", alone.after(back), 130, in(110, 27*5/26.5))
 }
 
-// start begins a try of an idea at a time.
+// start begins a try of an idea at a time, on a page that shows what runs.
 func (l *lab) start(t *testing.T, idea *ideasv1.Idea, at time.Time) *ideasv1.Idea {
 	t.Helper()
-	got, err := l.StartTry(t.Context(), l.project, "", l.person, idea.GetId(), at)
+	got, err := l.press(t, idea, l.shown(t, idea), at)
 	if err != nil || len(got.GetTries()) == 0 {
 		t.Fatalf("start a try of %v: %v, %v", idea, got, err)
 	}
 	return got
+}
+
+// press begins a try of an idea at a time, on a page that shows shown.
+func (l *lab) press(t *testing.T, idea *ideasv1.Idea, shown string, at time.Time) (*ideasv1.Idea, error) {
+	return l.StartTry(t.Context(), l.project, "", l.person, idea.GetId(), shown, at)
+}
+
+// shown is the try that the page shows for an idea's outcome with another idea, and empty when none runs.
+func (l *lab) shown(t *testing.T, idea *ideasv1.Idea) string {
+	t.Helper()
+	ideas, err := l.List(t.Context(), l.project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, other := range ideas {
+		if other.GetId() != idea.GetId() && proto.Equal(other.GetOutcome(), idea.GetOutcome()) && isTried(other) {
+			return other.GetTries()[0].GetId()
+		}
+	}
+	return ""
 }
 
 // stop ends a try of an idea at a time.
@@ -372,7 +392,7 @@ func TestATryByTheProjectsDays(t *testing.T) {
 	l := newLab(t, visitors("v", 33, at(279, 18, 0))...) // at 18:00, 2:00 and 10:00
 	l.exec(t, "update projects set reporting_timezone = 'Asia/Kolkata' where id = $1", l.project)
 	idea := l.create(t, does("invite_sent"), reaches(does("signup")))
-	got, err := l.StartTry(t.Context(), l.project, "Asia/Kolkata", l.person, idea.GetId(), at(289, 18, 40)) // ten past midnight there
+	got, err := l.StartTry(t.Context(), l.project, "Asia/Kolkata", l.person, idea.GetId(), "", at(289, 18, 40)) // ten past midnight there
 	if err != nil || len(got.GetTries()) != 1 {
 		t.Fatalf("StartTry = %v, %v, want the idea with a try", got, err)
 	}
@@ -474,7 +494,7 @@ func TestATryNeedsRoom(t *testing.T) {
 		last = l.create(t, does(fmt.Sprint("event_", i+1)), signup)
 	}
 	l.start(t, own, at(290, 4, 0)) // its own ideas need none
-	if _, err := l.StartTry(t.Context(), l.project, "", l.person, found.GetId(), at(290, 5, 0)); !errors.Is(err, ErrLimit) {
+	if _, err := l.press(t, found, l.shown(t, found), at(290, 5, 0)); !errors.Is(err, ErrLimit) {
 		t.Errorf("StartTry = %v, want ErrLimit", err)
 	}
 	l.wantRuns(t, "what the project tries", own, "15 04:00 until")
@@ -491,7 +511,7 @@ func TestATryNeedsRoom(t *testing.T) {
 func TestATryThatCannotBegin(t *testing.T) {
 	l := invited(t)
 	runs, other := l.create(t, does("search"), comesBack()), l.create(t, does("invite_sent"), comesBack())
-	l.start(t, runs, at(290, 4, 0))
+	shown := l.start(t, runs, at(290, 4, 0)).GetTries()[0].GetId()
 	check := func(what string, err, want error) {
 		t.Helper()
 		if !errors.Is(err, want) {
@@ -503,7 +523,7 @@ func TestATryThatCannotBegin(t *testing.T) {
 		}
 	}
 	begin := func(project string, idea *ideasv1.Idea) error {
-		_, err := l.StartTry(t.Context(), project, "", l.person, idea.GetId(), at(290, 5, 0))
+		_, err := l.StartTry(t.Context(), project, "", l.person, idea.GetId(), shown, at(290, 5, 0))
 		return err
 	}
 	l.asked = nil
@@ -537,10 +557,10 @@ func TestATryThatBeginsIsTold(t *testing.T) {
 			l := invited(t)
 			idea, other := l.create(t, does("invite_sent"), comesBack()), l.create(t, does("search"), comesBack())
 			l.start(t, idea, at(290, 4, 0))
-			l.start(t, other, at(290, 5, 0))
+			shown := l.start(t, other, at(290, 5, 0)).GetTries()[0].GetId()
 			l.before = func() error { l.before = nil; l.exec(t, sql); return nil }
-			if got, err := l.StartTry(t.Context(), l.project, "", l.person, idea.GetId(), at(290, 6, 0)); err == nil {
-				t.Errorf("StartTry = %v, want an error", got)
+			if got, err := l.press(t, idea, shown, at(290, 6, 0)); err == nil || errors.Is(err, ErrTryRunning) {
+				t.Errorf("StartTry = %v, %v, want the error of the read", got, err)
 			}
 			if n := l.count(t, "select count(*) from idea_tries where idea_id = $1 and end_time is null", other.GetId()); n != 1 {
 				t.Error("the other idea isn't tried any more")
@@ -564,17 +584,204 @@ func TestNothingIsReadOnceATryIsStored(t *testing.T) {
 // Two people can press it on two servers at once. There is one try then, and both see it.
 func TestTwoBeginATryAtOnce(t *testing.T) {
 	l := invited(t)
-	idea := l.create(t, does("invite_sent"), reaches(does("signup")))
+	signup := reaches(does("signup"))
+	idea, other := l.create(t, does("invite_sent"), signup), l.create(t, does("search"), signup)
+	shown := l.start(t, other, at(290, 3, 0)).GetTries()[0].GetId()
 	elsewhere := NewService(l.pg, l.real, l.goals)
 	l.before = func() error {
 		l.before = nil
-		_, err := elsewhere.StartTry(t.Context(), l.project, "", l.person, idea.GetId(), at(290, 4, 1))
+		_, err := elsewhere.StartTry(t.Context(), l.project, "", l.person, idea.GetId(), shown, at(290, 4, 1))
 		return err
 	}
-	got := l.start(t, idea, at(290, 4, 0))
+	got, err := l.press(t, idea, shown, at(290, 4, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
 	l.wantRuns(t, "after both", idea, "15 04:01 until")
+	l.wantRuns(t, "what both wanted to end", other, "15 03:00 until 15 04:01")
 	if !proto.Equal(got, l.whole(t, idea)) {
 		t.Errorf("the slower one gets %v, want the try that runs", got)
+	}
+}
+
+// A page can be older than what a colleague has begun since. Whoever presses there agreed to end what it shows and nothing else, so
+// nothing begins and nothing ends. They hear that before pug counts anybody.
+func TestATryEndsOnlyWhatThePageShows(t *testing.T) {
+	l := newLab(t)
+	signup := reaches(does("signup"))
+	idea, other := l.create(t, does("invite_sent"), signup), l.create(t, does("search"), signup)
+	elsewhere := l.start(t, l.create(t, does("search"), comesBack()), at(290, 1, 0)).GetTries()[0].GetId()
+	refused := func(what, shown string, runs ...string) {
+		t.Helper()
+		l.asked = nil
+		if got, err := l.press(t, idea, shown, at(290, 5, 0)); !errors.Is(err, ErrTryRunning) || len(l.asked) != 0 {
+			t.Errorf("on a page that shows %s: StartTry = %v, %v after the queries %q, want ErrTryRunning and none", what, got, err, l.asked)
+		}
+		l.wantRuns(t, "on a page that shows "+what, idea)
+		l.wantRuns(t, "what runs then", other, runs...)
+	}
+	logs := logged(t)
+	first := l.start(t, other, at(290, 2, 0)).GetTries()[0].GetId()
+	refused("nothing", "", "15 02:00 until")
+	l.stop(t, other, first, at(290, 3, 0))
+	second := l.start(t, other, at(290, 4, 0)).GetTries()[0].GetId()
+	refused("one that has ended", first, "15 04:00 until", "15 02:00 until 15 03:00")
+	refused("one for another outcome", elsewhere, "15 04:00 until", "15 02:00 until 15 03:00")
+	if logs.Len() != 0 {
+		t.Errorf("pug logs %s, want nothing, since nothing has failed", logs)
+	}
+
+	if _, err := l.press(t, idea, second, at(290, 6, 0)); err != nil {
+		t.Fatalf("on a page that shows what runs: %v", err)
+	}
+	l.wantRuns(t, "on a page that shows what runs", idea, "15 06:00 until")
+	l.wantRuns(t, "what ran before", other, "15 04:00 until 15 06:00", "15 02:00 until 15 03:00")
+}
+
+// When nothing else runs for the outcome, nothing has to end, whatever the page still shows.
+func TestATryWhenNothingElseRuns(t *testing.T) {
+	l := newLab(t)
+	signup := reaches(does("signup"))
+	idea, other, back := l.create(t, does("invite_sent"), signup), l.create(t, does("search"), signup), l.create(t, does("search"), comesBack())
+	ended := l.start(t, other, at(290, 1, 0)).GetTries()[0].GetId()
+	elsewhere := l.start(t, back, at(290, 1, 0)).GetTries()[0].GetId()
+	l.stop(t, other, ended, at(290, 2, 0))
+	for i, shown := range []string{ended, elsewhere, ""} {
+		began, err := l.press(t, idea, shown, at(290, 3+i, 0))
+		if err != nil || !isTried(began) {
+			t.Fatalf("on a page that shows %q: StartTry = %v, %v, want the idea with a try", shown, began, err)
+		}
+		// It is being tried now, so another press changes nothing and is no error either.
+		l.asked = nil
+		for _, shown := range []string{ended, elsewhere, ""} {
+			if got, err := l.press(t, idea, shown, at(290, 3+i, 10)); err != nil || !proto.Equal(got, began) || len(l.asked) != 0 {
+				t.Errorf("pressed again on a page that shows %q: StartTry = %v, %v after the queries %q, want %v and none", shown, got, err, l.asked, began)
+			}
+		}
+		l.stop(t, idea, began.GetTries()[0].GetId(), at(290, 3+i, 20))
+	}
+	runs := l.start(t, other, at(290, 6, 0)).GetTries()[0].GetId()
+	l.before = func() error { l.before = nil; l.stop(t, other, runs, at(290, 7, 1)); return nil }
+	if _, err := l.press(t, idea, runs, at(290, 7, 0)); err != nil {
+		t.Errorf("when a colleague stops the other one while pug counts: %v", err)
+	}
+	l.wantRuns(t, "once nothing else ran", idea, "15 07:00 until", "15 05:00 until 15 05:20", "15 04:00 until 15 04:20", "15 03:00 until 15 03:20")
+	l.wantRuns(t, "what a colleague stopped", other, "15 06:00 until 15 07:01", "15 01:00 until 15 02:00")
+	l.wantRuns(t, "the one for another outcome", back, "15 01:00 until")
+}
+
+// Pug counts for up to a minute, and a colleague can begin something else meanwhile. That goes on then, whoever pressed first hears of
+// it, and what pug found stays what pug found.
+func TestSomebodyBeginsAnotherTryMeanwhile(t *testing.T) {
+	for name, ran := range map[string][]string{"while nothing runs": nil, "in place of what runs": {"15 04:00 until 15 05:01"}} {
+		t.Run(name, func(t *testing.T) {
+			l := invited(t)
+			signup := reaches(does("signup"))
+			l.goal(t, "Sign up", "signup")
+			l.searches(t, lastNight, signup)
+			found := l.whole(t, find(t, l.searched(t, signup), "invite_sent"))
+			other, third := l.create(t, does("search"), signup), l.create(t, does("tour_taken"), signup)
+			if ran != nil {
+				l.start(t, other, at(290, 4, 0))
+			}
+			shown := l.shown(t, found)
+			l.before = func() error { l.before = nil; l.start(t, third, at(290, 5, 1)); return nil }
+			if got, err := l.press(t, found, shown, at(290, 5, 0)); !errors.Is(err, ErrTryRunning) {
+				t.Errorf("StartTry = %v, %v, want ErrTryRunning", got, err)
+			}
+			l.wantRuns(t, "what the colleague began", third, "15 05:01 until")
+			l.wantRuns(t, "what ran before", other, ran...)
+			if got := l.whole(t, found); !proto.Equal(got, found) {
+				t.Errorf("what pug found is %v, want still %v", got, found)
+			}
+			if n := l.count(t, "select count(*) from ideas where id = $1 and found and created_by is null", found.GetId()); n != 1 {
+				t.Error("it has become the project's idea")
+			}
+		})
+	}
+}
+
+// Two people can press two ideas on two servers at once, when both their pages show nothing. Who comes second waits until the first
+// one's is stored, and hears of it.
+func TestTwoBeginTwoTriesAtOnce(t *testing.T) {
+	l := invited(t)
+	signup := reaches(does("signup"))
+	first, second := l.create(t, does("search"), signup), l.create(t, does("invite_sent"), signup)
+	tx, err := l.pg.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+	// Who begins one locks its idea, and has to wait for that here.
+	if _, err := tx.Exec(t.Context(), "select 1 from ideas where id = $1 for update", first.GetId()); err != nil {
+		t.Fatal(err)
+	}
+	elsewhere := NewService(l.pg, l.real, l.goals)
+	one, two := make(chan error, 1), make(chan error, 1)
+	go func() {
+		_, err := l.press(t, first, "", at(290, 4, 0))
+		one <- err
+	}()
+	waits(t, l.store, 1, one)
+	go func() {
+		_, err := elsewhere.StartTry(t.Context(), l.project, "", l.person, second.GetId(), "", at(290, 4, 1))
+		two <- err
+	}()
+	waits(t, l.store, 2, two)
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-one; err != nil {
+		t.Errorf("the first one gets %v", err)
+	}
+	if err := <-two; !errors.Is(err, ErrTryRunning) {
+		t.Errorf("the second one gets %v, want ErrTryRunning", err)
+	}
+	l.wantRuns(t, "the first one's", first, "15 04:00 until")
+	l.wantRuns(t, "the second one's", second)
+}
+
+// Whoever presses the same button on the same server shares what pug counts, but not with somebody whose page shows something else.
+func TestTwoPagesThatDoNotShowTheSame(t *testing.T) {
+	l := invited(t)
+	signup := reaches(does("signup"))
+	idea, other := l.create(t, does("invite_sent"), signup), l.create(t, does("search"), signup)
+	l.start(t, other, at(290, 4, 0))
+	l.before = func() error {
+		l.before = nil
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second) // or it would wait for the one that waits for it
+		defer cancel()
+		if got, err := l.StartTry(ctx, l.project, "", l.person, idea.GetId(), "", at(290, 5, 1)); !errors.Is(err, ErrTryRunning) {
+			t.Errorf("on the page that shows nothing: StartTry = %v, %v, want ErrTryRunning", got, err)
+		}
+		return nil
+	}
+	l.start(t, idea, at(290, 5, 0))
+	l.wantRuns(t, "on the page that shows what runs", idea, "15 05:00 until")
+}
+
+// A colleague can begin and stop a try of the same idea while pug still counts for somebody who pressed before. The one that runs isn't
+// the newest then, and another press still changes nothing.
+func TestTheTryThatRunsIsNotTheNewest(t *testing.T) {
+	l := invited(t)
+	signup := reaches(does("signup"))
+	idea, other := l.create(t, does("invite_sent"), signup), l.create(t, does("search"), signup)
+	shown := l.start(t, other, at(290, 3, 0)).GetTries()[0].GetId()
+	l.before = func() error {
+		l.before = nil
+		l.stop(t, other, shown, at(290, 4, 1))
+		newer := l.start(t, idea, at(290, 4, 2)).GetTries()[0].GetId()
+		l.stop(t, idea, newer, at(290, 4, 3))
+		return nil
+	}
+	began, err := l.press(t, idea, shown, at(290, 4, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.wantRuns(t, "after both", idea, "15 04:02 until 15 04:03", "15 04:00 until")
+	l.asked = nil
+	if got, err := l.press(t, idea, "", at(290, 5, 0)); err != nil || !proto.Equal(got, began) || len(l.asked) != 0 {
+		t.Errorf("pressed again: StartTry = %v, %v after the queries %q, want %v and none", got, err, l.asked, began)
 	}
 }
 
@@ -748,7 +955,7 @@ func TestDeletingWhatSomebodyBeginsToTry(t *testing.T) {
 			l := invited(t)
 			signup := reaches(does("signup"))
 			idea, other := l.create(t, does("invite_sent"), signup), l.create(t, does("search"), signup)
-			l.start(t, other, at(290, 4, 0))
+			shown := l.start(t, other, at(290, 4, 0)).GetTries()[0].GetId()
 			tx, err := l.pg.Begin(t.Context())
 			if err != nil {
 				t.Fatal(err)
@@ -760,7 +967,7 @@ func TestDeletingWhatSomebodyBeginsToTry(t *testing.T) {
 			}
 			began, deleted := make(chan error, 1), make(chan error, 1)
 			go func() {
-				_, err := l.StartTry(t.Context(), l.project, "", l.person, idea.GetId(), at(290, 5, 0))
+				_, err := l.press(t, idea, shown, at(290, 5, 0))
 				began <- err
 			}()
 			waits(t, l.store, 1, began)
@@ -796,7 +1003,7 @@ func TestTryingWhatSomebodyDeletes(t *testing.T) {
 	}
 	began := make(chan error, 1)
 	go func() {
-		_, err := l.StartTry(t.Context(), l.project, "", l.person, idea.GetId(), at(290, 4, 0))
+		_, err := l.press(t, idea, "", at(290, 4, 0))
 		began <- err
 	}()
 	waits(t, l.store, 1, began)
@@ -1164,7 +1371,7 @@ func TestTryPassLooksOnceADay(t *testing.T) {
 	for name, zone := range map[string]string{"India": "Asia/Kolkata", "California": "America/Los_Angeles", "no zone": ""} {
 		id := l.live(t, zone)
 		names[id] = name
-		if _, err := l.StartTry(t.Context(), id, zone, l.person, l.createIn(t, id, does("invite_sent"), reaches(does("signup"))).GetId(), at(290, 12, 0)); err != nil {
+		if _, err := l.StartTry(t.Context(), id, zone, l.person, l.createIn(t, id, does("invite_sent"), reaches(does("signup"))).GetId(), "", at(290, 12, 0)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1195,7 +1402,7 @@ func twoTries(t *testing.T) (l *lab, first, second *ideasv1.Idea) {
 	l, first, second = twoIdeas(t)
 	for i, idea := range []*ideasv1.Idea{first, second} {
 		project := []string{l.project, l.other}[i]
-		if _, err := l.StartTry(t.Context(), project, "", l.person, idea.GetId(), at(289, 10+i, 0)); err != nil {
+		if _, err := l.StartTry(t.Context(), project, "", l.person, idea.GetId(), "", at(289, 10+i, 0)); err != nil {
 			t.Fatal(err)
 		}
 		insert(t, l.ch, project, visitors("x", 1, at(289, 13, 0)))

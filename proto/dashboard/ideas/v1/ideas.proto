@@ -42,8 +42,9 @@ service IdeasService {
   rpc Test(TestRequest) returns (TestResponse);
   // StartTry notes that the project tries to get more people to do what an idea says, from now on, such as with a hint on the
   // first page. Something that pug tried by itself becomes the project's own idea by that, as with Create, and it gets
-  // IDEA_LIMIT_REACHED like Create. The try that runs for the same outcome ends. While the idea is being tried already, nothing
-  // changes. It counts who did it lately, so it can take most of a minute, and fails with the reasons of an insight query. Then
+  // IDEA_LIMIT_REACHED like Create. While the idea is being tried already, nothing changes. Otherwise the try that runs for the
+  // same outcome ends, and replaced_try_id has to name it: when another one runs, StartTry gets ABORTED with IDEA_TRY_RUNNING. It
+  // counts who did it lately, so it can take most of a minute, and fails with the reasons of an insight query. When it fails,
   // nothing has begun and nothing has ended.
   rpc StartTry(StartTryRequest) returns (StartTryResponse);
   // StopTry ends a try of an idea. What it said so far stays with the idea. When that one has ended already, nothing changes, also
@@ -147,6 +148,9 @@ export message StartTryRequest {
     required: true
     string: {pattern: "^[0-9a-v]{20}$"}
   }];
+  // The Try.id of what the caller has seen running for the same outcome with another idea, which ends with this. Empty when
+  // nothing was. When it has ended by now and nothing else runs, the new one begins all the same.
+  string replaced_try_id = 2 [(buf.validate.field).string.pattern = "^$|^[0-9a-v]{20}$"];
 }
 
 export message StartTryResponse {

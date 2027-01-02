@@ -71,6 +71,13 @@ select * from idea_tries
 where project_id = @project_id and idea_id = any(@idea_ids::text[])
 order by start_time desc, id desc;
 
+-- name: GetOtherTry :one
+-- The try that runs for the same outcome as one of the project's ideas, or as something that pug tried, with another idea. There is
+-- one at most.
+select t.id, t.idea_id from idea_tries t
+join ideas i on i.project_id = t.project_id and i.outcome_key = t.outcome_key
+where i.project_id = @project_id and i.id = @id and t.idea_id <> i.id and t.end_time is null;
+
 -- name: ListOpenTries :many
 -- The tries of live projects that run and have no result yet, each with its idea and its project's time zone, the longest unseen
 -- first.

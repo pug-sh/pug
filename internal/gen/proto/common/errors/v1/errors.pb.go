@@ -453,6 +453,9 @@ const (
 	// The idea's event or its outcome's can't be stored, or both are the same
 	// event. The message says what to change. Connect code is INVALID_ARGUMENT.
 	ErrorReason_ERROR_REASON_IDEA_EVENT_INVALID ErrorReason = 135
+	// Another try runs for the outcome than the one that the request names, and only
+	// one runs at a time. Nothing has begun or ended. Connect code is ABORTED.
+	ErrorReason_ERROR_REASON_IDEA_TRY_RUNNING ErrorReason = 159
 	// Alert emails.
 	// The server doesn't send that kind of alert email, so it wasn't turned on.
 	// Connect code is FAILED_PRECONDITION.
@@ -650,6 +653,7 @@ var (
 		133: "ERROR_REASON_IDEA_NOT_FOUND",
 		134: "ERROR_REASON_IDEA_LIMIT_REACHED",
 		135: "ERROR_REASON_IDEA_EVENT_INVALID",
+		159: "ERROR_REASON_IDEA_TRY_RUNNING",
 		131: "ERROR_REASON_ALERT_KIND_NOT_SENT",
 		132: "ERROR_REASON_EMAIL_NOT_VERIFIED",
 		117: "ERROR_REASON_FINDING_TOO_LARGE",
@@ -811,6 +815,7 @@ var (
 		"ERROR_REASON_IDEA_NOT_FOUND":                        133,
 		"ERROR_REASON_IDEA_LIMIT_REACHED":                    134,
 		"ERROR_REASON_IDEA_EVENT_INVALID":                    135,
+		"ERROR_REASON_IDEA_TRY_RUNNING":                      159,
 		"ERROR_REASON_ALERT_KIND_NOT_SENT":                   131,
 		"ERROR_REASON_EMAIL_NOT_VERIFIED":                    132,
 		"ERROR_REASON_FINDING_TOO_LARGE":                     117,
@@ -853,7 +858,7 @@ var File_common_errors_v1_errors_proto protoreflect.FileDescriptor
 
 const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"\n" +
-	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\xb81\n" +
+	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\xdc1\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14ERROR_REASON_UNKNOWN\x10\x01\x12\x19\n" +
@@ -1001,7 +1006,8 @@ const file_common_errors_v1_errors_proto_rawDesc = "" +
 	" ERROR_REASON_SAVED_EVENT_DELETED\x10\x99\x01\x12 \n" +
 	"\x1bERROR_REASON_IDEA_NOT_FOUND\x10\x85\x01\x12$\n" +
 	"\x1fERROR_REASON_IDEA_LIMIT_REACHED\x10\x86\x01\x12$\n" +
-	"\x1fERROR_REASON_IDEA_EVENT_INVALID\x10\x87\x01\x12%\n" +
+	"\x1fERROR_REASON_IDEA_EVENT_INVALID\x10\x87\x01\x12\"\n" +
+	"\x1dERROR_REASON_IDEA_TRY_RUNNING\x10\x9f\x01\x12%\n" +
 	" ERROR_REASON_ALERT_KIND_NOT_SENT\x10\x83\x01\x12$\n" +
 	"\x1fERROR_REASON_EMAIL_NOT_VERIFIED\x10\x84\x01\x12\"\n" +
 	"\x1eERROR_REASON_FINDING_TOO_LARGE\x10u\x12'\n" +

@@ -110,30 +110,6 @@ func (q *Queries) DeleteIdea(ctx context.Context, arg DeleteIdeaParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
-const endOtherTry = `-- name: EndOtherTry :exec
-update idea_tries
-set end_time = greatest($1::timestamptz, start_time)
-where project_id = $2 and outcome_key = $3 and idea_id <> $4 and end_time is null
-`
-
-type EndOtherTryParams struct {
-	EndTime    pgtype.Timestamptz
-	ProjectID  string
-	OutcomeKey []byte
-	IdeaID     string
-}
-
-// Ends the try that runs for an outcome, unless it is this idea's.
-func (q *Queries) EndOtherTry(ctx context.Context, arg EndOtherTryParams) error {
-	_, err := q.db.Exec(ctx, endOtherTry,
-		arg.EndTime,
-		arg.ProjectID,
-		arg.OutcomeKey,
-		arg.IdeaID,
-	)
-	return err
-}
-
 const endTry = `-- name: EndTry :exec
 update idea_tries
 set end_time = greatest($1::timestamptz, start_time)

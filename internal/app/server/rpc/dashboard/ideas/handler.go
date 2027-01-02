@@ -149,7 +149,8 @@ func (s *Server) StartTry(ctx context.Context, req *connect.Request[ideasv1.Star
 	}
 	ctx, cancel := context.WithTimeout(ctx, testTimeout)
 	defer cancel()
-	idea, err := s.service.StartTry(ctx, principal.Project.ID, principal.Project.ReportingTimezone, caller.Customer.ID, req.Msg.GetId(), time.Now())
+	idea, err := s.service.StartTry(ctx, principal.Project.ID, principal.Project.ReportingTimezone, caller.Customer.ID,
+		req.Msg.GetId(), req.Msg.GetReplacedTryId(), time.Now())
 	if err != nil {
 		return nil, ideaError(err)
 	}
@@ -190,6 +191,8 @@ func ideaError(err error) error {
 	switch {
 	case errors.Is(err, coreideas.ErrNotFound):
 		return apperr.NotFound(apperr.ReasonIdeaNotFound, "This project has no such idea.")
+	case errors.Is(err, coreideas.ErrTryRunning):
+		return apperr.Aborted(apperr.ReasonIdeaTryRunning, "This project is already trying another idea for this outcome. Load the page again to see it.")
 	case errors.Is(err, coreideas.ErrLimit):
 		return apperr.FailedPrecondition(apperr.ReasonIdeaLimitReached, fmt.Sprintf(
 			"This project already has %d ideas, the most it can have. Delete one to make room.", coreideas.MaxPerProject))

@@ -495,3 +495,22 @@ func TestATry(t *testing.T) {
 		t.Errorf("StopTry = %v, want the idea with a try that has just ended", stopped)
 	}
 }
+
+// A colleague has begun to try something else since the page was opened. Whoever presses there hears of it, and can then say that it ends.
+func TestATryThatThePageDoesNotShow(t *testing.T) {
+	o := open(t)
+	id, other := o.create(t, "invite_sent"), o.create(t, "search")
+	started, err := ask(t, o, "member", o.client.StartTry, ideasv1.StartTryRequest_builder{Id: &other}.Build())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = ask(t, o, "member", o.client.StartTry, ideasv1.StartTryRequest_builder{Id: &id}.Build())
+	wantRefusal(t, "a try beside another one", err, connect.CodeAborted, "IDEA_TRY_RUNNING",
+		"This project is already trying another idea for this outcome. Load the page again to see it.")
+	got, err := ask(t, o, "member", o.client.StartTry, ideasv1.StartTryRequest_builder{
+		Id: &id, ReplacedTryId: new(started.GetIdea().GetTries()[0].GetId()),
+	}.Build())
+	if err != nil || len(got.GetIdea().GetTries()) != 1 {
+		t.Errorf("StartTry = %v, %v, want the idea with a try in place of the other one's", got, err)
+	}
+}

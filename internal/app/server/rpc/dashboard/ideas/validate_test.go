@@ -102,6 +102,20 @@ func TestRequestRules(t *testing.T) {
 	if err := protovalidate.Validate(ideasv1.StopTryRequest_builder{Id: &id}.Build()); err == nil {
 		t.Error("the end of a try that isn't named is valid, want it refused")
 	}
+	for _, c := range []struct {
+		replaced string
+		ok       bool
+	}{
+		{id, true},
+		{"", true}, // nothing else runs
+		{id[1:], false},
+		{id + "0", false},
+		{strings.Repeat("A", 20), false},
+	} {
+		if err := protovalidate.Validate(ideasv1.StartTryRequest_builder{Id: &id, ReplacedTryId: &c.replaced}.Build()); (err == nil) != c.ok {
+			t.Errorf("a try in place of %q: %v, want valid = %t", c.replaced, err, c.ok)
+		}
+	}
 
 	for _, c := range []struct {
 		what    string
