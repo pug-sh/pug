@@ -90,6 +90,8 @@ var appRPCs = map[string]reach{
 	"/dashboard.ideas.v1.IdeasService/List":         partly("list_ideas", "read an idea's months, systems and first sight"),
 	"/dashboard.ideas.v1.IdeasService/ListJourneys": later("show a few people who came back or reached a goal, with what they did before"),
 	"/dashboard.ideas.v1.IdeasService/ListSearches": later("list what pug tried by itself, with what it found out"),
+	"/dashboard.ideas.v1.IdeasService/StartTry":     later("note that the project tries to get more people to do what an idea says"),
+	"/dashboard.ideas.v1.IdeasService/StopTry":      later("end a try of an idea"),
 	"/dashboard.ideas.v1.IdeasService/Test":         later("test an idea"),
 	"/dashboard.ideas.v1.IdeasService/Update":       later("rename an idea"),
 

@@ -25,10 +25,16 @@ where project_id = @project_id and id = @id and delete_time is null
 returning *;
 
 -- name: DeleteIdea :execrows
--- A filter can name a person, and so can a name, so nothing of what the idea said stays.
+-- A filter can name a person, and so can a name, so nothing of what the idea said stays. Its tries hold only numbers, and the
+-- one that runs ends.
+with tried as (
+  update idea_tries
+  set end_time = now()
+  where idea_tries.project_id = @project_id and idea_id = @id and end_time is null
+)
 update ideas
 set delete_time = now(), display_name = '', event = null, outcome = null
-where project_id = @project_id and id = @id and delete_time is null;
+where ideas.project_id = @project_id and ideas.id = @id and delete_time is null;
 
 -- name: SaveIdeaTest :one
 -- Stores the test that follows the one of last_test_time, which is unset when it is the first. No row comes back when the
@@ -108,3 +114,36 @@ update ideas
 set event = null, outcome = null
 where ideas.project_id = @project_id and ideas.outcome_key = @outcome_key and not ideas.found and ideas.search_time < @tried_before
   and ideas.delete_time is not null and ideas.event is not null;
+
+-- name: EndOtherTry :exec
+-- Ends the try that runs for an outcome, unless it is this idea's.
+update idea_tries
+set end_time = @end_time
+where project_id = @project_id and outcome_key = @outcome_key and idea_id <> @idea_id and end_time is null;
+
+-- name: StartTry :exec
+-- Nothing changes while one runs, which is this idea's then: somebody else has just begun it.
+insert into idea_tries (id, project_id, idea_id, outcome_key, state, start_time, look_time)
+values (@id, @project_id, @idea_id, @outcome_key, @state, @start_time, @start_time)
+on conflict (project_id, outcome_key) where end_time is null do nothing;
+
+-- name: StopTry :exec
+update idea_tries
+set end_time = @end_time
+where project_id = @project_id and idea_id = @idea_id and end_time is null;
+
+-- name: MarkTryLooked :execrows
+-- The nightly job marks a try before it looks at it, so it does so once a day, whether that works or not. No row means that this
+-- one has no turn any more: it has ended, another run has looked at it since the project's midnight, or the project was deleted
+-- or has got another time zone.
+update idea_tries
+set look_time = @look_time
+where idea_tries.id = @id and end_time is null and look_time < @midnight
+  and exists (select 1 from projects p
+    where p.id = idea_tries.project_id and p.deletion_time is null and p.reporting_timezone = @reporting_timezone);
+
+-- name: SaveTry :exec
+-- What a night says of a try. One that has ended meanwhile, or that another run has looked at, stays as it is.
+update idea_tries
+set state = @state
+where id = @id and end_time is null and look_time = @look_time;

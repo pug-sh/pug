@@ -40,6 +40,14 @@ service IdeasService {
   // Test tests an idea now and stores what it found. It can take most of a minute, and fails with the reasons of an
   // insight query, such as QUERY_TOO_SLOW. The idea then keeps the test it had, and can be tested again.
   rpc Test(TestRequest) returns (TestResponse);
+  // StartTry notes that the project tries to get more people to do what an idea says, from now on, such as with a hint on the
+  // first page. Something that pug tried by itself becomes the project's own idea by that, as with Create, and it gets
+  // IDEA_LIMIT_REACHED like Create. The try that runs for the same outcome ends. While the idea is being tried already, nothing
+  // changes. It counts who did it lately, so it can take most of a minute, and fails with the reasons of an insight query. Then
+  // nothing has begun and nothing has ended.
+  rpc StartTry(StartTryRequest) returns (StartTryResponse);
+  // StopTry ends the try of an idea that runs. What it said so far stays with the idea. When none runs, nothing changes.
+  rpc StopTry(StopTryRequest) returns (StopTryResponse);
   // ListJourneys returns a few people who got to an outcome, each with what they did on the way there, for a project that
   // has too few people for a test. Whoever got there last comes first, so the team itself, a young project's first
   // visitors, comes at the end. Those who did nothing worth telling come after everybody else. When the outcome is coming
@@ -59,6 +67,9 @@ export message ListResponse {
   // count, so this is unset or days old when nobody runs the job, and also when every run fails. Ideas are then tested only
   // when somebody asks.
   google.protobuf.Timestamp nightly_test_time = 2;
+  // Whether this server knows StartTry and StopTry. An older one leaves it out, and the app then shows no button for them. It says
+  // nothing about what the caller may do.
+  bool supports_tries = 3;
 }
 
 export message CreateRequest {
@@ -127,6 +138,30 @@ export message TestRequest {
 
 export message TestResponse {
   // The idea with its new test.
+  Idea idea = 1;
+}
+
+export message StartTryRequest {
+  string id = 1 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9a-v]{20}$"}
+  }];
+}
+
+export message StartTryResponse {
+  // The idea with its new try.
+  Idea idea = 1;
+}
+
+export message StopTryRequest {
+  string id = 1 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9a-v]{20}$"}
+  }];
+}
+
+export message StopTryResponse {
+  // The idea with the try that has ended.
   Idea idea = 1;
 }
 
@@ -266,6 +301,9 @@ export message Idea {
   string outcome_goal_id = 7;
   // Its last test. Unset until one has run.
   IdeaTest test = 8;
+  // The project's tries to get more people to do it, the newest first. The one that runs has no end_time. At most one runs for
+  // an outcome.
+  repeated Try tries = 9;
   // The project's goals that half or more of those who reached them had done this before, as opening a product before buying
   // one. A goal needs that, whatever it says of this outcome. It comes from the goals' searches, so a new goal is missing until
   // it has had its first one.
@@ -455,4 +493,50 @@ export message SystemComparison {
   // What the test says about this system alone: VERDICT_HOLDS_UP, VERDICT_NO_DIFFERENCE, VERDICT_OTHER_WAY,
   // VERDICT_CANNOT_TELL or VERDICT_NEEDS_MORE_PEOPLE.
   Verdict verdict = 2;
+}
+
+// A try to get more people to do what an idea says. Pug looks at it every night until it has a result, or somebody ends it.
+export message Try {
+  google.protobuf.Timestamp start_time = 1;
+  // When somebody ended it or began another one for the same outcome. Unset while it runs.
+  google.protobuf.Timestamp end_time = 2;
+  // Who came in the four weeks before the day on which it began.
+  TryCount before = 3;
+  // Who came since it began.
+  TryCount since = 4;
+  // More people do it than before: clearly so and by a quarter or more, beside people on the same system and from the same
+  // source. It takes a week at least. Then it stays until no more of them do it than before.
+  bool more_do_it = 5;
+  // What a test says of those who came since it began, of them alone. It is worked out anew every night.
+  // VERDICT_NEEDS_MORE_PEOPLE at first.
+  Verdict verdict = 6;
+  // The numbers behind the verdict, without months, thirds and systems. While the verdict is VERDICT_NEEDS_MORE_PEOPLE,
+  // needed_count is how many have to do it until an answer is about as likely as not, and expected_time is about when they will
+  // have, as soon as the try begins. needed_count is unset when pug can't say, and expected_time also when that is more than a
+  // year after the start. While the verdict would end the try but hasn't been there for two weeks yet, expected_time is when it
+  // will have been, and needed_count is unset.
+  Comparison comparison = 7;
+  // What came of it. Unset while that is open. Once it is set, nothing but end_time changes any more.
+  TryResult result = 8;
+}
+
+// Who came in a part of a try's time and has had their chance to do it: new people whose first day is over when the outcome is
+// coming back, and visits when it is an event.
+export message TryCount {
+  int64 arrival_count = 1;
+  // How many of them did it.
+  int64 did_count = 2;
+}
+
+// What came of a try.
+export enum TryResult {
+  TRY_RESULT_UNSPECIFIED = 0;
+  // More people do it, and those who do reach the outcome more often than others like them. A try in which no more people do it
+  // doesn't end that way, since nobody was brought to it.
+  TRY_RESULT_WORKS = 1;
+  // Those who do it don't reach the outcome more often than others like them, and pug has said so for two weeks.
+  TRY_RESULT_DID_NOT_HELP = 2;
+  // Pug can't tell, and more people won't help: for two weeks it has said VERDICT_CANNOT_TELL, or VERDICT_ALMOST_EVERYBODY,
+  // which leaves nobody to compare with. Or a year is over.
+  TRY_RESULT_CANNOT_TELL = 3;
 }

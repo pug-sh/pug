@@ -28,6 +28,7 @@ var tableOwners = map[string]string{
 	"billing_product_prices":       "internal/core/billing/meter",
 	"endpoints":                    "internal/core/endpoints",
 	"idea_searches":                "internal/core/ideas",
+	"idea_tries":                   "internal/core/ideas",
 	"ideas":                        "internal/core/ideas",
 	"release_sites":                "internal/core/releases",
 	"releases":                     "internal/core/releases",

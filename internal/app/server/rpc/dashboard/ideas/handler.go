@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	// testTimeout is how long Test has. The app waits a minute, and what was found by then is still stored.
+	// testTimeout is how long Test and StartTry have. The app waits a minute, and what was found by then is still stored.
 	testTimeout = 55 * time.Second
 	// searchingFor is how long after its last search the job still counts as one that searches. It does so every hour.
 	searchingFor = 48 * time.Hour
@@ -49,7 +49,7 @@ func (s *Server) List(ctx context.Context, _ *connect.Request[ideasv1.ListReques
 	if err != nil {
 		return nil, ideaError(err)
 	}
-	resp := ideasv1.ListResponse_builder{Ideas: ideas}.Build()
+	resp := ideasv1.ListResponse_builder{Ideas: ideas, SupportsTries: new(true)}.Build()
 	if !tested.IsZero() {
 		resp.SetNightlyTestTime(timestamppb.New(tested))
 	}
@@ -136,6 +136,36 @@ func (s *Server) Test(ctx context.Context, req *connect.Request[ideasv1.TestRequ
 		return nil, ideaError(err)
 	}
 	return connect.NewResponse(ideasv1.TestResponse_builder{Idea: idea}.Build()), nil
+}
+
+func (s *Server) StartTry(ctx context.Context, req *connect.Request[ideasv1.StartTryRequest]) (*connect.Response[ideasv1.StartTryResponse], error) {
+	principal, err := rpc.MustGetPrincipalWithProject(ctx)
+	if err != nil {
+		return nil, err
+	}
+	caller, err := rpc.MustGetPrincipalWithCustomer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, testTimeout)
+	defer cancel()
+	idea, err := s.service.StartTry(ctx, principal.Project.ID, principal.Project.ReportingTimezone, caller.Customer.ID, req.Msg.GetId(), time.Now())
+	if err != nil {
+		return nil, ideaError(err)
+	}
+	return connect.NewResponse(ideasv1.StartTryResponse_builder{Idea: idea}.Build()), nil
+}
+
+func (s *Server) StopTry(ctx context.Context, req *connect.Request[ideasv1.StopTryRequest]) (*connect.Response[ideasv1.StopTryResponse], error) {
+	principal, err := rpc.MustGetPrincipalWithProject(ctx)
+	if err != nil {
+		return nil, err
+	}
+	idea, err := s.service.StopTry(ctx, principal.Project.ID, req.Msg.GetId(), time.Now())
+	if err != nil {
+		return nil, ideaError(err)
+	}
+	return connect.NewResponse(ideasv1.StopTryResponse_builder{Idea: idea}.Build()), nil
 }
 
 func (s *Server) ListJourneys(ctx context.Context, req *connect.Request[ideasv1.ListJourneysRequest]) (*connect.Response[ideasv1.ListJourneysResponse], error) {

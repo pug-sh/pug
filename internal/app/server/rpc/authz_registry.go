@@ -102,6 +102,8 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/dashboard.ideas.v1.IdeasService/Update":       authzspec.ProjGated(authz.ResourceIdea, authz.ActionUpdate),
 	"/dashboard.ideas.v1.IdeasService/Delete":       authzspec.ProjGated(authz.ResourceIdea, authz.ActionDelete),
 	"/dashboard.ideas.v1.IdeasService/Test":         authzspec.ProjGated(authz.ResourceIdea, authz.ActionUpdate, "it stores what it finds, and reads up to a year"),
+	"/dashboard.ideas.v1.IdeasService/StartTry":     authzspec.ProjGated(authz.ResourceIdea, authz.ActionUpdate, "it can take up what pug found, and reads the last 90 days"),
+	"/dashboard.ideas.v1.IdeasService/StopTry":      authzspec.ProjGated(authz.ResourceIdea, authz.ActionUpdate),
 	"/dashboard.ideas.v1.IdeasService/ListJourneys": authzspec.ProjGatedByBoth(authz.ResourceIdea, authz.ActionRead,
 		authz.ResourceProfile, authz.ActionRead, "it names people"),
 

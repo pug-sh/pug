@@ -1,0 +1,423 @@
+package ideas
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math"
+	"time"
+
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/jackc/pgx/v5"
+	"github.com/rs/xid"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	"github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/deps/postgres"
+	ideasv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
+)
+
+const (
+	// beforeTry is how long before a try those came whom pug sets beside those who came since.
+	beforeTry = 28 * day
+	// soonest is how long a try runs before pug says that more people do it. Weekends are in any week, and a day says little.
+	soonest = 7 * day
+	// nightsUntilSure is on how many nights in a row pug has to say that a try doesn't help, or that it can't tell, until that
+	// ends it. If the first such night did, pug would give up on 1 in 10 of what does help.
+	nightsUntilSure = 14
+	// mostSources is how many systems, each with a source, a try looks at: those from where most people came before. Where there
+	// are more, somebody makes them up.
+	mostSources = 1000
+)
+
+// StartTry notes that the project tries to get more people to do what an idea says, from now on. Something that pug tried by
+// itself becomes the project's idea, written down by customerID. The try that runs for the same outcome ends. While the idea is
+// being tried already, nothing changes. It returns ErrNotFound when there is no such idea, ErrLimit as Create does, and the
+// error of a read that failed, such as an *insights.LimitError. Then nothing has begun and nothing has ended.
+func (s *Service) StartTry(ctx context.Context, projectID, timezone, customerID, id string, now time.Time) (*ideasv1.Idea, error) {
+	return s.testing.once(ctx, "try "+projectID+"/"+id, func() (*ideasv1.Idea, error) {
+		idea, err := s.Get(ctx, projectID, id)
+		if err != nil || isTried(idea) {
+			return idea, err
+		}
+		try, err := s.begin(ctx, projectID, idea, byClock(ctx, projectID, timezone, now))
+		if err != nil {
+			return nil, err
+		}
+		state, err := protojson.Marshal(try)
+		if err != nil {
+			return nil, broken(ctx, fmt.Errorf("encode a try of idea %s: %w", id, err))
+		}
+		err = pgx.BeginFunc(ctx, s.pg, func(tx pgx.Tx) error {
+			writes := s.writes.WithTx(tx)
+			if err := writes.LockProjectForIdeas(ctx, projectID); err != nil {
+				return err
+			}
+			row, err := s.takeUp(ctx, tx, projectID, customerID, id)
+			if err != nil {
+				return err
+			}
+			if err := writes.EndOtherTry(ctx, dbwrite.EndOtherTryParams{
+				ProjectID: projectID, OutcomeKey: row.OutcomeKey, IdeaID: id, EndTime: postgres.NewTimestamptz(now),
+			}); err != nil {
+				return err
+			}
+			return writes.StartTry(ctx, dbwrite.StartTryParams{
+				ID: xid.New().String(), ProjectID: projectID, IdeaID: id, OutcomeKey: row.OutcomeKey, State: state, StartTime: postgres.NewTimestamptz(now),
+			})
+		})
+		switch {
+		case errors.Is(err, ErrNotFound), errors.Is(err, ErrLimit):
+			return nil, err
+		case err != nil:
+			return nil, broken(ctx, fmt.Errorf("start a try of idea %s: %w", id, err))
+		}
+		return s.Get(ctx, projectID, id)
+	})
+}
+
+// takeUp returns an idea that is the project's own from now on, if it wasn't yet. Whoever calls it holds the project's lock.
+func (s *Service) takeUp(ctx context.Context, tx pgx.Tx, projectID, customerID, id string) (dbread.Idea, error) {
+	reads := s.reads.WithTx(tx)
+	row, err := reads.GetIdeaOrFind(ctx, dbread.GetIdeaOrFindParams{ProjectID: projectID, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return dbread.Idea{}, ErrNotFound // somebody deleted it meanwhile
+	}
+	if err != nil || !row.DeleteTime.Valid {
+		return row, err
+	}
+	n, err := reads.CountIdeas(ctx, dbread.CountIdeasParams{ProjectID: projectID, OutcomeKey: row.OutcomeKey})
+	if err != nil {
+		return dbread.Idea{}, err
+	}
+	if n.Kept >= MaxPerProject {
+		return dbread.Idea{}, ErrLimit
+	}
+	taken, err := s.writes.WithTx(tx).RestoreIdea(ctx, dbwrite.RestoreIdeaParams{
+		ProjectID: projectID, ID: id, Event: row.Event, Outcome: row.Outcome, CreatedBy: postgres.NewText(customerID),
+	})
+	return dbread.Idea(taken), err
+}
+
+// StopTry ends the try of an idea that runs. What it said so far stays with the idea. When none runs, nothing changes. It
+// returns ErrNotFound when there is no such idea.
+func (s *Service) StopTry(ctx context.Context, projectID, id string, now time.Time) (*ideasv1.Idea, error) {
+	if err := s.writes.StopTry(ctx, dbwrite.StopTryParams{ProjectID: projectID, IdeaID: id, EndTime: postgres.NewTimestamptz(now)}); err != nil {
+		return nil, broken(ctx, fmt.Errorf("stop the try of idea %s: %w", id, err))
+	}
+	return s.Get(ctx, projectID, id)
+}
+
+// isTried is whether a try of an idea runs, which is the newest then.
+func isTried(idea *ideasv1.Idea) bool {
+	tries := idea.GetTries()
+	return len(tries) > 0 && !tries[0].HasEndTime()
+}
+
+// tryOf is a try as it is returned.
+func tryOf(row dbread.IdeaTry) (*ideasv1.Try, error) {
+	try := &ideasv1.Try{}
+	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(row.State, try); err != nil {
+		return nil, fmt.Errorf("decode try %s: %w", row.ID, err)
+	}
+	try.SetStartTime(timestamppb.New(row.StartTime.Time))
+	if row.EndTime.Valid {
+		try.SetEndTime(timestamppb.New(row.EndTime.Time))
+	}
+	return try, nil
+}
+
+// begin is a try of an idea that begins now, which is by the project's clock: how many came in the weeks before and how many
+// of them did it, and when pug can probably say whether it helps.
+func (s *Service) begin(ctx context.Context, projectID string, idea *ideasv1.Idea, now time.Time) (*ideasv1.Try, error) {
+	reading := insights.StopInTime(ctx) // so that the try can still be stored
+	p, err := s.periods(reading, projectID, idea.GetOutcome(), now)
+	if err != nil {
+		return nil, err
+	}
+	n := night{start: now, now: now, comesBack: idea.GetOutcome().HasSecondWeekReturn(), seen: now}
+	if err := s.turnouts(reading, projectID, idea, p.counting, &n); err != nil {
+		return nil, err
+	}
+	err = s.read(reading, projectID, []stored{{Idea: idea, tries: 1}}, p.recent, func(c crowd, _ counted) {
+		n.says = look(c, n.asks(), p.recent.until).everybody
+	})
+	if err != nil {
+		return nil, err
+	}
+	return n.first(), nil
+}
+
+// follow is a try after a look at those who came since it began. was is what it was before, and now is by the project's clock.
+func (s *Service) follow(ctx context.Context, projectID string, idea *ideasv1.Idea, was *ideasv1.Try, now time.Time) (*ideasv1.Try, error) {
+	reading := insights.StopInTime(ctx) // so that what it says can still be stored
+	p, err := s.periods(reading, projectID, idea.GetOutcome(), now)
+	if err != nil {
+		return nil, err
+	}
+	n := night{
+		start: was.GetStartTime().AsTime().In(now.Location()), now: now, comesBack: idea.GetOutcome().HasSecondWeekReturn(), seen: p.recent.until,
+	}
+	if err := s.turnouts(reading, projectID, idea, p.counting, &n); err != nil {
+		return nil, err
+	}
+	// People are read by whole days. Who came before it began on its first day is left out after that.
+	since := window{latest(midnight(n.start, 0), p.counting), p.recent.until}
+	if !since.from.Before(since.until) {
+		return n.after(was), nil
+	}
+	err = s.read(reading, projectID, []stored{{Idea: idea, tries: 1}}, since, func(c crowd, _ counted) {
+		n.says = look(c, n.asks(), since.until).later
+	})
+	if err != nil {
+		return nil, err
+	}
+	return n.after(was), nil
+}
+
+// night is what pug knows of a try one night, or as it begins.
+type night struct {
+	start, now    time.Time // by the project's clock
+	comesBack     bool      // the outcome is coming back
+	from, until   time.Time // when those came who are in days and sources
+	days, sources []turnout
+	says          finding   // of those who came since it began, or, as it begins, of those who came lately
+	seen          time.Time // until when those came since it began whom says is about
+}
+
+// asks is what a test asks about a try. It is one idea by itself, and is looked at night after night.
+func (n night) asks() asked {
+	return asked{tries: 1, again: true, comesBack: n.comesBack, written: n.start}
+}
+
+// turnouts reads who came in the weeks before a try began and since, and who of them did it. New people count from counting on,
+// and once their first day is over.
+func (s *Service) turnouts(ctx context.Context, projectID string, idea *ideasv1.Idea, counting time.Time, n *night) error {
+	n.from, n.until = midnight(n.start, beforeTry), midnight(n.now, 0)
+	if n.comesBack {
+		n.from, n.until = latest(n.from, counting), midnight(n.now, day)
+	}
+	if !n.from.Before(n.until) {
+		return nil
+	}
+	q, err := ask(projectID, []stored{{Idea: idea}}, window{n.from, n.until})
+	if err != nil {
+		return broken(ctx, err)
+	}
+	start := n.start.UnixMilli()
+	query := q.query().
+		With("turnout", chq.NewQuery().
+			Select("os", "channel", "bitTest(did, 0) AS does").
+			SelectExpr("came >= ? AS since", start).
+			SelectExpr("toInt64(toDate(fromUnixTimestamp64Milli(came), ?)) AS local_day", q.zone().String()).
+			From("arrivals").
+			// Who came before it began on its first day belongs to neither.
+			Where(chq.Or(chq.Lt("came", midnight(n.start, 0).UnixMilli()), chq.Gte("came", start)))).
+		Select("toUInt8(grouping(local_day)) AS is_source",
+			"countIf(NOT since) AS came_before", "countIf(NOT since AND does)", "countIf(since)", "countIf(since AND does)").
+		From("turnout").
+		GroupBy("GROUPING SETS ((local_day), (os, channel))").
+		OrderBy("is_source", "came_before DESC", "os", "channel").
+		LimitBy(mostSources, "is_source").
+		WithStandardGrouping()
+	return s.each(ctx, "how many do it", projectID, query, func(rows driver.Rows) error {
+		var (
+			isSource                                   uint8
+			cameBefore, didBefore, cameSince, didSince uint64
+		)
+		if err := rows.Scan(&isSource, &cameBefore, &didBefore, &cameSince, &didSince); err != nil {
+			return err
+		}
+		t := turnout{headcount{float64(cameBefore), float64(didBefore)}, headcount{float64(cameSince), float64(didSince)}}
+		if isSource == 1 {
+			n.sources = append(n.sources, t)
+		} else {
+			n.days = append(n.days, t)
+		}
+		return nil
+	})
+}
+
+func (h headcount) count() *ideasv1.TryCount {
+	return ideasv1.TryCount_builder{ArrivalCount: new(int64(h.came)), DidCount: new(int64(h.did))}.Build()
+}
+
+// first is a try as it begins.
+func (n night) first() *ideasv1.Try {
+	c := ideasv1.Comparison_builder{DidCount: new(int64(0))}.Build()
+	n.expect(c, roundUp(n.says.takes(n.half())), false)
+	return ideasv1.Try_builder{
+		Before: total(n.days).before.count(), Since: headcount{}.count(), MoreDoIt: new(false),
+		Verdict: ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE.Enum(), Comparison: c,
+	}.Build()
+}
+
+// after is a try after a night, by what it was before.
+func (n night) after(was *ideasv1.Try) *ideasv1.Try {
+	verdict, c := n.says.verdict, n.says.comparison
+	if c == nil { // nobody counts yet
+		verdict, c = ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE, ideasv1.Comparison_builder{DidCount: new(int64(0))}.Build()
+	}
+	brief(c)
+	most := c.GetNeededCount() // that an answer takes, as for an idea
+	c.ClearNeededCount()
+	c.ClearExpectedTime()
+	more := n.until.Sub(n.start) >= soonest && moreDoIt(n.days, n.sources, was.GetMoreDoIt())
+	came := total(n.days)
+	try := ideasv1.Try_builder{Before: came.before.count(), Since: came.since.count(), MoreDoIt: &more, Verdict: &verdict, Comparison: c}.Build()
+
+	end := endsWith(verdict)
+	switch {
+	case verdict == ideasv1.Verdict_VERDICT_HOLDS_UP && more:
+		try.SetResult(ideasv1.TryResult_TRY_RESULT_WORKS)
+	case end != ideasv1.TryResult_TRY_RESULT_UNSPECIFIED:
+		sure := midnight(n.now, -(nightsUntilSure-1)*day)
+		if before := was.GetComparison(); endsWith(was.GetVerdict()) != ideasv1.TryResult_TRY_RESULT_UNSPECIFIED && before.HasExpectedTime() {
+			sure = before.GetExpectedTime().AsTime()
+		}
+		if n.now.Before(sure) {
+			c.SetExpectedTime(timestamppb.New(sure))
+		} else {
+			try.SetResult(end)
+		}
+	case verdict == ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE:
+		needed := was.GetComparison().GetNeededCount() // while too few came since to know better
+		if n.says.enough || needed == 0 {
+			needed = roundUp(n.says.takes(n.half()))
+		}
+		if needed <= c.GetDidCount() { // an answer was as likely as not by now, and there is none
+			needed = most
+		}
+		n.expect(c, needed, more)
+	}
+	if !try.HasResult() && !n.now.Before(n.start.Add(longest)) {
+		try.SetResult(ideasv1.TryResult_TRY_RESULT_CANNOT_TELL)
+		c.ClearNeededCount()
+		c.ClearExpectedTime()
+	}
+	return try
+}
+
+// endsWith is what comes of a try when those who came since it began have had this verdict for two weeks. It is unspecified when
+// the try goes on.
+func endsWith(v ideasv1.Verdict) ideasv1.TryResult {
+	switch v {
+	case ideasv1.Verdict_VERDICT_ONLY_KEEN, ideasv1.Verdict_VERDICT_NO_DIFFERENCE, ideasv1.Verdict_VERDICT_OTHER_WAY:
+		return ideasv1.TryResult_TRY_RESULT_DID_NOT_HELP
+	case ideasv1.Verdict_VERDICT_CANNOT_TELL, ideasv1.Verdict_VERDICT_ALMOST_EVERYBODY:
+		return ideasv1.TryResult_TRY_RESULT_CANNOT_TELL
+	case ideasv1.Verdict_VERDICT_UNSPECIFIED, ideasv1.Verdict_VERDICT_HOLDS_UP, ideasv1.Verdict_VERDICT_NOT_THROUGHOUT,
+		ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE, ideasv1.Verdict_VERDICT_STOPPED_HOLDING_UP:
+	}
+	return ideasv1.TryResult_TRY_RESULT_UNSPECIFIED
+}
+
+// half is how many standard errors a range goes to either side with which an answer is about as likely as not. The whole range
+// would name a day for 1 in 25 tries only. For a goal it takes half as many people, since one comparison decides there and not two.
+func (n night) half() float64 {
+	z := wider * width(1) / 2
+	if !n.comesBack {
+		z /= math.Sqrt2
+	}
+	return z
+}
+
+// expect says how many have to have done it for an answer, and when they will have, at the pace of the weeks before the try and
+// since, or since alone once more people do it. It names no day that is more than a year after the start.
+func (n night) expect(c *ideasv1.Comparison, needed int64, more bool) {
+	if needed == 0 {
+		return
+	}
+	c.SetNeededCount(needed)
+	p := pace{since: latest(n.start, n.seen)}
+	came, from := total(n.days), n.from
+	did := came.since.did
+	if more {
+		from = n.start
+	} else {
+		did += came.before.did
+	}
+	if days := n.until.Sub(from).Hours() / 24; days > 0 {
+		p.perDay = did / days
+	}
+	at := p.when(float64(needed-c.GetDidCount()), n.comesBack)
+	if !at.IsZero() && !at.After(n.start.Add(longest)) {
+		c.SetExpectedTime(timestamppb.New(at))
+	}
+}
+
+// TryPass looks at each try of a live project that runs and has no result yet, once a day: in the first pass after its
+// project's midnight. Those that were looked at the longest ago come first. What it can't start 10 minutes before ctx's
+// deadline waits for the next pass, and what it can't read for the next night. It returns an error when it could look at none
+// of them, unless their projects were only too big for a query.
+func (s *Service) TryPass(ctx context.Context, now time.Time) error {
+	rows, err := s.reads.ListOpenTries(ctx)
+	if err != nil {
+		return broken(ctx, fmt.Errorf("list the tries that run: %w", err))
+	}
+	var n tally
+	for _, row := range rows {
+		clock := byClock(ctx, row.IdeaTry.ProjectID, row.ReportingTimezone, now)
+		if !row.IdeaTry.LookTime.Time.Before(midnight(clock, 0)) {
+			continue
+		}
+		if isLate(ctx) {
+			n.left++
+			continue
+		}
+		err := s.attemptTry(ctx, row, clock)
+		if stop := stoppedBy(ctx, err); stop != nil {
+			return stop
+		}
+		n.add(err)
+	}
+	slog.InfoContext(ctx, "looked at what projects try", slog.Int("looked", n.worked), slog.Int("failed", n.failed), slog.Int("left", n.left))
+	if n.worked == 0 && n.failed > n.tooBig {
+		return broken(ctx, fmt.Errorf("none of %d tries could be looked at", n.failed))
+	}
+	return nil
+}
+
+// attemptTry marks a try as looked at, and then looks at it. It returns ErrNotFound when it isn't to be looked at any more: it
+// has ended meanwhile, another pass has looked at it, its project was deleted or has got another time zone, or only a newer
+// version knows its outcome.
+func (s *Service) attemptTry(ctx context.Context, row dbread.ListOpenTriesRow, now time.Time) error {
+	id, at := row.IdeaTry.ID, postgres.NewTimestamptz(now)
+	marked, err := s.writes.MarkTryLooked(ctx, dbwrite.MarkTryLookedParams{
+		ID: id, LookTime: at, Midnight: postgres.NewTimestamptz(midnight(now, 0)), ReportingTimezone: row.ReportingTimezone,
+	})
+	if err != nil {
+		return broken(ctx, fmt.Errorf("mark the next try: %w", err))
+	}
+	if marked == 0 {
+		return ErrNotFound
+	}
+	was, err := tryOf(row.IdeaTry)
+	if err != nil {
+		return broken(ctx, err)
+	}
+	idea, err := decode(row.Idea)
+	if err != nil {
+		return broken(ctx, err)
+	}
+	if !idea.GetOutcome().HasKind() {
+		return ErrNotFound
+	}
+	try, err := s.follow(ctx, row.IdeaTry.ProjectID, idea.Idea, was, now)
+	if err != nil {
+		return err
+	}
+	state, err := protojson.Marshal(try)
+	if err != nil {
+		return broken(ctx, fmt.Errorf("encode try %s: %w", id, err))
+	}
+	if err := s.writes.SaveTry(ctx, dbwrite.SaveTryParams{ID: id, State: state, LookTime: at}); err != nil {
+		return broken(ctx, fmt.Errorf("store try %s: %w", id, err))
+	}
+	return nil
+}

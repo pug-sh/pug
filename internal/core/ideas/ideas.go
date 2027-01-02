@@ -1,5 +1,5 @@
-// Package ideas keeps a project's ideas about why people come back or reach a goal, tests them on what people did, and tries by
-// itself what many of them do. It is the only writer of ideas and idea_searches.
+// Package ideas keeps a project's ideas about why people come back or reach a goal, tests them on what people did, tries by
+// itself what many of them do, and follows what the project tries. It is the only writer of ideas, idea_searches and idea_tries.
 package ideas
 
 import (
@@ -198,10 +198,20 @@ func (s *Service) Update(ctx context.Context, projectID, id, displayName string)
 	return idea.Idea, nil
 }
 
-// Delete takes an idea off the list, and what it says out of the table. It returns ErrNotFound when the project has no such
-// idea.
+// Delete takes an idea off the list, and what it says out of the table, and ends its try. It returns ErrNotFound when the
+// project has no such idea.
 func (s *Service) Delete(ctx context.Context, projectID, id string) error {
-	deleted, err := s.writes.DeleteIdea(ctx, dbwrite.DeleteIdeaParams{ProjectID: projectID, ID: id})
+	var deleted int64
+	err := pgx.BeginFunc(ctx, s.pg, func(tx pgx.Tx) error {
+		writes := s.writes.WithTx(tx)
+		// Or a try that somebody begins at the same moment would go on without its idea.
+		if err := writes.LockProjectForIdeas(ctx, projectID); err != nil {
+			return err
+		}
+		var err error
+		deleted, err = writes.DeleteIdea(ctx, dbwrite.DeleteIdeaParams{ProjectID: projectID, ID: id})
+		return err
+	})
 	if err != nil {
 		return broken(ctx, fmt.Errorf("delete idea %s: %w", id, err))
 	}

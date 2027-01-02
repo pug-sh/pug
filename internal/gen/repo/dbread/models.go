@@ -431,6 +431,17 @@ type IdeaSearch struct {
 	AttemptTime pgtype.Timestamptz
 }
 
+type IdeaTry struct {
+	ID         string
+	ProjectID  string
+	IdeaID     string
+	OutcomeKey []byte
+	State      []byte
+	StartTime  pgtype.Timestamptz
+	LookTime   pgtype.Timestamptz
+	EndTime    pgtype.Timestamptz
+}
+
 type InsightShare struct {
 	ID               string
 	ProjectID        string

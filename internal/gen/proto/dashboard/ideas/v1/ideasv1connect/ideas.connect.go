@@ -48,6 +48,10 @@ const (
 	IdeasServiceGetProcedure = "/dashboard.ideas.v1.IdeasService/Get"
 	// IdeasServiceTestProcedure is the fully-qualified name of the IdeasService's Test RPC.
 	IdeasServiceTestProcedure = "/dashboard.ideas.v1.IdeasService/Test"
+	// IdeasServiceStartTryProcedure is the fully-qualified name of the IdeasService's StartTry RPC.
+	IdeasServiceStartTryProcedure = "/dashboard.ideas.v1.IdeasService/StartTry"
+	// IdeasServiceStopTryProcedure is the fully-qualified name of the IdeasService's StopTry RPC.
+	IdeasServiceStopTryProcedure = "/dashboard.ideas.v1.IdeasService/StopTry"
 	// IdeasServiceListJourneysProcedure is the fully-qualified name of the IdeasService's ListJourneys
 	// RPC.
 	IdeasServiceListJourneysProcedure = "/dashboard.ideas.v1.IdeasService/ListJourneys"
@@ -76,6 +80,14 @@ type IdeasServiceClient interface {
 	// Test tests an idea now and stores what it found. It can take most of a minute, and fails with the reasons of an
 	// insight query, such as QUERY_TOO_SLOW. The idea then keeps the test it had, and can be tested again.
 	Test(context.Context, *connect.Request[v1.TestRequest]) (*connect.Response[v1.TestResponse], error)
+	// StartTry notes that the project tries to get more people to do what an idea says, from now on, such as with a hint on the
+	// first page. Something that pug tried by itself becomes the project's own idea by that, as with Create, and it gets
+	// IDEA_LIMIT_REACHED like Create. The try that runs for the same outcome ends. While the idea is being tried already, nothing
+	// changes. It counts who did it lately, so it can take most of a minute, and fails with the reasons of an insight query. Then
+	// nothing has begun and nothing has ended.
+	StartTry(context.Context, *connect.Request[v1.StartTryRequest]) (*connect.Response[v1.StartTryResponse], error)
+	// StopTry ends the try of an idea that runs. What it said so far stays with the idea. When none runs, nothing changes.
+	StopTry(context.Context, *connect.Request[v1.StopTryRequest]) (*connect.Response[v1.StopTryResponse], error)
 	// ListJourneys returns a few people who got to an outcome, each with what they did on the way there, for a project that
 	// has too few people for a test. Whoever got there last comes first, so the team itself, a young project's first
 	// visitors, comes at the end. Those who did nothing worth telling come after everybody else. When the outcome is coming
@@ -139,6 +151,18 @@ func NewIdeasServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(ideasServiceMethods.ByName("Test")),
 			connect.WithClientOptions(opts...),
 		),
+		startTry: connect.NewClient[v1.StartTryRequest, v1.StartTryResponse](
+			httpClient,
+			baseURL+IdeasServiceStartTryProcedure,
+			connect.WithSchema(ideasServiceMethods.ByName("StartTry")),
+			connect.WithClientOptions(opts...),
+		),
+		stopTry: connect.NewClient[v1.StopTryRequest, v1.StopTryResponse](
+			httpClient,
+			baseURL+IdeasServiceStopTryProcedure,
+			connect.WithSchema(ideasServiceMethods.ByName("StopTry")),
+			connect.WithClientOptions(opts...),
+		),
 		listJourneys: connect.NewClient[v1.ListJourneysRequest, v1.ListJourneysResponse](
 			httpClient,
 			baseURL+IdeasServiceListJourneysProcedure,
@@ -157,6 +181,8 @@ type ideasServiceClient struct {
 	listSearches *connect.Client[v1.ListSearchesRequest, v1.ListSearchesResponse]
 	get          *connect.Client[v1.GetRequest, v1.GetResponse]
 	test         *connect.Client[v1.TestRequest, v1.TestResponse]
+	startTry     *connect.Client[v1.StartTryRequest, v1.StartTryResponse]
+	stopTry      *connect.Client[v1.StopTryRequest, v1.StopTryResponse]
 	listJourneys *connect.Client[v1.ListJourneysRequest, v1.ListJourneysResponse]
 }
 
@@ -195,6 +221,16 @@ func (c *ideasServiceClient) Test(ctx context.Context, req *connect.Request[v1.T
 	return c.test.CallUnary(ctx, req)
 }
 
+// StartTry calls dashboard.ideas.v1.IdeasService.StartTry.
+func (c *ideasServiceClient) StartTry(ctx context.Context, req *connect.Request[v1.StartTryRequest]) (*connect.Response[v1.StartTryResponse], error) {
+	return c.startTry.CallUnary(ctx, req)
+}
+
+// StopTry calls dashboard.ideas.v1.IdeasService.StopTry.
+func (c *ideasServiceClient) StopTry(ctx context.Context, req *connect.Request[v1.StopTryRequest]) (*connect.Response[v1.StopTryResponse], error) {
+	return c.stopTry.CallUnary(ctx, req)
+}
+
 // ListJourneys calls dashboard.ideas.v1.IdeasService.ListJourneys.
 func (c *ideasServiceClient) ListJourneys(ctx context.Context, req *connect.Request[v1.ListJourneysRequest]) (*connect.Response[v1.ListJourneysResponse], error) {
 	return c.listJourneys.CallUnary(ctx, req)
@@ -223,6 +259,14 @@ type IdeasServiceHandler interface {
 	// Test tests an idea now and stores what it found. It can take most of a minute, and fails with the reasons of an
 	// insight query, such as QUERY_TOO_SLOW. The idea then keeps the test it had, and can be tested again.
 	Test(context.Context, *connect.Request[v1.TestRequest]) (*connect.Response[v1.TestResponse], error)
+	// StartTry notes that the project tries to get more people to do what an idea says, from now on, such as with a hint on the
+	// first page. Something that pug tried by itself becomes the project's own idea by that, as with Create, and it gets
+	// IDEA_LIMIT_REACHED like Create. The try that runs for the same outcome ends. While the idea is being tried already, nothing
+	// changes. It counts who did it lately, so it can take most of a minute, and fails with the reasons of an insight query. Then
+	// nothing has begun and nothing has ended.
+	StartTry(context.Context, *connect.Request[v1.StartTryRequest]) (*connect.Response[v1.StartTryResponse], error)
+	// StopTry ends the try of an idea that runs. What it said so far stays with the idea. When none runs, nothing changes.
+	StopTry(context.Context, *connect.Request[v1.StopTryRequest]) (*connect.Response[v1.StopTryResponse], error)
 	// ListJourneys returns a few people who got to an outcome, each with what they did on the way there, for a project that
 	// has too few people for a test. Whoever got there last comes first, so the team itself, a young project's first
 	// visitors, comes at the end. Those who did nothing worth telling come after everybody else. When the outcome is coming
@@ -282,6 +326,18 @@ func NewIdeasServiceHandler(svc IdeasServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(ideasServiceMethods.ByName("Test")),
 		connect.WithHandlerOptions(opts...),
 	)
+	ideasServiceStartTryHandler := connect.NewUnaryHandler(
+		IdeasServiceStartTryProcedure,
+		svc.StartTry,
+		connect.WithSchema(ideasServiceMethods.ByName("StartTry")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ideasServiceStopTryHandler := connect.NewUnaryHandler(
+		IdeasServiceStopTryProcedure,
+		svc.StopTry,
+		connect.WithSchema(ideasServiceMethods.ByName("StopTry")),
+		connect.WithHandlerOptions(opts...),
+	)
 	ideasServiceListJourneysHandler := connect.NewUnaryHandler(
 		IdeasServiceListJourneysProcedure,
 		svc.ListJourneys,
@@ -304,6 +360,10 @@ func NewIdeasServiceHandler(svc IdeasServiceHandler, opts ...connect.HandlerOpti
 			ideasServiceGetHandler.ServeHTTP(w, r)
 		case IdeasServiceTestProcedure:
 			ideasServiceTestHandler.ServeHTTP(w, r)
+		case IdeasServiceStartTryProcedure:
+			ideasServiceStartTryHandler.ServeHTTP(w, r)
+		case IdeasServiceStopTryProcedure:
+			ideasServiceStopTryHandler.ServeHTTP(w, r)
 		case IdeasServiceListJourneysProcedure:
 			ideasServiceListJourneysHandler.ServeHTTP(w, r)
 		default:
@@ -341,6 +401,14 @@ func (UnimplementedIdeasServiceHandler) Get(context.Context, *connect.Request[v1
 
 func (UnimplementedIdeasServiceHandler) Test(context.Context, *connect.Request[v1.TestRequest]) (*connect.Response[v1.TestResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dashboard.ideas.v1.IdeasService.Test is not implemented"))
+}
+
+func (UnimplementedIdeasServiceHandler) StartTry(context.Context, *connect.Request[v1.StartTryRequest]) (*connect.Response[v1.StartTryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dashboard.ideas.v1.IdeasService.StartTry is not implemented"))
+}
+
+func (UnimplementedIdeasServiceHandler) StopTry(context.Context, *connect.Request[v1.StopTryRequest]) (*connect.Response[v1.StopTryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dashboard.ideas.v1.IdeasService.StopTry is not implemented"))
 }
 
 func (UnimplementedIdeasServiceHandler) ListJourneys(context.Context, *connect.Request[v1.ListJourneysRequest]) (*connect.Response[v1.ListJourneysResponse], error) {
