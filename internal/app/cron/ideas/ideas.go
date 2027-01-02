@@ -101,7 +101,7 @@ func Run(ctx context.Context) error {
 		slowly := executor.ForCron(max(1, cores/coreShare), queryTimeout)
 		service := coreideas.NewService(pgW, slowly, coregoals.NewService(pgW, slowly))
 		state := cron.NewState(pgW, pgW, cron.JobIdeas)
-		err = carryOut(ctx, state, cron.TaskTestIdeas, now, service.Pass)
+		err = errors.Join(service.ForgetGoals(ctx), carryOut(ctx, state, cron.TaskTestIdeas, now, service.Pass))
 		if !cfg.Search || ctx.Err() != nil {
 			return err
 		}

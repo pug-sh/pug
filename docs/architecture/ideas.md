@@ -377,8 +377,8 @@ tried for a year is deleted, and so is everything about a goal that is gone.
 after the seventh midnight since its last search. An outcome without a search, such as a new goal, has
 its first one in the next run. Those without one come first, then the longest ago. The rules for what
 fails, for the last 10 minutes and for two runs at once are the same as for the tests. A project is left
-alone on the day it was made. `PUG_IDEA_SEARCH_ENABLED` off, the job only tests, and `ListSearches` says
-that nobody searches (`searching`) once the last search is two days ago.
+alone on the day it was made. `PUG_IDEA_SEARCH_ENABLED` off, the job tests and doesn't search, and
+`ListSearches` says that nobody searches (`searching`) once the last search is two days ago.
 
 A search looks at the last 90 days and then at a year, as a test does, after two queries over the whole
 year: who came, and what they did. With four threads that takes 10 to 20 seconds in a big project, and about

@@ -238,8 +238,7 @@ func TestADeletedIdeaStaysTried(t *testing.T) {
 	if err := l.goals.Delete(t.Context(), l.project, goal, 1); err != nil {
 		t.Fatal(err)
 	}
-	l.exec(t, "update projects set create_time = $1", at(1, 0, 0))
-	if err := l.searchPass(t.Context(), lastNight.Add(time.Hour)); err != nil {
+	if err := l.ForgetGoals(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if got := l.count(t, "select count(*) from ideas where delete_time is not null and outcome->'sameDayEvent' is not null"); got != 0 {

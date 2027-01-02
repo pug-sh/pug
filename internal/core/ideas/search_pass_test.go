@@ -73,7 +73,8 @@ func TestSearchPassSearchesOnceAWeek(t *testing.T) {
 	}
 }
 
-// A goal that somebody sets today is searched for in the next run, and no longer once it is gone: a filter can name a person.
+// A goal that somebody sets today is searched for in the next run, and no longer once it is gone. Then nothing stays of what was
+// tried for it: a filter can name a person.
 func TestSearchPassFollowsTheGoals(t *testing.T) {
 	l := invited(t)
 	l.exec(t, "update projects set create_time = $1", at(1, 0, 0))
@@ -99,6 +100,9 @@ func TestSearchPassFollowsTheGoals(t *testing.T) {
 	if got := l.looked(t, lastNight.Add(2*time.Hour)); len(got) != 0 {
 		t.Errorf("without the goal the searches were %q, want none", got)
 	}
+	if err := l.ForgetGoals(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	if n := l.count(t, "select count(*) from idea_searches"); n != 1 {
 		t.Errorf("%d searches are stored, want only the one for coming back", n)
 	}
@@ -107,6 +111,25 @@ func TestSearchPassFollowsTheGoals(t *testing.T) {
 		t.Errorf("%d finds for the goal are stored, want none", n)
 	}
 	l.whole(t, own)
+}
+
+// A project whose goals can't be read keeps no other from it, and the job hears of it.
+func TestForgetGoalsWhenSomeCantBeRead(t *testing.T) {
+	l := newLab(t)
+	l.exec(t, "delete from projects")
+	broken, works := l.live(t, ""), l.live(t, "")
+	for _, id := range []string{broken, works} {
+		l.exec(t, "insert into idea_searches (project_id, outcome_key, attempt_time) values ($1, 'gone', now())", id)
+	}
+	l.exec(t, `insert into goals (id, project_id, display_name, event) values ($1, $2, 'Buy', '{"kind": 1}')`, xid.New().String(), broken)
+	if err := l.ForgetGoals(t.Context()); err == nil {
+		t.Error("ForgetGoals = nil, want an error of the goals that can't be read")
+	}
+	for id, want := range map[string]int{broken: 1, works: 0} {
+		if got := l.count(t, "select count(*) from idea_searches where project_id = $1", id); got != want {
+			t.Errorf("%d searches are stored, want %d", got, want)
+		}
+	}
 }
 
 // Who never had a search comes first, then the longest ago, and whom a pass has tried in vain last.

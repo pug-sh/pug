@@ -2,8 +2,10 @@ package ideas
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"time"
 
@@ -278,7 +280,7 @@ func (s *Service) attemptSearch(ctx context.Context, h hunt) error {
 
 // searchesDue returns the searches that are due, in the order of their turns. Those that were tried in vain today are among them,
 // and attemptSearch leaves them. Projects whose goals can't be read have failed already. A project that was made today has no day
-// to look at. What pug found for a goal that is gone goes with it.
+// to look at.
 func (s *Service) searchesDue(ctx context.Context, now time.Time) (due []hunt, n tally, err error) {
 	projects, err := s.reads.ListLiveProjectTimezones(ctx)
 	if err != nil {
@@ -288,9 +290,9 @@ func (s *Service) searchesDue(ctx context.Context, now time.Time) (due []hunt, n
 	if err != nil {
 		return nil, tally{}, broken(ctx, fmt.Errorf("list the last searches: %w", err))
 	}
-	searched := map[string][]dbread.ListSearchTimesRow{}
+	searched := map[string]dbread.ListSearchTimesRow{} // by the outcome's key, which is another one in each project
 	for _, row := range rows {
-		searched[row.ProjectID] = append(searched[row.ProjectID], row)
+		searched[string(row.OutcomeKey)] = row
 	}
 	for _, p := range projects {
 		clock := byClock(ctx, p.ID, p.ReportingTimezone, now)
@@ -302,29 +304,11 @@ func (s *Service) searchesDue(ctx context.Context, now time.Time) (due []hunt, n
 			n.add(err)
 			continue
 		}
-		wanted := outcomes(goals)
-		keys := make([][]byte, len(wanted))
-		for i, outcome := range wanted {
-			keys[i] = key(p.ID, outcomeWords(outcome))
-		}
-		last := make([]dbread.ListSearchTimesRow, len(wanted)) // without any time for what was never searched for
-		isGone := false
-		for _, row := range searched[p.ID] {
-			if i := slices.IndexFunc(keys, func(k []byte) bool { return slices.Equal(k, row.OutcomeKey) }); i >= 0 {
-				last[i] = row
-			} else {
-				isGone = true
-			}
-		}
-		if isGone {
-			if err := s.writes.ForgetOutcomes(ctx, dbwrite.ForgetOutcomesParams{ProjectID: p.ID, OutcomeKeys: keys}); err != nil {
-				n.add(broken(ctx, fmt.Errorf("forget the goals that project %s no longer has: %w", p.ID, err)))
-			}
-		}
-		for i, outcome := range wanted {
-			if at := last[i].SearchTime.Time; at.Before(midnight(clock, betweenSearches)) {
+		for _, outcome := range outcomes(goals) {
+			last := searched[string(key(p.ID, outcomeWords(outcome)))] // without any time for what was never searched for
+			if at := last.SearchTime.Time; at.Before(midnight(clock, betweenSearches)) {
 				due = append(due, hunt{
-					projectID: p.ID, timezone: p.ReportingTimezone, now: clock, outcome: outcome, last: at, inVain: last[i].AttemptTime.Valid,
+					projectID: p.ID, timezone: p.ReportingTimezone, now: clock, outcome: outcome, last: at, inVain: last.AttemptTime.Valid,
 				})
 			}
 		}
@@ -339,4 +323,33 @@ func (s *Service) searchesDue(ctx context.Context, now time.Time) (due []hunt, n
 		return a.last.Compare(b.last)
 	})
 	return due, n, nil
+}
+
+// ForgetGoals takes out what pug tried for goals that their projects no longer have, since a goal's filters can name a person. The
+// job does it in every run, also in one that searches nothing. It goes on past a project where it fails, and returns that error.
+func (s *Service) ForgetGoals(ctx context.Context) error {
+	rows, err := s.reads.ListSearchTimes(ctx)
+	if err != nil {
+		return broken(ctx, fmt.Errorf("list the last searches: %w", err))
+	}
+	searched := map[string]bool{}
+	for _, row := range rows {
+		searched[row.ProjectID] = true
+	}
+	var failed []error
+	for _, projectID := range slices.Sorted(maps.Keys(searched)) {
+		goals, err := s.goals.List(ctx, projectID)
+		if err != nil {
+			failed = append(failed, err)
+			continue
+		}
+		var keys [][]byte
+		for _, outcome := range outcomes(goals) {
+			keys = append(keys, key(projectID, outcomeWords(outcome)))
+		}
+		if err := s.writes.ForgetOutcomes(ctx, dbwrite.ForgetOutcomesParams{ProjectID: projectID, OutcomeKeys: keys}); err != nil {
+			failed = append(failed, broken(ctx, fmt.Errorf("forget the goals that project %s no longer has: %w", projectID, err)))
+		}
+	}
+	return errors.Join(failed...)
 }
