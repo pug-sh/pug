@@ -67,15 +67,28 @@ func (s side) whole(rate side) side {
 	return side{s.reached * all / min(all, rate.reached), s.not * all / min(all, rate.not)}
 }
 
-// share is how many of a side that was read at these rates reached the outcome, from 0 to 1, and the variance of that. The
-// variance takes half a person more on either part, or a cell in which everybody did would count as certain.
-func (s side) share(rate side) (share, variance float64) {
+// each is for how many one of each part of a side counts, going by squares, the side with each one's number squared. Whoever
+// counts for many says less than as many people would, and those who reach an outcome can count for more than the rest. A part
+// with nobody on it goes by the other one.
+func (s side) each(squares side) side {
+	if s.reached == 0 || s.not == 0 {
+		one := squares.n() / s.n()
+		return side{one, one}
+	}
+	return side{squares.reached / s.reached, squares.not / s.not}
+}
+
+// share is how many of a side that was read at these rates reached the outcome, from 0 to 1, and the variance of that. each is
+// for how many one of each part counts. The variance takes half a person more on either part, or a cell in which everybody did
+// would count as certain.
+func (s side) share(each, rate side) (share, variance float64) {
 	of := func(s side) float64 {
 		s = s.whole(rate)
 		return s.reached / s.n()
 	}
-	p := of(side{s.reached + 0.5, s.not + 0.5})
-	return of(s), p * p * (1 - p) * (1 - p) * (1/(s.reached+0.5) + 1/(s.not+0.5)) * (s.n() + 1) / s.n()
+	p := of(side{s.reached + each.reached/2, s.not + each.not/2})
+	people := side{s.reached / each.reached, s.not / each.not}
+	return of(s), p * p * (1 - p) * (1 - p) * (1/(people.reached+0.5) + 1/(people.not+0.5)) * (people.n() + 1) / people.n()
 }
 
 // counted is how many came in a window, also when only some of them are read.
@@ -293,10 +306,10 @@ func (c crowd) compare(idea int, as activity) cells {
 			out.of = append(out.of, cell{group: p.group})
 		}
 		out.of[i].did = out.of[i].did.with(a.reached)
-		out.of[i].waited += float64(waited)
+		out.of[i].waited += side{}.plus(a.reached, float64(waited)).whole(out.did).n()
 	}
 	for i := range out.of {
-		out.of[i].waited /= out.of[i].did.n()
+		out.of[i].waited /= out.of[i].did.whole(out.did).n()
 	}
 	for _, a := range c.arrivals {
 		if a.landed>>idea&1 == 1 {
@@ -412,15 +425,14 @@ func (c cells) sides(z float64, in func(group int) bool) sides {
 			continue
 		}
 		s.alike += did
-		share, spread := cell.did.share(c.did)
+		share, spread := cell.did.share(side{1, 1}, c.did)
 		s.share += did * share
 		variance += did * did * spread
-		// One who counts for many says less than as many people would.
-		one := cell.others.n() / cell.squares.n()
-		others := cell.others.by(side{one, one})
-		share, spread = others.share(c.others)
-		// Read at two rates, a few come out on one side too often. One more who is like them takes that out.
-		share, _ = side{others.reached + share, others.not + 1 - share}.share(c.others)
+		each := cell.others.each(cell.squares)
+		share, spread = cell.others.share(each, c.others)
+		// Where there are few, too many come out on the part that is read more often, or counts for less. One more who is like
+		// them takes that out.
+		share, _ = side{cell.others.reached + share*each.reached, cell.others.not + (1-share)*each.not}.share(each, c.others)
 		s.others += did * share
 		variance += did * did * spread
 	}
