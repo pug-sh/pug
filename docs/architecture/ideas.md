@@ -98,8 +98,9 @@ contradict each other, it depends on which one shows a lead:
   a team after the wrong goal, and a wrong no costs it one idea.
 
 To go the other way, an idea has to be behind in both as well, and over the whole day also where each of
-the others counts once, with those who only landed. Anybody can do something as they leave, but nobody
-leaves twice, however many steps they take. So whoever does that would look worse than they are.
+the others counts once. Those who only landed are among them then, except within a kind, where the others
+are those who did something of it. Anybody can do something as they leave, but nobody leaves twice,
+however many steps they take. So whoever does that would look worse than they are.
 
 **What comes by itself**, such as a push or a renewal (`events.passive`), is nothing that people do. In a
 test it is neither an arrival nor a step, so it makes nobody more active. An idea can be about it all the
@@ -110,13 +111,18 @@ by then. How long is in classes, each twice as wide as the one before, and in ea
 those who got it had waited on average. Each of the others counts once, also over the whole day, and there
 those who only landed are among them.
 
+It is the same for one push among others, though the idea has a filter then. Whoever presses anything is
+keener than whoever reads, but getting a push is nothing that anybody does. And those who got as many
+others got them at other times, mostly long after they had left. Beside them, a welcome that does nothing
+would look many times as good as it is.
+
 An app can send such an event as something that people do, or the other way round (`$passive`). For each
 idea, pug goes by what it was for most people.
 
 **Two known limits.** Pug sees how keen somebody is only by how much they do. What keen people pick more
-often than others who have done as much looks good, though it means nothing. And of something that more
-than half of all visitors do, pug may say that it can't tell, since hardly anybody keen is left who never
-did it that day.
+often than others who have done as much looks good, though it means nothing. So do pushes, when it is
+mostly keen people who allow them. And of something that more than half of all visitors do, pug may say
+that it can't tell, since hardly anybody keen is left who never did it that day.
 
 Each class of a group weighs as much as it holds of those who did it. In one with fewer than five
 others a share would be chance, so those who did it there are left out.
