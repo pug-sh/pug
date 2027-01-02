@@ -11,9 +11,10 @@ values (@id, @project_id, @event, @outcome, @event_key, @outcome_key, @tried_cou
 returning *;
 
 -- name: RestoreIdea :one
--- A deleted idea has only the keys of its event and outcome, so it gets both back from whoever wrote it again.
+-- A deleted idea has only the keys of its event and outcome, so it gets both back from whoever wrote it again. What pug tried
+-- becomes the project's own in the same way.
 update ideas
-set delete_time = null, event = @event, outcome = @outcome
+set delete_time = null, event = @event, outcome = @outcome, created_by = coalesce(created_by, @created_by)
 where project_id = @project_id and id = @id
 returning *;
 
@@ -51,3 +52,60 @@ where project_id = @project_id and id = any(@ids::text[]) and delete_time is nul
   and exists (select 1 from projects p
     where p.id = ideas.project_id and p.deletion_time is null and p.reporting_timezone = @reporting_timezone)
 returning id;
+
+-- name: MarkSearchAttempted :execrows
+-- The nightly job marks a search before it begins, and SaveSearch takes the mark away. No row means that this one has no turn any
+-- more: another run searched or began to meanwhile, or the project was deleted or has got another time zone.
+insert into idea_searches (project_id, outcome_key, attempt_time)
+select p.id, @outcome_key::bytea, @attempt_time::timestamptz from projects p
+where p.id = @project_id and p.deletion_time is null and p.reporting_timezone = @reporting_timezone
+on conflict (project_id, outcome_key) do update
+set attempt_time = excluded.attempt_time
+where (idea_searches.search_time is null or idea_searches.search_time < @searched_before)
+  and (idea_searches.attempt_time is null or idea_searches.attempt_time < @midnight);
+
+-- name: SaveSearch :execrows
+-- Stores the search that follows the one of last_search_time, which is unset when it is the first. No row means that somebody else
+-- stored one since.
+insert into idea_searches (project_id, outcome_key, result, step_keys, search_time)
+values (@project_id, @outcome_key, @result, @step_keys, @search_time)
+on conflict (project_id, outcome_key) do update
+set result = excluded.result, step_keys = excluded.step_keys, search_time = excluded.search_time, attempt_time = null
+where idea_searches.search_time is not distinct from sqlc.narg('last_search_time')::timestamptz;
+
+-- name: SaveFind :exec
+-- What a search found out about something that it tried. What has become the project's own idea meanwhile stays as it is, also
+-- when somebody has tested it since and then deleted it. A new one has the same create_time and delete_time, which makes it found.
+insert into ideas (
+  id, project_id, event, outcome, event_key, outcome_key, tried_count, test, test_time, create_time, delete_time, search_time)
+values (
+  @id, @project_id, @event, @outcome, @event_key, @outcome_key, @tried_count, @test, @search_time, @search_time, @search_time, @search_time)
+on conflict (project_id, outcome_key, event_key) do update
+set event = excluded.event, outcome = excluded.outcome, test = excluded.test, test_time = excluded.test_time, search_time = excluded.search_time
+where ideas.delete_time is not null and (ideas.test_time is null or ideas.test_time <= excluded.test_time);
+
+-- name: ForgetOutcomes :exec
+-- Takes out what pug tried for anything that is no outcome of the project's any more, such as a goal that somebody deleted: its
+-- filters can name a person. What was the project's own once stays as any deleted idea does, with its keys alone.
+with searches as (
+  delete from idea_searches s
+  where s.project_id = @project_id and s.outcome_key <> all(@outcome_keys::bytea[])
+), finds as (
+  delete from ideas f
+  where f.project_id = @project_id and f.outcome_key <> all(@outcome_keys::bytea[]) and f.found
+)
+update ideas
+set event = null, outcome = null
+where ideas.project_id = @project_id and ideas.outcome_key <> all(@outcome_keys::bytea[]) and not ideas.found
+  and ideas.delete_time is not null and ideas.event is not null;
+
+-- name: ForgetOldFinds :exec
+-- The same for what no search for an outcome has tried for long, or a site with new pages every week would keep them all.
+with finds as (
+  delete from ideas f
+  where f.project_id = @project_id and f.outcome_key = @outcome_key and f.found and f.search_time < @tried_before
+)
+update ideas
+set event = null, outcome = null
+where ideas.project_id = @project_id and ideas.outcome_key = @outcome_key and not ideas.found and ideas.search_time < @tried_before
+  and ideas.delete_time is not null and ideas.event is not null;

@@ -15,7 +15,7 @@ import (
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 )
 
-// lastStart is how long before its deadline a pass still starts a test, which can take several queries.
+// lastStart is how long before its deadline a pass still starts a test or a search, which can take several queries.
 const lastStart = 10 * time.Minute
 
 // alike are ideas of a project about one outcome that one query can hold. They are tested together, and either all of them
@@ -39,38 +39,64 @@ func (s *Service) Pass(ctx context.Context, now time.Time) (works bool, err erro
 	if err != nil {
 		return false, err
 	}
-	var tested, failed, tooBig, left int
+	var n tally
 	for _, batch := range due {
-		if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < lastStart {
-			left += len(batch.trials)
+		if isLate(ctx) {
+			n.left += len(batch.trials)
 			continue
 		}
 		s.attempt(ctx, batch)
-		if stop := ctx.Err(); stop != nil {
-			err := fmt.Errorf("the pass was stopped: %w", stop)
-			if slices.ContainsFunc(batch.trials, func(t *trial) bool { return errors.Is(t.err, stop) }) {
-				return false, err // what met the stop has recorded it
-			}
-			return false, broken(ctx, err)
+		errs := make([]error, len(batch.trials))
+		for i, t := range batch.trials {
+			errs[i] = t.err
 		}
-		for _, t := range batch.trials {
-			switch {
-			case t.err == nil:
-				tested++
-			case errors.Is(t.err, ErrNotFound): // deleted meanwhile
-			case isTooBig(t.err):
-				tooBig++
-				failed++
-			default:
-				failed++
-			}
+		if stop := stoppedBy(ctx, errs...); stop != nil {
+			return false, stop
+		}
+		for _, err := range errs {
+			n.add(err)
 		}
 	}
-	slog.InfoContext(ctx, "tested ideas", slog.Int("tested", tested), slog.Int("failed", failed), slog.Int("left", left))
-	if tested == 0 && failed > tooBig {
-		return false, broken(ctx, fmt.Errorf("none of %d ideas could be tested", failed))
+	slog.InfoContext(ctx, "tested ideas", slog.Int("tested", n.worked), slog.Int("failed", n.failed), slog.Int("left", n.left))
+	if n.worked == 0 && n.failed > n.tooBig {
+		return false, broken(ctx, fmt.Errorf("none of %d ideas could be tested", n.failed))
 	}
-	return tested > 0 || len(due)+inVain == 0, nil
+	return n.worked > 0 || len(due)+inVain == 0, nil
+}
+
+// tally is how the tests or the searches of a pass went. failed has those that were too big too.
+type tally struct{ worked, failed, tooBig, left int }
+
+func (n *tally) add(err error) {
+	switch {
+	case err == nil:
+		n.worked++
+	case errors.Is(err, ErrNotFound): // deleted meanwhile
+	case isTooBig(err):
+		n.tooBig++
+		n.failed++
+	default:
+		n.failed++
+	}
+}
+
+// isLate is whether a pass has too little time left to start anything.
+func isLate(ctx context.Context) bool {
+	deadline, ok := ctx.Deadline()
+	return ok && time.Until(deadline) < lastStart
+}
+
+// stoppedBy is the error of a pass that was stopped while it did something that returned errs, and nil while it wasn't.
+func stoppedBy(ctx context.Context, errs ...error) error {
+	stop := ctx.Err()
+	if stop == nil {
+		return nil
+	}
+	err := fmt.Errorf("the pass was stopped: %w", stop)
+	if slices.ContainsFunc(errs, func(err error) bool { return errors.Is(err, stop) }) {
+		return err // what met the stop has recorded it
+	}
+	return broken(ctx, err)
 }
 
 // isTooBig is whether a test failed because its project has too much for a query. A ClickHouse that doesn't answer in time is

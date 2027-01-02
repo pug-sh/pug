@@ -418,6 +418,17 @@ type Idea struct {
 	CreateTime  pgtype.Timestamptz
 	DeleteTime  pgtype.Timestamptz
 	AttemptTime pgtype.Timestamptz
+	Found       bool
+	SearchTime  pgtype.Timestamptz
+}
+
+type IdeaSearch struct {
+	ProjectID   string
+	OutcomeKey  []byte
+	Result      []byte
+	StepKeys    [][]byte
+	SearchTime  pgtype.Timestamptz
+	AttemptTime pgtype.Timestamptz
 }
 
 type InsightShare struct {

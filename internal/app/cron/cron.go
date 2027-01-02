@@ -86,8 +86,11 @@ var AllJobs = []Job{
 	JobRepairRollups, JobEndpoints,
 }
 
-// TaskTestIdeas is all that JobIdeas does. The server reads when it was last done.
-const TaskTestIdeas Task = "test"
+// What JobIdeas does: it tests the projects' ideas, and then looks for ideas by itself. The server reads when each was last done.
+const (
+	TaskTestIdeas   Task = "test"
+	TaskSearchIdeas Task = "search"
+)
 
 // TaskCheckEndpoints is all that JobEndpoints does. The server reads when it was last done.
 const TaskCheckEndpoints Task = "check"

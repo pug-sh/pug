@@ -303,6 +303,9 @@ func TestWhatATestAsks(t *testing.T) {
 	if got, want := (&trial{stored: idea}).asks(3), (asked{idea: 3, tries: 2, comesBack: true, written: at(10, 9, 0)}); got != want {
 		t.Errorf("the first test asks %+v, want %+v", got, want)
 	}
+	if got, want := (&trial{stored: idea, byPug: true}).asks(0), (asked{tries: 2, again: true, comesBack: true, written: at(10, 9, 0)}); got != want {
+		t.Errorf("a search asks %+v, want %+v", got, want)
+	}
 	idea.SetOutcome(reaches(does("signup")))
 	idea.SetTest(&ideasv1.IdeaTest{})
 	if got, want := (&trial{stored: idea}).asks(0), (asked{tries: 2, again: true, written: at(10, 9, 0)}); got != want {

@@ -519,7 +519,9 @@ A filter that someone saved can name a person too: in a goal, an idea, a saved e
 an audience or a dashboard tile. Erasure doesn't look there. Somebody on the project's
 team has to take the name out. An idea can't be changed, so they delete it. A hash of its
 event and one of its outcome stay, to count it as tried (`ideas.md`). Someone who
-can read the table and guesses the whole filter can check the guess by them.
+can read the table and guesses the whole filter can check the guess by them. What pug
+tries by itself has the path of a page or the text of a button that 100 people or more
+had, and a goal's filters, which go with the goal.
 
 ## Statuses and the API
 

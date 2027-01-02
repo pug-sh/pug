@@ -14,7 +14,7 @@ import (
 const createIdea = `-- name: CreateIdea :one
 insert into ideas (id, project_id, event, outcome, event_key, outcome_key, tried_count, created_by)
 values ($1, $2, $3, $4, $5, $6, $7, $8)
-returning id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time
+returning id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time, found, search_time
 `
 
 type CreateIdeaParams struct {
@@ -55,6 +55,8 @@ func (q *Queries) CreateIdea(ctx context.Context, arg CreateIdeaParams) (Idea, e
 		&i.CreateTime,
 		&i.DeleteTime,
 		&i.AttemptTime,
+		&i.Found,
+		&i.SearchTime,
 	)
 	return i, err
 }
@@ -77,6 +79,55 @@ func (q *Queries) DeleteIdea(ctx context.Context, arg DeleteIdeaParams) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const forgetOldFinds = `-- name: ForgetOldFinds :exec
+with finds as (
+  delete from ideas f
+  where f.project_id = $1 and f.outcome_key = $2 and f.found and f.search_time < $3
+)
+update ideas
+set event = null, outcome = null
+where ideas.project_id = $1 and ideas.outcome_key = $2 and not ideas.found and ideas.search_time < $3
+  and ideas.delete_time is not null and ideas.event is not null
+`
+
+type ForgetOldFindsParams struct {
+	ProjectID   string
+	OutcomeKey  []byte
+	TriedBefore pgtype.Timestamptz
+}
+
+// The same for what no search for an outcome has tried for long, or a site with new pages every week would keep them all.
+func (q *Queries) ForgetOldFinds(ctx context.Context, arg ForgetOldFindsParams) error {
+	_, err := q.db.Exec(ctx, forgetOldFinds, arg.ProjectID, arg.OutcomeKey, arg.TriedBefore)
+	return err
+}
+
+const forgetOutcomes = `-- name: ForgetOutcomes :exec
+with searches as (
+  delete from idea_searches s
+  where s.project_id = $1 and s.outcome_key <> all($2::bytea[])
+), finds as (
+  delete from ideas f
+  where f.project_id = $1 and f.outcome_key <> all($2::bytea[]) and f.found
+)
+update ideas
+set event = null, outcome = null
+where ideas.project_id = $1 and ideas.outcome_key <> all($2::bytea[]) and not ideas.found
+  and ideas.delete_time is not null and ideas.event is not null
+`
+
+type ForgetOutcomesParams struct {
+	ProjectID   string
+	OutcomeKeys [][]byte
+}
+
+// Takes out what pug tried for anything that is no outcome of the project's any more, such as a goal that somebody deleted: its
+// filters can name a person. What was the project's own once stays as any deleted idea does, with its keys alone.
+func (q *Queries) ForgetOutcomes(ctx context.Context, arg ForgetOutcomesParams) error {
+	_, err := q.db.Exec(ctx, forgetOutcomes, arg.ProjectID, arg.OutcomeKeys)
+	return err
 }
 
 const lockProjectForIdeas = `-- name: LockProjectForIdeas :exec
@@ -140,11 +191,47 @@ func (q *Queries) MarkIdeasAttempted(ctx context.Context, arg MarkIdeasAttempted
 	return items, nil
 }
 
+const markSearchAttempted = `-- name: MarkSearchAttempted :execrows
+insert into idea_searches (project_id, outcome_key, attempt_time)
+select p.id, $1::bytea, $2::timestamptz from projects p
+where p.id = $3 and p.deletion_time is null and p.reporting_timezone = $4
+on conflict (project_id, outcome_key) do update
+set attempt_time = excluded.attempt_time
+where (idea_searches.search_time is null or idea_searches.search_time < $5)
+  and (idea_searches.attempt_time is null or idea_searches.attempt_time < $6)
+`
+
+type MarkSearchAttemptedParams struct {
+	OutcomeKey        []byte
+	AttemptTime       pgtype.Timestamptz
+	ProjectID         string
+	ReportingTimezone string
+	SearchedBefore    pgtype.Timestamptz
+	Midnight          pgtype.Timestamptz
+}
+
+// The nightly job marks a search before it begins, and SaveSearch takes the mark away. No row means that this one has no turn any
+// more: another run searched or began to meanwhile, or the project was deleted or has got another time zone.
+func (q *Queries) MarkSearchAttempted(ctx context.Context, arg MarkSearchAttemptedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markSearchAttempted,
+		arg.OutcomeKey,
+		arg.AttemptTime,
+		arg.ProjectID,
+		arg.ReportingTimezone,
+		arg.SearchedBefore,
+		arg.Midnight,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const renameIdea = `-- name: RenameIdea :one
 update ideas
 set display_name = $1
 where project_id = $2 and id = $3 and delete_time is null
-returning id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time
+returning id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time, found, search_time
 `
 
 type RenameIdeaParams struct {
@@ -171,29 +258,34 @@ func (q *Queries) RenameIdea(ctx context.Context, arg RenameIdeaParams) (Idea, e
 		&i.CreateTime,
 		&i.DeleteTime,
 		&i.AttemptTime,
+		&i.Found,
+		&i.SearchTime,
 	)
 	return i, err
 }
 
 const restoreIdea = `-- name: RestoreIdea :one
 update ideas
-set delete_time = null, event = $1, outcome = $2
-where project_id = $3 and id = $4
-returning id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time
+set delete_time = null, event = $1, outcome = $2, created_by = coalesce(created_by, $3)
+where project_id = $4 and id = $5
+returning id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time, found, search_time
 `
 
 type RestoreIdeaParams struct {
 	Event     []byte
 	Outcome   []byte
+	CreatedBy pgtype.Text
 	ProjectID string
 	ID        string
 }
 
-// A deleted idea has only the keys of its event and outcome, so it gets both back from whoever wrote it again.
+// A deleted idea has only the keys of its event and outcome, so it gets both back from whoever wrote it again. What pug tried
+// becomes the project's own in the same way.
 func (q *Queries) RestoreIdea(ctx context.Context, arg RestoreIdeaParams) (Idea, error) {
 	row := q.db.QueryRow(ctx, restoreIdea,
 		arg.Event,
 		arg.Outcome,
+		arg.CreatedBy,
 		arg.ProjectID,
 		arg.ID,
 	)
@@ -213,8 +305,49 @@ func (q *Queries) RestoreIdea(ctx context.Context, arg RestoreIdeaParams) (Idea,
 		&i.CreateTime,
 		&i.DeleteTime,
 		&i.AttemptTime,
+		&i.Found,
+		&i.SearchTime,
 	)
 	return i, err
+}
+
+const saveFind = `-- name: SaveFind :exec
+insert into ideas (
+  id, project_id, event, outcome, event_key, outcome_key, tried_count, test, test_time, create_time, delete_time, search_time)
+values (
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $9, $9)
+on conflict (project_id, outcome_key, event_key) do update
+set event = excluded.event, outcome = excluded.outcome, test = excluded.test, test_time = excluded.test_time, search_time = excluded.search_time
+where ideas.delete_time is not null and (ideas.test_time is null or ideas.test_time <= excluded.test_time)
+`
+
+type SaveFindParams struct {
+	ID         string
+	ProjectID  string
+	Event      []byte
+	Outcome    []byte
+	EventKey   []byte
+	OutcomeKey []byte
+	TriedCount int32
+	Test       []byte
+	SearchTime pgtype.Timestamptz
+}
+
+// What a search found out about something that it tried. What has become the project's own idea meanwhile stays as it is, also
+// when somebody has tested it since and then deleted it. A new one has the same create_time and delete_time, which makes it found.
+func (q *Queries) SaveFind(ctx context.Context, arg SaveFindParams) error {
+	_, err := q.db.Exec(ctx, saveFind,
+		arg.ID,
+		arg.ProjectID,
+		arg.Event,
+		arg.Outcome,
+		arg.EventKey,
+		arg.OutcomeKey,
+		arg.TriedCount,
+		arg.Test,
+		arg.SearchTime,
+	)
+	return err
 }
 
 const saveIdeaTest = `-- name: SaveIdeaTest :one
@@ -223,7 +356,7 @@ set test = $1, test_time = $2, attempt_time = null
 where project_id = $3 and id = $4 and delete_time is null
   and test_time is not distinct from $5::timestamptz
   and (test_time is null or test_time <= $2)
-returning id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time
+returning id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time, found, search_time
 `
 
 type SaveIdeaTestParams struct {
@@ -260,6 +393,42 @@ func (q *Queries) SaveIdeaTest(ctx context.Context, arg SaveIdeaTestParams) (Ide
 		&i.CreateTime,
 		&i.DeleteTime,
 		&i.AttemptTime,
+		&i.Found,
+		&i.SearchTime,
 	)
 	return i, err
+}
+
+const saveSearch = `-- name: SaveSearch :execrows
+insert into idea_searches (project_id, outcome_key, result, step_keys, search_time)
+values ($1, $2, $3, $4, $5)
+on conflict (project_id, outcome_key) do update
+set result = excluded.result, step_keys = excluded.step_keys, search_time = excluded.search_time, attempt_time = null
+where idea_searches.search_time is not distinct from $6::timestamptz
+`
+
+type SaveSearchParams struct {
+	ProjectID      string
+	OutcomeKey     []byte
+	Result         []byte
+	StepKeys       [][]byte
+	SearchTime     pgtype.Timestamptz
+	LastSearchTime pgtype.Timestamptz
+}
+
+// Stores the search that follows the one of last_search_time, which is unset when it is the first. No row means that somebody else
+// stored one since.
+func (q *Queries) SaveSearch(ctx context.Context, arg SaveSearchParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveSearch,
+		arg.ProjectID,
+		arg.OutcomeKey,
+		arg.Result,
+		arg.StepKeys,
+		arg.SearchTime,
+		arg.LastSearchTime,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
