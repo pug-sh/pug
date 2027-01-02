@@ -87,6 +87,9 @@ func TestSearchPassFollowsTheGoals(t *testing.T) {
 	if got, want := l.looked(t, lastNight.Add(time.Hour)), []string{l.project + " goal"}; !slices.Equal(got, want) {
 		t.Errorf("with a new goal the searches were %q, want %q", got, want)
 	}
+	if err := l.ForgetGoals(t.Context()); err != nil { // as every run does, and the goal is still there
+		t.Fatal(err)
+	}
 	if n := len(l.searched(t, reaches(does("signup"))).GetFinds()); n != 2 {
 		t.Errorf("found %d things for the goal, want 2", n)
 	}
