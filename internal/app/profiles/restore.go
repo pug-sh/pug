@@ -215,7 +215,8 @@ func (r *restore) gather(ctx context.Context) ([]ref, error) {
 		refs = append(refs, m.ref)
 	}
 	if len(r.Messages) > 0 {
-		return refs, r.eachNumbered(ctx, add)
+		err = r.eachNumbered(ctx, add)
+		return refs, err
 	}
 	for msg, err := range dlq.Read(ctx, r.DLQ, jetstream.OrderedConsumerConfig{}, r.dlqRead) {
 		if err != nil {
@@ -275,6 +276,13 @@ func inTurns(refs []ref) []ref {
 		seen[r.person]++
 	}
 	slices.SortStableFunc(refs, func(a, b ref) int { return cmp.Compare(turn[a], turn[b]) })
+	// The first group is from all over, so ten people who always fail don't end the run.
+	if n := len(seen); n > firstGroup {
+		for i := range firstGroup {
+			j := i * (n - 1) / (firstGroup - 1)
+			refs[i], refs[j] = refs[j], refs[i]
+		}
+	}
 	return refs
 }
 
@@ -342,7 +350,7 @@ func (r *restore) carryOut(ctx context.Context, p plan) error {
 			return err
 		}
 		left = left[n:]
-		if got.stored == 0 && got.again+len(got.lost) > 0 {
+		if total.stored == 0 && got.again+len(got.lost) > 0 {
 			break
 		}
 		r.Say("%s of %s are done.\n", dlq.Num(len(p.send)-len(left)), messageCount(len(p.send)))

@@ -48,9 +48,9 @@ func newProfilesCmd() *cobra.Command {
 			"missing, waits for them, and removes a message from the DLQ once nothing of it is\n" +
 			"missing. With numbers it looks at those messages instead, in the DLQ or not.\n\n" +
 			"An old change can't undo a newer one. To know what came later, this reads all that\n" +
-			"NATS accepted since the oldest of the messages. It leaves out each trait that was set\n" +
-			"again since, and an anonymous id or a device that was used again. Deleted projects and\n" +
-			"erased people are left out.\n\n" +
+			"NATS accepted since the oldest of the messages, or everything if one of them is an\n" +
+			"alias. It leaves out each trait that was set again since, and an anonymous id or a\n" +
+			"device that was used again. Deleted projects and erased people are left out.\n\n" +
 			"Fix the cause first: when none of the first 10 messages can be stored, it sends no\n" +
 			"more. It can be stopped at any moment and run again. A pass of `pug cron erasure`\n" +
 			"that starts meanwhile does nothing. It needs the server's DATABASE_URL and the\n" +

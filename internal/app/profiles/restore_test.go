@@ -148,6 +148,45 @@ Message  Project               Kind      Result          Why
 	s.wantOwner(t, "anon-6", "person-7")
 }
 
+// Both used one anonymous id before the worker got to either, so each identify is older than both aliases.
+func TestRestore_LeavesAnAnonymousIDToWhoUsedItLast(t *testing.T) {
+	s := newStack(t)
+	s.work(t, "upsert", "alias")
+	s.identify(t, identity{person: "person-1", anonymous: "anon-1", traits: map[string]any{"plan": "free"}})
+	s.identify(t, identity{person: "person-2", anonymous: "anon-1", traits: map[string]any{"plan": "free"}})
+	accept := s.clickhouseRefuses(t, "profile_aliases")
+	s.work(t, "identify")
+	s.settle(t)
+	accept()
+
+	contains(t, s.mustRestore(t), "somebody else used the id since\n", "\n1 message is stored now.\n2 messages removed from the DLQ.\n")
+	s.wantDLQ(t, 0)
+	s.wantOwner(t, "anon-1", "person-2")
+}
+
+// The app says the same traits again, but not the anonymous id or the device.
+func TestRestore_BringsWhatALaterIdentifyDidNotRepeat(t *testing.T) {
+	s := newStack(t)
+	s.work(t)
+	traits := map[string]any{"plan": "free"}
+	s.subscribe(t, "device-2", "")
+	accept := s.postgresRefuses(t)
+	s.identify(t, identity{person: "person-1", anonymous: "anon-1", traits: traits})
+	s.identify(t, identity{person: "person-2", device: "device-2", traits: traits})
+	s.identify(t, identity{person: "person-3"}) // says only that they exist
+	s.settle(t)
+	accept()
+	s.identify(t, identity{person: "person-1", traits: traits})
+	s.identify(t, identity{person: "person-2", traits: traits})
+	s.settle(t)
+
+	contains(t, s.mustRestore(t), "\n3 messages are stored now.\n")
+	s.wantDLQ(t, 0)
+	s.wantOwner(t, "anon-1", "person-1")
+	s.wantDevice(t, "device-2", "person-2")
+	s.wantPerson(t, "person-3", map[string]any{})
+}
+
 // A message that fails once more gets a later number, but what it says is as old as before.
 func TestRestore_KnowsTheAgeOfWhatItSentBefore(t *testing.T) {
 	s := newStack(t)
@@ -238,6 +277,18 @@ func TestRestore_TakesAMessageThatIsNotInTheDLQ(t *testing.T) {
 	if out, err := s.restore(t, 99); err == nil || !strings.Contains(err.Error(), "NATS has no message 99.") {
 		t.Errorf("a number that NATS doesn't have: %v\n%s", err, out)
 	}
+}
+
+func TestRestore_TakesANumberedMessageOutOfTheDLQ(t *testing.T) {
+	s := newStack(t)
+	s.work(t)
+	accept := s.postgresRefuses(t)
+	number := s.identify(t, identity{person: "person-1", traits: map[string]any{"plan": "free"}})
+	s.settle(t)
+	accept()
+
+	contains(t, s.mustRestore(t, number), "\n1 message is stored now.\n1 message removed from the DLQ.\n")
+	s.wantDLQ(t, 0)
 }
 
 func TestRestore_SendsTheChangesOfAPersonOneByOne(t *testing.T) {
@@ -348,6 +399,26 @@ func TestRestore_LeavesOut(t *testing.T) {
 		s.wantNobody(t, who)
 	}
 	s.wantOwner(t, "anon-gone", "")
+}
+
+func TestRestore_LeavesOutTheAnonymousIDsOfErasedPeople(t *testing.T) {
+	s := newStack(t)
+	s.work(t)
+	s.event(t, "anon-2", "view", time.Hour)
+	people, aliases := s.clickhouseRefuses(t, "profiles"), s.clickhouseRefuses(t, "profile_aliases")
+	s.identify(t, identity{person: "person-1", anonymous: "anon-1", traits: map[string]any{"plan": "free"}})
+	s.identify(t, identity{person: "person-2", anonymous: "anon-2", traits: map[string]any{"plan": "free"}})
+	s.settle(t)
+	people()
+	aliases()
+	for _, id := range []string{"person-1", "anon-2"} {
+		if _, _, err := s.people.RequestErasureByID(t.Context(), project, id, "ops"); err != nil {
+			t.Fatalf("ask for the erasure of %s: %v", id, err)
+		}
+	}
+
+	contains(t, s.mustRestore(t), "\n6 messages: 2 to store, 0 stored already, 4 left out,")
+	s.wantDLQ(t, 0)
 }
 
 // An erasure can be asked for after a person was looked up, and before the worker stores them.
@@ -518,6 +589,26 @@ func TestRestore_GoesOnWithoutSomebodyTooLargeForNATS(t *testing.T) {
 	s.wantPerson(t, "person-2", map[string]any{"plan": "free"})
 }
 
+// The second has room until the first is stored.
+func TestRestore_LeavesWhatNoLongerFits(t *testing.T) {
+	s := newStack(t)
+	s.work(t)
+	half := strings.Repeat("x", 600<<10)
+	accept := s.postgresRefuses(t)
+	s.identify(t, identity{person: "person-1", traits: map[string]any{"a": half}})
+	second := s.identify(t, identity{person: "person-1", traits: map[string]any{"b": half}})
+	s.settle(t)
+	accept()
+
+	out, err := s.restore(t)
+	if err == nil {
+		t.Errorf("a restore that left a message in the DLQ succeeded:\n%s", out)
+	}
+	contains(t, out, fmt.Sprintf("\n1 message is stored now.\n1 message removed from the DLQ. 1 stays, since it can't be stored: %d.\n", second))
+	s.wantDLQ(t, 1)
+	s.wantPerson(t, "person-1", map[string]any{"a": half})
+}
+
 func TestRestore_GivesADeviceToItsLastPerson(t *testing.T) {
 	s := newStack(t)
 	s.work(t)
@@ -553,6 +644,23 @@ func TestRestore_GivesADeviceToItsLastPerson(t *testing.T) {
 	}
 }
 
+// Without the anonymous id, both would go at the same moment, and either could win.
+func TestRestore_GivesASharedDeviceToItsLastPerson(t *testing.T) {
+	s := newStack(t)
+	s.work(t)
+	s.subscribe(t, "device-1", "")
+	accept := s.postgresRefuses(t)
+	s.identify(t, identity{person: "person-2", anonymous: "anon-2"})
+	s.identify(t, identity{person: "person-1", device: "device-1"})
+	s.identify(t, identity{person: "person-2", device: "device-1"})
+	s.settle(t)
+	accept()
+
+	contains(t, s.mustRestore(t), "\n3 messages are stored now.\n")
+	s.wantDLQ(t, 0)
+	s.wantDevice(t, "device-1", "person-2")
+}
+
 func TestRestore_LeavesWhatNATSNoLongerKnows(t *testing.T) {
 	s := newStack(t)
 	s.work(t)
@@ -579,6 +687,26 @@ func TestRestore_LeavesWhatNATSNoLongerKnows(t *testing.T) {
 	s.wantPerson(t, "person-2", traits) // as Postgres has them, whatever came later
 }
 
+func TestRestore_LeavesAnAliasThatIsTooOld(t *testing.T) {
+	s := newStack(t)
+	s.work(t)
+	accept := s.clickhouseRefuses(t, "profile_aliases")
+	s.identify(t, identity{person: "person-1", anonymous: "anon-1", traits: map[string]any{"plan": "free"}})
+	s.settle(t)
+	accept()
+	if err := s.stream(t, natsworker.ProfilesStream).Purge(t.Context()); err != nil {
+		t.Fatalf("purge: %v", err)
+	}
+
+	out, err := s.restore(t)
+	if err == nil {
+		t.Errorf("a restore that left a message in the DLQ succeeded:\n%s", out)
+	}
+	contains(t, out, "can't be stored  NATS no longer knows what came later\n")
+	s.wantDLQ(t, 1)
+	s.wantOwner(t, "anon-1", "")
+}
+
 func TestRestore_SaysWhatArrivedNowhere(t *testing.T) {
 	s := newStack(t)
 	s.work(t)
@@ -601,6 +729,27 @@ func TestRestore_SaysWhatArrivedNowhere(t *testing.T) {
 	// The same is true of what goes to databases that this doesn't look in.
 	t.Setenv("DATABASE_URL", testutil.SetupPostgres(t).PgW.Config().ConnString())
 	contains(t, s.dryRun(t), "can't be stored  project not in Postgres\n")
+}
+
+// The settings name another ClickHouse than the workers', so nothing it sends ever shows up.
+func TestRestore_SendsAPersonThreeTimesAtMost(t *testing.T) {
+	s := newStack(t)
+	s.work(t)
+	accept := s.postgresRefuses(t)
+	s.identify(t, identity{person: "person-1", traits: map[string]any{"plan": "free"}})
+	s.settle(t)
+	accept()
+	last := s.last(t)
+	t.Setenv("CLICKHOUSE_URL", testutil.SetupClickHouse(t).URL)
+
+	out, err := s.restore(t)
+	if err == nil {
+		t.Errorf("a restore that stored nothing it can see succeeded:\n%s", out)
+	}
+	contains(t, out, "\n1 message arrived neither in the databases nor in the DLQ: 1.\n")
+	if got, want := s.last(t)-last, uint64(2+upsertTries); got != want { // the identify, and what the worker made of it
+		t.Errorf("%d messages went to the workers, want %d", got, want)
+	}
 }
 
 func TestRestore_WaitsForTheWorkers(t *testing.T) {
@@ -638,6 +787,29 @@ func TestRestore_IsNotHeldUpByOnePerson(t *testing.T) {
 	s.wantDLQ(t, 12)
 	s.wantPerson(t, "person-2", map[string]any{"plan": "free"})
 	s.wantPerson(t, "person-3", map[string]any{"plan": "free"})
+}
+
+// Ten people can never be stored, and each has failed more than once.
+func TestRestore_IsNotHeldUpByTenPeople(t *testing.T) {
+	s := newStack(t)
+	s.work(t)
+	for i := range 20 {
+		s.identify(t, identity{person: fmt.Sprintf("person-%d", i%10), traits: map[string]any{fmt.Sprintf("trait %d", i): "\x00"}})
+	}
+	accept := s.postgresRefuses(t)
+	s.identify(t, identity{person: "person-10", traits: map[string]any{"plan": "free"}})
+	s.identify(t, identity{person: "person-11", traits: map[string]any{"plan": "free"}})
+	s.settle(t)
+	accept()
+
+	out, err := s.restore(t)
+	if err == nil {
+		t.Errorf("a restore of what can't be stored succeeded:\n%s", out)
+	}
+	contains(t, out, "\n2 messages are stored now.\nThe workers gave up on 20 messages again,")
+	s.wantDLQ(t, 20)
+	s.wantPerson(t, "person-10", map[string]any{"plan": "free"})
+	s.wantPerson(t, "person-11", map[string]any{"plan": "free"})
 }
 
 // Of two changes that overlap, the one that Postgres stores last can have the earlier time.

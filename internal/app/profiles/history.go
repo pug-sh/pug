@@ -62,8 +62,12 @@ func (h *history) watch(m *message) {
 		return
 	}
 	h.originals[h.original(m.number, m.data)] = false
-	if h.next == 0 || m.since < h.next {
-		h.next = m.since
+	from := m.since
+	if m.alias != nil {
+		from = 1 // the identify that used the id last can be older than the alias
+	}
+	if h.next == 0 || from < h.next {
+		h.next = from
 	}
 	things := []thing{anonymousThing(inProject{m.person.projectID, m.alias.GetAliasId()})}
 	if m.identify != nil {

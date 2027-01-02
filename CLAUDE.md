@@ -343,9 +343,10 @@ make clickstack
 # NATS alone, or describes the one with a number. `restore` sends the workers what is still
 # true of each and missing in Postgres or ClickHouse, and clears the DLQ of what is stored
 # then. To know what was set again since, it reads the `profiles` stream from the oldest of
-# the messages on. It leaves out deleted projects and erased people, holds the lock of
-# `pug cron erasure`, and sends no more once none of the first 10 messages arrives, so fix
-# the cause first. It can be stopped and run again. --dry-run only compares.
+# the messages on, or all of it for an alias. It leaves out deleted projects and erased
+# people, holds the lock of `pug cron erasure`, and sends no more once none of the first 10
+# messages arrives, so fix the cause first. It can be stopped and run again. --dry-run only
+# compares.
 ./bin/pug profiles failed [<message>]
 ./bin/pug profiles restore [<message>...] [--dry-run]
 

@@ -45,7 +45,7 @@ The identify worker makes the other two. NATS keeps every message for 30 days in
 | `profiles.upsert` | The person as Postgres has them now |
 | `profiles.alias` | The message, unless somebody else used the anonymous id since |
 
-**Only NATS knows what came later,** since neither database says when a trait was set. So a restore reads `profiles` from its oldest message to the end, and before each group it sends, whatever came in meanwhile. A laptop read 85,000 messages a second. At a billion events a month, with an `identify` for every tenth event, that is 20 minutes for all 30 days. What a restore sends again has the number of the first copy in its header `restored_from`, because what it says is still as old as that.
+**Only NATS knows what came later,** since neither database says when a trait was set. So a restore reads `profiles` from its oldest message to the end, and before each group it sends, whatever came in meanwhile. With an alias among its messages it reads from the start, since the `identify` that used the anonymous id last can be older than the alias. A laptop read 85,000 messages a second. At a billion events a month, with an `identify` for every tenth event, that is 20 minutes for all 30 days. What a restore sends again has the number of the first copy in its header `restored_from`, because what it says is still as old as that.
 
 **What a restore does**
 
@@ -54,7 +54,7 @@ The identify worker makes the other two. NATS keeps every message for 30 days in
 - ClickHouse has a person's latest change only if its `update_time` is the one in Postgres. A later one won't do: when two changes overlap, the one that Postgres stores last can have the earlier time.
 - It leaves out the messages of deleted projects, and those of people whose erasure isn't completed or was completed after the message was accepted. A failed erasure counts too: it can be asked for again, and then wouldn't find a profile that an `identify` made meanwhile. It also leaves out an `upsert` or an `alias` of somebody whom Postgres no longer has.
 - It holds the lock of `pug cron erasure` until the workers are done with what it sent.
-- It sends 10 messages first, and then groups of up to 250 messages or 4 MB. When nothing of a group arrives, it sends no more, since the cause isn't fixed then.
+- It sends 10 messages first, of people from all over the DLQ, and then groups of up to 250 messages or 4 MB. When none of the first 10 arrives, it sends no more, since the cause isn't fixed then.
 - A message leaves the DLQ once nothing of it is missing, or once it is left out. One that fails again is in the DLQ under a new number, in place of the old one.
 - It can be stopped at any moment. The next run finds what this one stored.
 - It prints no trait's value and no person's id. ClickHouse quotes traits in one of its errors, so that part of a reason is cut.
