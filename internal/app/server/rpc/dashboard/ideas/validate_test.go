@@ -90,11 +90,17 @@ func TestRequestRules(t *testing.T) {
 			ideasv1.UpdateRequest_builder{Id: &c.id, DisplayName: proto.String("Invite a friend")}.Build(),
 			ideasv1.DeleteRequest_builder{Id: &c.id}.Build(),
 			ideasv1.TestRequest_builder{Id: &c.id}.Build(),
+			ideasv1.StartTryRequest_builder{Id: &c.id}.Build(),
+			ideasv1.StopTryRequest_builder{Id: &c.id, TryId: &id}.Build(),
+			ideasv1.StopTryRequest_builder{Id: &id, TryId: &c.id}.Build(),
 		} {
 			if err := protovalidate.Validate(r); (err == nil) != c.ok {
 				t.Errorf("%T with the id %q: %v, want valid = %t", r, c.id, err, c.ok)
 			}
 		}
+	}
+	if err := protovalidate.Validate(ideasv1.StopTryRequest_builder{Id: &id}.Build()); err == nil {
+		t.Error("the end of a try that isn't named is valid, want it refused")
 	}
 
 	for _, c := range []struct {

@@ -347,3 +347,33 @@ func TestRunSearchesUnderTheLock(t *testing.T) {
 		t.Errorf("searched = %t, known to search = %t, want neither", searched, known)
 	}
 }
+
+// What a project tries is looked at in the same run, whether pug looks for ideas by itself or not, and also when none of the
+// ideas can be tested.
+func TestRunLooksAtTries(t *testing.T) {
+	for name, c := range map[string]struct {
+		searches string
+		fails    bool // whether its idea can't be tested
+	}{"with the searches": {"true", false}, "without the searches": {"false", false}, "without a test": {"false", true}} {
+		t.Run(name, func(t *testing.T) {
+			s := setupStack(t)
+			t.Setenv("PUG_IDEA_SEARCH_ENABLED", c.searches)
+			s.exec(t, `insert into idea_tries (id, project_id, idea_id, outcome_key, state, start_time, look_time)
+				values ($1, $2, $3, 'outcome', '{}', now() - interval '3 days', now() - interval '2 days')`, xid.New().String(), s.project, s.idea)
+			if c.fails {
+				s.exec(t, "create function refuse() returns trigger language plpgsql as 'begin raise exception ''refused''; end'")
+				s.exec(t, "create trigger refuse before update of attempt_time on ideas for each row execute function refuse()")
+			}
+			if err := Run(t.Context()); (err != nil) != c.fails {
+				t.Fatalf("Run = %v, want an error = %t", err, c.fails)
+			}
+			var verdict string
+			if err := s.pg.PgW.QueryRow(t.Context(), "select coalesce(state->>'verdict', '') from idea_tries").Scan(&verdict); err != nil {
+				t.Fatal(err)
+			}
+			if verdict != "VERDICT_NEEDS_MORE_PEOPLE" {
+				t.Errorf("the try says %q, want that it needs more people", verdict)
+			}
+		})
+	}
+}

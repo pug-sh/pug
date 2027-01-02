@@ -123,6 +123,9 @@ insert into ideas (id) values (@id) returning *;
 -- name: SaveSearch :exec
 insert into idea_searches (project_id) values (@project_id);
 
+-- name: StartTry :exec
+insert into idea_tries (id) values (@id);
+
 -- name: CreateSelfAnalyticsEvents :exec
 insert into self_analytics_events (key) values (@key);
 

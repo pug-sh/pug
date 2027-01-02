@@ -61,6 +61,34 @@ func (q *Queries) CreateIdea(ctx context.Context, arg CreateIdeaParams) (Idea, e
 	return i, err
 }
 
+const createTry = `-- name: CreateTry :exec
+insert into idea_tries (id, project_id, idea_id, outcome_key, state, start_time, look_time)
+values ($1, $2, $3, $4, $5, $6, $6)
+on conflict (project_id, outcome_key) where end_time is null do nothing
+`
+
+type CreateTryParams struct {
+	ID         string
+	ProjectID  string
+	IdeaID     string
+	OutcomeKey []byte
+	State      []byte
+	StartTime  pgtype.Timestamptz
+}
+
+// Nothing changes while one runs, which is this idea's then: somebody else has just begun it.
+func (q *Queries) CreateTry(ctx context.Context, arg CreateTryParams) error {
+	_, err := q.db.Exec(ctx, createTry,
+		arg.ID,
+		arg.ProjectID,
+		arg.IdeaID,
+		arg.OutcomeKey,
+		arg.State,
+		arg.StartTime,
+	)
+	return err
+}
+
 const deleteIdea = `-- name: DeleteIdea :execrows
 update ideas
 set delete_time = now(), display_name = '', event = null, outcome = null
@@ -72,13 +100,61 @@ type DeleteIdeaParams struct {
 	ID        string
 }
 
-// A filter can name a person, and so can a name, so nothing of what the idea said stays.
+// A filter can name a person, and so can a name, so nothing of what the idea said stays. Its tries hold only numbers, and a
+// trigger ends the one that runs.
 func (q *Queries) DeleteIdea(ctx context.Context, arg DeleteIdeaParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteIdea, arg.ProjectID, arg.ID)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const endOtherTry = `-- name: EndOtherTry :exec
+update idea_tries
+set end_time = greatest($1::timestamptz, start_time)
+where project_id = $2 and outcome_key = $3 and idea_id <> $4 and end_time is null
+`
+
+type EndOtherTryParams struct {
+	EndTime    pgtype.Timestamptz
+	ProjectID  string
+	OutcomeKey []byte
+	IdeaID     string
+}
+
+// Ends the try that runs for an outcome, unless it is this idea's.
+func (q *Queries) EndOtherTry(ctx context.Context, arg EndOtherTryParams) error {
+	_, err := q.db.Exec(ctx, endOtherTry,
+		arg.EndTime,
+		arg.ProjectID,
+		arg.OutcomeKey,
+		arg.IdeaID,
+	)
+	return err
+}
+
+const endTry = `-- name: EndTry :exec
+update idea_tries
+set end_time = greatest($1::timestamptz, start_time)
+where project_id = $2 and idea_id = $3 and id = $4 and end_time is null
+`
+
+type EndTryParams struct {
+	EndTime   pgtype.Timestamptz
+	ProjectID string
+	IdeaID    string
+	ID        string
+}
+
+func (q *Queries) EndTry(ctx context.Context, arg EndTryParams) error {
+	_, err := q.db.Exec(ctx, endTry,
+		arg.EndTime,
+		arg.ProjectID,
+		arg.IdeaID,
+		arg.ID,
+	)
+	return err
 }
 
 const forgetOldFinds = `-- name: ForgetOldFinds :exec
@@ -128,6 +204,43 @@ type ForgetOutcomesParams struct {
 func (q *Queries) ForgetOutcomes(ctx context.Context, arg ForgetOutcomesParams) error {
 	_, err := q.db.Exec(ctx, forgetOutcomes, arg.ProjectID, arg.OutcomeKeys)
 	return err
+}
+
+const lockIdeaOrFind = `-- name: LockIdeaOrFind :one
+select id, project_id, display_name, event, outcome, event_key, outcome_key, tried_count, test, test_time, created_by, create_time, delete_time, attempt_time, found, search_time from ideas
+where project_id = $1 and id = $2 and event is not null
+for no key update
+`
+
+type LockIdeaOrFindParams struct {
+	ProjectID string
+	ID        string
+}
+
+// GetIdeaOrFind for whoever begins a try of it. Whoever deletes it, an older server too, waits until that is stored, so that a try
+// never goes on without its idea.
+func (q *Queries) LockIdeaOrFind(ctx context.Context, arg LockIdeaOrFindParams) (Idea, error) {
+	row := q.db.QueryRow(ctx, lockIdeaOrFind, arg.ProjectID, arg.ID)
+	var i Idea
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.DisplayName,
+		&i.Event,
+		&i.Outcome,
+		&i.EventKey,
+		&i.OutcomeKey,
+		&i.TriedCount,
+		&i.Test,
+		&i.TestTime,
+		&i.CreatedBy,
+		&i.CreateTime,
+		&i.DeleteTime,
+		&i.AttemptTime,
+		&i.Found,
+		&i.SearchTime,
+	)
+	return i, err
 }
 
 const lockProjectForIdeas = `-- name: LockProjectForIdeas :exec
@@ -225,6 +338,47 @@ func (q *Queries) MarkSearchAttempted(ctx context.Context, arg MarkSearchAttempt
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const markTryLooked = `-- name: MarkTryLooked :one
+update idea_tries
+set look_time = $1
+where idea_tries.id = $2 and end_time is null and state->'result' is null and look_time < $3
+  and exists (select 1 from projects p
+    where p.id = idea_tries.project_id and p.deletion_time is null and p.reporting_timezone = $4)
+returning id, project_id, idea_id, outcome_key, state, ending_nights, start_time, look_time, end_time
+`
+
+type MarkTryLookedParams struct {
+	LookTime          pgtype.Timestamptz
+	ID                string
+	Midnight          pgtype.Timestamptz
+	ReportingTimezone string
+}
+
+// The nightly job marks a try before it looks at it, so it does so once a day, whether that works or not, and goes on from what
+// this returns. No row means that this one has no turn any more: it has ended, another run has given it its result or has looked at
+// it since the project's midnight, or the project was deleted or has got another time zone.
+func (q *Queries) MarkTryLooked(ctx context.Context, arg MarkTryLookedParams) (IdeaTry, error) {
+	row := q.db.QueryRow(ctx, markTryLooked,
+		arg.LookTime,
+		arg.ID,
+		arg.Midnight,
+		arg.ReportingTimezone,
+	)
+	var i IdeaTry
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.IdeaID,
+		&i.OutcomeKey,
+		&i.State,
+		&i.EndingNights,
+		&i.StartTime,
+		&i.LookTime,
+		&i.EndTime,
+	)
+	return i, err
 }
 
 const renameIdea = `-- name: RenameIdea :one
@@ -431,4 +585,28 @@ func (q *Queries) SaveSearch(ctx context.Context, arg SaveSearchParams) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const saveTry = `-- name: SaveTry :exec
+update idea_tries
+set state = $1, ending_nights = $2
+where id = $3 and end_time is null and look_time = $4
+`
+
+type SaveTryParams struct {
+	State        []byte
+	EndingNights int32
+	ID           string
+	LookTime     pgtype.Timestamptz
+}
+
+// What a night says of a try. One that has ended meanwhile, or that another run has looked at, stays as it is.
+func (q *Queries) SaveTry(ctx context.Context, arg SaveTryParams) error {
+	_, err := q.db.Exec(ctx, saveTry,
+		arg.State,
+		arg.EndingNights,
+		arg.ID,
+		arg.LookTime,
+	)
+	return err
 }

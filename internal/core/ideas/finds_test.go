@@ -158,22 +158,29 @@ func TestAFindBecomesTheProjects(t *testing.T) {
 	}
 }
 
+// come are n visitors who do one thing each. So many in 100 of them sign up.
+func come(name string, n int, first time.Time, every time.Duration, kind string, often int) (out []testutil.Event) {
+	for i := range n {
+		who, came := fmt.Sprint(name, i), first.Add(time.Duration(i)*every)
+		out = append(out, sees(who, came, "/"), acts(who, came.Add(time.Minute), kind))
+		if i*7%100 < often {
+			out = append(out, acts(who, came.Add(5*time.Minute), "signup"))
+		}
+	}
+	return out
+}
+
+// inTurns are visitors who come for 75 days from one on. Every other one invites a friend, and of those so many more sign up that it
+// is enough for an idea's first test, and not for a later one.
+func inTurns(from int) []testutil.Event {
+	return append(come("a", 300, at(from, 2, 0), 6*time.Hour, "invite_sent", 40), come("b", 300, at(from, 5, 0), 6*time.Hour, "search", 30)...)
+}
+
 // What pug tries has the wider range from its first search on, and keeps it when somebody takes it up. Else what pug can't say yet
 // could hold up the next night, with nothing new. Nor does that range get any wider with what pug tries later.
 func TestAFindKeepsItsRange(t *testing.T) {
 	signup := reaches(does("signup"))
-	come := func(name string, n int, first time.Time, every time.Duration, kind string, often int) (out []testutil.Event) {
-		for i := range n {
-			who, came := fmt.Sprint(name, i), first.Add(time.Duration(i)*every)
-			out = append(out, sees(who, came, "/"), acts(who, came.Add(time.Minute), kind))
-			if i*7%100 < often {
-				out = append(out, acts(who, came.Add(5*time.Minute), "signup"))
-			}
-		}
-		return out
-	}
-	// A lead that is enough for an idea's first test, and not for a later one.
-	events := append(come("a", 300, at(205, 2, 0), 6*time.Hour, "invite_sent", 40), come("b", 300, at(205, 5, 0), 6*time.Hour, "search", 30)...)
+	events := inTurns(205)
 	l := newLab(t, events...)
 	insert(t, l.ch, l.other, events)
 	own := l.createIn(t, l.other, does("invite_sent"), signup)
@@ -253,10 +260,10 @@ func TestADeletedIdeaStaysTried(t *testing.T) {
 	}
 }
 
-// waits returns once somebody waits for a lock in the test's database, and fails when they end without having to.
-func waits[T any](t *testing.T, s *store, ended <-chan T) {
+// waits returns once so many wait for a lock in the test's database, and fails when the last of them ends without having to.
+func waits[T any](t *testing.T, s *store, many int, ended <-chan T) {
 	t.Helper()
-	for s.count(t, "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'") == 0 {
+	for s.count(t, "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'") < many {
 		select {
 		case got := <-ended:
 			t.Fatalf("nobody waited for the lock: %v", got)
@@ -289,7 +296,7 @@ func TestSearchesAreOfOneMoment(t *testing.T) {
 		}
 		opened <- all
 	}()
-	waits(t, l.store, opened) // it has read what the last search counted, and not yet what it found
+	waits(t, l.store, 1, opened) // it has read what the last search counted, and not yet what it found
 	if err := NewService(tx, l, goals.NewService(tx, l)).search(t.Context(), l.project, signup, lastNight); err != nil {
 		t.Fatal(err)
 	}
@@ -365,6 +372,7 @@ func TestAnOlderServerTakesOverAFind(t *testing.T) {
 	if got, want := stored(), [2]int{3, 2}; got != want {
 		t.Errorf("without the searches, %d are stored and %d of them the project's, want %d and %d", got[0], got[1], want[0], want[1])
 	}
+	l.exec(t, olderDelete, kept.GetId()) // nothing of the tries is left that could refuse it
 }
 
 // The app writes down a page with and without a slash at its path's end, and somebody else perhaps only without. Two goals can

@@ -51,6 +51,9 @@ sql:
           - column: "idea_searches.result"
             go_type:
               type: "[]byte"
+          - column: "idea_tries.state"
+            go_type:
+              type: "[]byte"
           - column: "self_analytics_events.event"
             go_type:
               type: "[]byte"
@@ -116,6 +119,9 @@ sql:
             go_type:
               type: "[]byte"
           - column: "idea_searches.result"
+            go_type:
+              type: "[]byte"
+          - column: "idea_tries.state"
             go_type:
               type: "[]byte"
           - column: "self_analytics_events.event"

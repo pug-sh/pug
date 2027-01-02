@@ -154,6 +154,14 @@ func before(event *commonv1.EventFilter) *ideasv1.CreateRequest {
 	}.Build()
 }
 
+// found is something that pug tried by itself: it has had its delete_time from the start.
+func (o *office) found(t *testing.T, kind string) string {
+	t.Helper()
+	id := o.create(t, kind)
+	o.exec(t, "update ideas set delete_time = create_time, created_by = null where id = $1", id)
+	return id
+}
+
 func (o *office) create(t *testing.T, kind string) string {
 	t.Helper()
 	resp, err := ask(t, o, "member", o.client.Create, before(does(kind)))
@@ -205,7 +213,7 @@ func TestAnIdeaFromStartToEnd(t *testing.T) {
 		t.Fatalf("Test = %v, %v, want the idea with a test of now", tested, err)
 	}
 	if listed, err := ask(t, o, "viewer", o.client.List, &ideasv1.ListRequest{}); err != nil ||
-		!proto.Equal(listed, ideasv1.ListResponse_builder{Ideas: []*ideasv1.Idea{tested.GetIdea()}}.Build()) {
+		!proto.Equal(listed, ideasv1.ListResponse_builder{Ideas: []*ideasv1.Idea{tested.GetIdea()}, SupportsTries: new(true)}.Build()) {
 		t.Errorf("List = %v, %v, want only %v", listed, err, tested.GetIdea())
 	}
 	if _, err := ask(t, o, "member", o.client.Delete, ideasv1.DeleteRequest_builder{Id: proto.String(want.GetId())}.Build()); err != nil {
@@ -241,7 +249,11 @@ func TestOnlyMembersChangeAndTestIdeas(t *testing.T) {
 		_, renaming := ask(t, o, person, o.client.Update, ideasv1.UpdateRequest_builder{Id: id, DisplayName: proto.String("Theirs")}.Build())
 		_, testing := ask(t, o, person, o.client.Test, ideasv1.TestRequest_builder{Id: id}.Build())
 		_, deleting := ask(t, o, person, o.client.Delete, ideasv1.DeleteRequest_builder{Id: id}.Build())
-		for what, err := range map[string]error{"Create": creating, "Update": renaming, "Test": testing, "Delete": deleting} {
+		_, starting := ask(t, o, person, o.client.StartTry, ideasv1.StartTryRequest_builder{Id: id}.Build())
+		_, stopping := ask(t, o, person, o.client.StopTry, ideasv1.StopTryRequest_builder{Id: id, TryId: id}.Build())
+		for what, err := range map[string]error{
+			"Create": creating, "Update": renaming, "Test": testing, "Delete": deleting, "StartTry": starting, "StopTry": stopping,
+		} {
 			wantRefusal(t, what+" by the "+person, err, connect.CodePermissionDenied, "ORG_ROLE_FORBIDDEN", "your role does not permit this action")
 		}
 	}
@@ -258,15 +270,23 @@ func TestIdeaErrors(t *testing.T) {
 	wantRefusal(t, "testing no idea", err, connect.CodeNotFound, "IDEA_NOT_FOUND", missing)
 	_, err = ask(t, o, "member", o.client.Delete, ideasv1.DeleteRequest_builder{Id: nowhere}.Build())
 	wantRefusal(t, "deleting no idea", err, connect.CodeNotFound, "IDEA_NOT_FOUND", missing)
+	_, err = ask(t, o, "member", o.client.StartTry, ideasv1.StartTryRequest_builder{Id: nowhere}.Build())
+	wantRefusal(t, "trying no idea", err, connect.CodeNotFound, "IDEA_NOT_FOUND", missing)
+	_, err = ask(t, o, "member", o.client.StopTry, ideasv1.StopTryRequest_builder{Id: nowhere, TryId: nowhere}.Build())
+	wantRefusal(t, "no longer trying no idea", err, connect.CodeNotFound, "IDEA_NOT_FOUND", missing)
 
 	_, err = ask(t, o, "member", o.client.Create, before(does("signup")))
 	wantRefusal(t, "an idea about its own outcome", err, connect.CodeInvalidArgument, "IDEA_EVENT_INVALID",
 		"This event is the outcome itself. Pick something that people do before it.")
+	found := o.found(t, "tour_taken")
 	for i := range 49 {
 		o.create(t, "event_"+strconv.Itoa(i))
 	}
 	_, err = ask(t, o, "member", o.client.Create, before(does("search")))
 	wantRefusal(t, "a 51st idea", err, connect.CodeFailedPrecondition, "IDEA_LIMIT_REACHED",
+		"This project already has 50 ideas, the most it can have. Delete one to make room.")
+	_, err = ask(t, o, "member", o.client.StartTry, ideasv1.StartTryRequest_builder{Id: &found}.Build())
+	wantRefusal(t, "trying what pug found as a 51st idea", err, connect.CodeFailedPrecondition, "IDEA_LIMIT_REACHED",
 		"This project already has 50 ideas, the most it can have. Delete one to make room.")
 
 	// Whoever waits for a test gives up after a minute.
@@ -280,6 +300,12 @@ func TestIdeaErrors(t *testing.T) {
 	wantRefusal(t, "a test over a limit", err, connect.CodeResourceExhausted, "QUERY_TOO_SLOW", "It ran too long.")
 	if !inTime {
 		t.Error("the test had over 55 seconds, or no query ran")
+	}
+	inTime = false
+	_, err = ask(t, o, "member", o.client.StartTry, ideasv1.StartTryRequest_builder{Id: id}.Build())
+	wantRefusal(t, "a try over a limit", err, connect.CodeResourceExhausted, "QUERY_TOO_SLOW", "It ran too long.")
+	if !inTime {
+		t.Error("the try had over 55 seconds to begin, or no query ran")
 	}
 	o.query = func(context.Context) error { return context.DeadlineExceeded }
 	_, err = ask(t, o, "member", o.client.Test, ideasv1.TestRequest_builder{Id: id}.Build())
@@ -433,4 +459,39 @@ func TestGet(t *testing.T) {
 	}
 	_, err = ask(t, o, "viewer", o.client.Get, ideasv1.GetRequest_builder{Id: proto.String("00000000000000000000")}.Build())
 	wantRefusal(t, "Get of no idea", err, connect.CodeNotFound, "IDEA_NOT_FOUND", "This project has no such idea.")
+}
+
+// Somebody presses "I'm trying this" on what pug found, everybody sees it, and somebody ends it.
+func TestATry(t *testing.T) {
+	o := open(t)
+	o.exec(t, "update projects set reporting_timezone = 'Asia/Kolkata' where id = $1", o.project)
+	id := o.found(t, "invite_sent")
+	started, err := ask(t, o, "member", o.client.StartTry, ideasv1.StartTryRequest_builder{Id: &id}.Build())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tries := started.GetIdea().GetTries()
+	if len(tries) != 1 || tries[0].HasEndTime() || time.Since(tries[0].GetStartTime().AsTime()).Abs() > time.Minute {
+		t.Fatalf("StartTry = %v, want the idea with a try that has just begun", started)
+	}
+	if !slices.Contains(o.args, any("Asia/Kolkata")) {
+		t.Errorf("the queries have the arguments %v, want the project's time zone among them", o.args)
+	}
+	var email string
+	if err := o.pg.QueryRow(t.Context(), "select c.email from ideas i join customers c on c.id = i.created_by where i.id = $1", id).Scan(&email); err != nil || email != "member@pug.example" {
+		t.Errorf("the idea is by %q, %v, want the member who took it up", email, err)
+	}
+	for _, person := range []string{"viewer", "member", "demo"} {
+		listed, err := ask(t, o, person, o.client.List, &ideasv1.ListRequest{})
+		if err != nil || len(listed.GetIdeas()) != 1 || !proto.Equal(listed.GetIdeas()[0], started.GetIdea()) {
+			t.Errorf("the %s lists %v, %v, want %v", person, listed, err, started.GetIdea())
+		}
+	}
+	stopped, err := ask(t, o, "member", o.client.StopTry, ideasv1.StopTryRequest_builder{Id: &id, TryId: new(tries[0].GetId())}.Build())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tries := stopped.GetIdea().GetTries(); len(tries) != 1 || time.Since(tries[0].GetEndTime().AsTime()).Abs() > time.Minute {
+		t.Errorf("StopTry = %v, want the idea with a try that has just ended", stopped)
+	}
 }

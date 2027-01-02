@@ -6,6 +6,7 @@ Status: built. `dashboard.ideas.v1.IdeasService`, `shared.ideas.v1.IdeasService`
 An idea is a guess about why people come back or reach a goal, such as "people who invite a friend
 on their first day come back in the second week more often". A project's team writes ideas down, and
 pug tests them on what its visitors did. Once a week it also tries by itself what many of them did.
+When the team then gets more people to do something, pug says each night whether that works.
 
 Counting is the easy part. People who do anything at all are keener than those who don't, so nearly
 everything looks good at first sight. Pug compares those who did something with people like them who
@@ -246,7 +247,8 @@ for one more night.
   one that starts meanwhile has the same ideas to test. Each leaves out what the other has tested or
   marked by then. The time below never goes back.
 
-After the tests it searches ("What pug tries by itself").
+After the tests it looks at what the projects try ("What a project tries"), and then it searches ("What pug
+tries by itself").
 
 At its end it logs how many ideas were tested, how many failed and how many were left. It stamps when it
 began (`cron_state`) if it tested an idea, or if there was none to test, not even one that was tried in
@@ -388,6 +390,82 @@ A search looks at the last 90 days and then at a year, as a test does, after two
 year: who came, and what they did. With four threads that takes 10 to 20 seconds in a big project, and about
 one in most.
 
+## What a project tries
+
+Somebody presses "I'm trying this" on an idea, or on something that pug found, and then gets more people
+to do it. `StartTry` notes when (`try.go`). What pug found becomes the project's idea with that, if there is
+room for another. One try runs at a time for each outcome, or nobody could tell which of two it was that
+helped, so beginning one ends the other. `StopTry` ends it without another. It names the try, so a page that
+was opened before a colleague began a new one doesn't end that. An idea keeps all its tries.
+
+Every night pug answers two questions about it, until there is a result.
+
+**Do more people do it?** (`more.go`) It sets those who came since the try began beside those who came in the
+four weeks before that day. Whoever came earlier on the day itself is in neither. For coming back somebody
+counts once their first 24 hours are over, and a visit once its day is. All of this has to be so:
+
+- The try has run for a week. A day says little, and weekends are unlike other days.
+- Ten people or more did it since. For a goal the shares are of visits, and one person who looks at the new button
+  every day soon has ten of those.
+- The share of those who do is higher by a quarter or more than it would be if each system and source did it as
+  often as before. An ad can bring people who would have done it anyway.
+- That is more than chance, also beside how far the shares of single days lie apart, which is more than chance
+  alone makes them.
+
+Then it stays so until no more of them do it than before.
+
+**What is new in those four weeks** would always look as if more people do it, because nobody could do it earlier. So
+the weeks before begin in the hour by which 1 in 10 of those who did it in them had, when that took longer than a
+quarter of that time (`possibleFrom`). The very first of them would be too early: somebody always tries a thing out before
+everybody gets it, and some clocks are slow. What came on the last of those days belongs to the try, as if it had come
+on the day itself: all four weeks stay, and more people do it. In a simulation of something that ten or more people a day
+do, launched two days or more before the try and then left alone, pug said wrongly that more of them do it in up to
+100 of 100 tries without this rule, and in 2 at most with it. Two things still look like more people: what reaches more
+of them day by day as the try begins, such as an app's new version, and, in a small project, what the team tried out
+so often that it makes up more than 1 in 10 of all who did it.
+
+A server that keeps events for less than a year can delete the weeks before while a try runs. Once all of them are gone,
+what pug last said of them stays: their numbers, and whether more people do it. Until then it goes by what is left. New
+people who came again count there from their first event that is still stored.
+
+**Do those who do it get there more often?** That is the test of an idea on those who came since, of them alone. The
+range is that of a project's first idea, 1.4 times as wide from the first night on.
+
+| What came of it | When |
+|---|---|
+| It works | More people do it, and it holds up: on the first night on which both are so. |
+| It didn't help | For two weeks it only showed who is keen, made no difference or went the other way. |
+| Pug can't tell | For two weeks the two comparisons contradicted each other, or almost everybody did it. Or a year is over. |
+
+- **Why two weeks.** In a simulation, pug gave up on up to 14 of 100 tries of something that does help when one
+  such night was enough, and on 3 at most when it took 14 of them. So two weeks are 14 nights on which pug looked
+  (`ending_nights`). One on which it couldn't adds nothing, and `expected_time`, which says when it will be sure,
+  moves on by a day. Another verdict in between begins them anew. The answers that end a try count together, and
+  the last one says what came of it.
+- **When it holds up but no more people do it,** the try stays open. Nobody was brought to do anything, so
+  nothing was tried yet.
+
+**When there will be an answer.** From its first moment on a try says how many have to do it and about when they
+will have: at the pace of the weeks before and since, or of the time since alone once more people do it, or when nobody
+is left from before. With so many an answer is about as likely as not. With the number that makes it sure, as an idea
+has it, hardly any project would see a day at all. It is worked out anew every night, so the day moves. In the
+simulation the first one was kept in about half of the tries of something that means nothing, and in 61 to 100 of 100
+of something that helps. For an event on the same day it takes half as many people, since one comparison decides there
+and not two.
+
+**What is stored.** `idea_tries` has when each one began and ended, and what pug said last, in counts and shares.
+Deleting an idea ends its try, and the tries stay with what is left of it: they are there again once somebody writes
+the same idea down or pug tries it. A trigger on `ideas` ends it, so that a server from before migration 071 does too,
+as during a rollout or after a rollback. Beginning a try locks the idea's row until it is stored, so nobody deletes the
+idea in between. When something can't be read as a try begins, nothing has begun and the one before it goes on.
+
+**When.** Beginning one reads the last 90 days, and has 55 seconds as `Test` does. Then it has its turn in the
+nightly job (`TryPass`) in the first run after its project's midnight, those that weren't looked at for the longest
+first. What can't be read stays as it was until the next night. Once its year is over it ends all the same, with what
+pug said last, or a project that has become too big for the query would wait for good. The rules for the last 10
+minutes, for two runs at once and for a change of the time zone are the same as for the tests. Once there is a result
+nobody looks at it any more, and it stays the project's try until somebody ends it.
+
 ## Limits
 
 - **50 ideas.** `Create` locks the project's row, so two people can't both add the last one, and an
@@ -397,14 +475,15 @@ one in most.
 
 ## Who can use it
 
-Viewers read, members write ideas down and test them, and admins inherit (`authz.ResourceIdea`). It
+Viewers read, members write ideas down, test and try them, and admins inherit (`authz.ResourceIdea`). It
 takes a person who is signed in. `ListJourneys` names people, so it takes `authz.ResourceProfile` too.
 
 Private keys and apps connected over MCP only read them, through `shared.ideas.v1` (the tool
 `list_ideas`). It says less than the app's API, since an assistant passes on whatever it reads: the two
 shares come only with a verdict that compares them, and where nobody counts yet it says that instead of
 `NEEDS_MORE_PEOPLE`. `ObstacleTo` decides when that is, by the same rule as the app's page. It goes by
-the last test: nobody counts until a later one has run.
+the last test: nobody counts until a later one has run. What the project tries isn't in it yet, and isn't read
+for it either (`ListWithoutTries`).
 
 ## Erasure, deletion, retention
 
