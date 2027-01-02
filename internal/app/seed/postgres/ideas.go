@@ -13,8 +13,8 @@ import (
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 )
 
-// SeedDemoIdeas writes down the ideas of the shop's owner, as the demo user, in a demo that hasn't had any yet. A deleted idea keeps its
-// row, so none that somebody removes comes back.
+// SeedDemoIdeas writes down the ideas of the shop's owner, as the demo user, in a demo that hasn't had any yet, whatever pug has tried
+// there by itself. A deleted idea keeps its row, so none that somebody removes comes back.
 func SeedDemoIdeas(ctx context.Context, db DB, projectID string) error {
 	comesBack := ideasv1.Outcome_builder{SecondWeekReturn: &ideasv1.SecondWeekReturn{}}.Build()
 	orders := ideasv1.Outcome_builder{SameDayEvent: ideasv1.SameDayEvent_builder{Event: efilter("purchase")}.Build()}.Build()
@@ -24,7 +24,7 @@ func SeedDemoIdeas(ctx context.Context, db DB, projectID string) error {
 			return fmt.Errorf("lock the demo's project: %w", err)
 		}
 		var had bool
-		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM ideas WHERE project_id = $1)", projectID).Scan(&had); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM ideas WHERE project_id = $1 AND NOT found)", projectID).Scan(&had); err != nil {
 			return fmt.Errorf("look for the demo's ideas: %w", err)
 		}
 		if had {

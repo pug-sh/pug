@@ -1,5 +1,5 @@
-// Package ideas runs one pass that tests the ideas of every project on what people did, then returns. Scheduling is the
-// deployment's job (a k8s CronJob).
+// Package ideas runs one pass that tests the ideas of every project on what people did, looks at what the projects try, and then
+// looks for more ideas by itself, and returns. Scheduling is the deployment's job (a k8s CronJob).
 package ideas
 
 import (
@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel"
 
 	"github.com/pug-sh/pug/internal/app/cron"
+	pugconfig "github.com/pug-sh/pug/internal/config"
 	coregoals "github.com/pug-sh/pug/internal/core/goals"
 	coreideas "github.com/pug-sh/pug/internal/core/ideas"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
@@ -31,6 +32,11 @@ const (
 	queryTimeout = 2 * time.Minute
 )
 
+type config struct {
+	// Search is whether the pass also looks for ideas by itself, once a week in each project.
+	Search pugconfig.DefaultOn `env:"PUG_IDEA_SEARCH_ENABLED,default=true"`
+}
+
 // Run makes one pass and returns. The error is the CronJob's exit code; lock contention is not a failure.
 func Run(ctx context.Context) error {
 	closeOtel, err := telemetry.SetupSDK(ctx)
@@ -46,6 +52,11 @@ func Run(ctx context.Context) error {
 
 	ctx, cancel := context.WithTimeout(ctx, passTimeout)
 	defer cancel()
+
+	var cfg config
+	if err := envconfig.Process(ctx, &cfg); err != nil {
+		return setupFailed(ctx, "config", err)
+	}
 
 	var insightsCfg coreinsights.Config
 	if err := envconfig.Process(ctx, &insightsCfg); err != nil {
@@ -88,11 +99,18 @@ func Run(ctx context.Context) error {
 			return err
 		}
 		slowly := executor.ForCron(max(1, cores/coreShare), queryTimeout)
-		works, err := coreideas.NewService(pgW, slowly, coregoals.NewService(pgW, slowly)).Pass(ctx, now)
-		if err != nil || !works {
-			return err
+		service := coreideas.NewService(pgW, slowly, coregoals.NewService(pgW, slowly))
+		state := cron.NewState(pgW, pgW, cron.JobIdeas)
+		// Somebody waits for the tests and the tries, so they come before the searches. When none of them worked, that says nothing
+		// about those.
+		err = errors.Join(service.ForgetGoals(ctx), carryOut(ctx, state, cron.TaskTestIdeas, now, service.Pass))
+		if ctx.Err() == nil {
+			err = errors.Join(err, service.TryPass(ctx, now))
 		}
-		return cron.NewState(pgW, pgW, cron.JobIdeas).MarkRun(ctx, cron.TaskTestIdeas, now)
+		if cfg.Search && ctx.Err() == nil {
+			err = errors.Join(err, carryOut(ctx, state, cron.TaskSearchIdeas, now, service.SearchPass))
+		}
+		return err
 	})
 	if err != nil {
 		if errors.Is(err, cron.ErrLockHeld) {
@@ -103,6 +121,15 @@ func Run(ctx context.Context) error {
 		return err
 	}
 	return nil
+}
+
+// carryOut does one of the job's tasks, and notes that it was done when it is known to work.
+func carryOut(ctx context.Context, state *cron.State, task cron.Task, now time.Time, pass func(context.Context, time.Time) (works bool, err error)) error {
+	works, err := pass(ctx, now)
+	if err != nil || !works {
+		return err
+	}
+	return state.MarkRun(ctx, task, now)
 }
 
 // setupFailed reports config that would not load. Wrapped so main's stderr

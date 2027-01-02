@@ -46,6 +46,9 @@ func TestSeedDemoIdeas(t *testing.T) {
 		t.Errorf("when one idea can't be stored, it ends with %v and leaves %d others", err, len(list()))
 	}
 	exec("alter table ideas drop constraint no_videos")
+	// What pug has tried by itself by then is no idea of the owner's.
+	exec(`insert into ideas (id, project_id, event, outcome, event_key, outcome_key, tried_count, delete_time, search_time)
+		values ('find0000000000000000', '` + project.ID + `', '{"kind": "product_viewed"}', '{"secondWeekReturn": {}}', 'event', 'outcome', 1, now(), now())`)
 
 	for range 2 {
 		if err := seed(); err != nil {

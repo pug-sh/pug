@@ -45,7 +45,7 @@ const (
 type asked struct {
 	idea      int  // its bit
 	tries     int  // how many ideas there were for the outcome when it was written down, itself included
-	again     bool // it has been tested before
+	again     bool // it has been tested before, or pug tries it by itself, as it does every week
 	comesBack bool // the outcome is coming back, so people can be compared over the whole day too
 	ofItsKind bool // the others are those who did something else of its kind, which look finds out
 	byItself  bool // it comes while people are away, which look finds out too
@@ -93,6 +93,24 @@ type found struct {
 type finding struct {
 	verdict    ideasv1.Verdict
 	comparison *ideasv1.Comparison
+	views      []cells // what it goes by
+	did        float64 // how many did it
+	enough     bool    // who did it, and others like them, for the views to say anything
+	pace       pace
+	tries      int
+}
+
+// takes is how many have to do it until a range of so many standard errors to either side is narrow enough for an answer. It is
+// 0 while too few reached the outcome to say, and when no number is enough.
+func (f finding) takes(z float64) float64 {
+	switch {
+	case !f.pace.tells():
+		return 0
+	case f.enough:
+		return f.did * takes(z, f.views...)
+	}
+	n := max(1, f.did)
+	return n * takes(z, f.pace.likely(n, mostWhoDid(f.tries)))
 }
 
 // look tests an idea on a crowd that came until then.
@@ -101,7 +119,8 @@ func look(c crowd, q asked, until time.Time) found {
 	if first := slices.IndexFunc(c.arrivals, func(a arrival) bool { _, did := a.deed(q.idea); return did }); first >= 0 {
 		c = c.between(midnight(c.arrivals[first].at, 0), until)
 	}
-	q.ofItsKind, q.byItself = c.leavesOthers(q.idea), c.comesByItself(q.idea)
+	q.byItself = c.comesByItself(q.idea)
+	q.ofItsKind = !q.byItself && c.leavesOthers(q.idea) // whoever presses a button is keen, but not whoever gets a push
 	z := q.width()
 	sight := c.compare(q.idea, howeverActive)
 	p := c.pace(sight.sides(z, nil).did, until)
@@ -186,17 +205,11 @@ func (c crowd) find(q asked, p pace) finding {
 	case s.ruledOut:
 		verdict = ideasv1.Verdict_VERDICT_NO_DIFFERENCE
 	}
-	if verdict == ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE && p.came.whole(p.rates).reached >= fewestReached {
-		n := atFirstSight.did
-		next := wider * width(q.tries) // the answer will come from a later test
-		switch {
-		case s.ahead && poorest > 0: // it only lacks people in a third
-			n *= fewestInPart / poorest
-		case s.enough:
-			n *= takes(next, views...)
-		default: // too few for a range
-			n = max(1, n)
-			n *= takes(next, p.likely(n, mostWhoDid(q.tries)))
+	f := finding{verdict: verdict, comparison: out, views: views, did: atFirstSight.did, enough: s.enough, pace: p, tries: q.tries}
+	if verdict == ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE && p.tells() {
+		n := f.takes(wider * width(q.tries)) // the answer will come from a later test
+		if s.ahead && poorest > 0 {          // it only lacks people in a third
+			n = f.did * (fewestInPart / poorest)
 		}
 		if needed := roundUp(n); needed > out.GetDidCount() {
 			out.SetNeededCount(needed)
@@ -205,7 +218,7 @@ func (c crowd) find(q asked, p pace) finding {
 			}
 		}
 	}
-	return finding{verdict: verdict, comparison: out}
+	return f
 }
 
 // almostAllDid is that clearly more than nearlyAll did it. Of a few people all can have by chance.
@@ -387,6 +400,9 @@ func (c crowd) pace(did float64, until time.Time) pace {
 	}
 	return p
 }
+
+// tells is whether enough people reached the outcome to say how many an answer takes.
+func (p pace) tells() bool { return p.came.whole(p.rates).reached >= fewestReached }
 
 // likely is what n who did an idea and the others would say if they reached the outcome as often as everybody. At most so
 // many are read of those who did it and reached it, and as many of those who didn't.

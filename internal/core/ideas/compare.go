@@ -94,6 +94,7 @@ func (s side) share(each, rate side) (share, variance float64) {
 // counted is how many came in a window, also when only some of them are read.
 type counted struct {
 	came       side
+	onSite     side   // who of them had a page view
 	did        []side // by idea
 	ofKind     []side // by kind, who did anything of it
 	first      time.Time
@@ -467,6 +468,6 @@ func (c cells) grown(times float64) cells {
 // truth. The tries share those 5, or whoever tries 40 ideas finds one that holds up by luck.
 func width(tries int) float64 { return math.Sqrt2 * math.Erfinv(1-0.05/float64(tries)) }
 
-// wider is how many times as wide the range is in every test after an idea's first one. They are about mostly the same
-// people, night after night, and each gives luck another chance.
+// wider is how many times as wide the range is in every test after an idea's first one, and in every search. They are
+// about mostly the same people, night after night, and each gives luck another chance.
 const wider = 1.4

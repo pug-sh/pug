@@ -55,7 +55,9 @@ Phase 1 fixed the second and third. The first and fourth wait for phase 2.
 | `saved_events` | names for events that mean the same | job, last step | cascade from `projects` |
 | `endpoints` | its proxies on the customer's own site, and its names on their domain | job, last step | cascade from `projects` |
 | `edge_names` | each name that Cloudflare may have for pug, whoever's it is | request, then `pug cron endpoints` | the request marks the project's names. A row goes once Cloudflare has deleted the name, mostly within five minutes ([own-domain.md](own-domain.md), "What Cloudflare has") |
-| `ideas` | why the project's people think visitors do it, and what the tests found | job, last step | cascade from `projects` |
+| `ideas` | why the project's people think visitors do it, what pug tried by itself, and what the tests found | job, last step | cascade from `projects` |
+| `idea_searches` | when pug last tried things by itself, and how many people it looked at | job, last step | cascade from `projects` |
+| `idea_tries` | what the project tried to get more people to do, and what came of it | job, last step | cascade from `projects` |
 | `week_summaries` | how its weeks went, with copies of its notes | job, last step | cascade from `projects` |
 | `alert_emails` | alert emails about its notes and weeks, sent or waiting | job, last step | cascade from `annotations` or `week_summaries` |
 | `alert_subscriptions` | who chose to get its alert emails, or not to | job, last step | cascade from `projects` |

@@ -595,7 +595,11 @@ func TestRoleGatedRPCsAreGated(t *testing.T) {
 		"/dashboard.ideas.v1.IdeasService/Update":       true,
 		"/dashboard.ideas.v1.IdeasService/Delete":       true,
 		"/dashboard.ideas.v1.IdeasService/Test":         true,
+		"/dashboard.ideas.v1.IdeasService/StartTry":     true,
+		"/dashboard.ideas.v1.IdeasService/StopTry":      true,
 		"/dashboard.ideas.v1.IdeasService/ListJourneys": true,
+		"/dashboard.ideas.v1.IdeasService/ListSearches": true,
+		"/dashboard.ideas.v1.IdeasService/Get":          true,
 
 		"/dashboard.endpoints.v1.EndpointsService/List":   true,
 		"/dashboard.endpoints.v1.EndpointsService/Create": true,

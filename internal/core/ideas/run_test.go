@@ -60,6 +60,17 @@ func (l *lab) failFrom(n int, err error) {
 	}
 }
 
+// failOnly fails the nth query, counted from now, and no other one, so that whatever goes on without its answer shows.
+func (l *lab) failOnly(n int, err error) {
+	at := len(l.asked) + n
+	l.before = func() error {
+		if len(l.asked) == at {
+			return err
+		}
+		return nil
+	}
+}
+
 // tested is an idea's test, as it is listed.
 func (l *lab) tested(t *testing.T, idea *ideasv1.Idea) *ideasv1.IdeaTest {
 	t.Helper()
@@ -302,6 +313,9 @@ func TestWhatATestAsks(t *testing.T) {
 	idea.SetCreateTime(timestamppb.New(at(10, 9, 0)))
 	if got, want := (&trial{stored: idea}).asks(3), (asked{idea: 3, tries: 2, comesBack: true, written: at(10, 9, 0)}); got != want {
 		t.Errorf("the first test asks %+v, want %+v", got, want)
+	}
+	if got, want := (&trial{stored: idea, byPug: true}).asks(0), (asked{tries: 2, again: true, comesBack: true, written: at(10, 9, 0)}); got != want {
+		t.Errorf("a search asks %+v, want %+v", got, want)
 	}
 	idea.SetOutcome(reaches(does("signup")))
 	idea.SetTest(&ideasv1.IdeaTest{})

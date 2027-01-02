@@ -289,9 +289,7 @@ func start(ctx context.Context, d *deps) error {
 	profilesSvc := coreprofiles.NewService(d.pgW, d.ch).WithLimitedReader(insightsExecutor)
 	ideasJob := cron.NewState(d.pgRo, d.pgW, cron.JobIdeas)
 	ideasPath, ideasHandler := ideasv1connect.NewIdeasServiceHandler(
-		ideasrpc.NewServer(ideasSvc, coreideas.NewJourneys(ideasSvc, profilesSvc), func(ctx context.Context) (time.Time, error) {
-			return ideasJob.LastRun(ctx, cron.TaskTestIdeas)
-		}), handlerOpts)
+		ideasrpc.NewServer(ideasSvc, coreideas.NewJourneys(ideasSvc, profilesSvc), ideasJob.LastRun), handlerOpts)
 	trackingHealthSvc := coretrackinghealth.NewService(d.ch, releasesSvc)
 	trackingHealthPath, trackingHealthHandler := trackinghealthv1connect.NewTrackingHealthServiceHandler(
 		trackinghealthrpc.NewServer(trackingHealthSvc), handlerOpts)

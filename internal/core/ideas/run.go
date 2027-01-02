@@ -28,16 +28,35 @@ const firstLook = 90 * day
 // trial is an idea in a test.
 type trial struct {
 	stored
+	byPug bool    // it is part of a search
 	found *found  // by the last look that worked, nil when none did
 	who   counted // who came, in that look
+	did   side    // who of them did it
 	err   error   // what kept the idea from being tested
 }
 
 // asks is what a test asks about an idea, which is the ith of those that are read together.
 func (t *trial) asks(i int) asked {
 	return asked{
-		idea: i, tries: t.tries, again: t.HasTest(), comesBack: t.GetOutcome().HasSecondWeekReturn(), written: t.GetCreateTime().AsTime(),
+		idea: i, tries: t.tries, again: t.byPug || t.HasTest(),
+		comesBack: t.GetOutcome().HasSecondWeekReturn(), written: t.GetCreateTime().AsTime(),
 	}
+}
+
+// result is the idea's test after a look at people that ran at a time. New people count from counting on.
+func (t *trial) result(counting, at time.Time) *ideasv1.IdeaTest {
+	test := settle(t.GetTest(), *t.found, at)
+	test.SetArrivalCount(int64(t.who.came.n()))
+	test.SetReachedCount(int64(t.who.came.reached))
+	test.SetDidCount(int64(t.did.n()))
+	test.SetCookielessCount(t.who.cookieless)
+	if !t.who.first.IsZero() {
+		test.SetFirstArrivalTime(timestamppb.New(t.who.first))
+	}
+	if !counting.IsZero() {
+		test.SetCountingStartTime(timestamppb.New(counting))
+	}
+	return test
 }
 
 // Test tests one of the project's ideas now, by the days of the project's timezone, and returns it as it is then. Whoever asks
@@ -45,7 +64,7 @@ func (t *trial) asks(i int) asked {
 // read that failed, such as an *insights.LimitError. The idea then keeps the test it had.
 func (s *Service) Test(ctx context.Context, projectID, timezone, id string, now time.Time) (*ideasv1.Idea, error) {
 	return s.testing.once(ctx, projectID+"/"+id, func() (*ideasv1.Idea, error) {
-		wanted, err := s.goals.List(ctx, projectID) // first, so that nothing can fail once the test is stored
+		known, err := s.known(ctx, projectID, id) // first, so that nothing can fail once the test is stored
 		if err != nil {
 			return nil, err
 		}
@@ -58,7 +77,7 @@ func (s *Service) Test(ctx context.Context, projectID, timezone, id string, now 
 		if t.err != nil {
 			return nil, t.err
 		}
-		link(t.Idea, wanted)
+		known.link(t.Idea)
 		return t.Idea, nil
 	})
 }
@@ -85,38 +104,61 @@ func midnight(t time.Time, before time.Duration) time.Time {
 // been logged.
 func (s *Service) testAlike(ctx context.Context, projectID string, trials []*trial, now time.Time) {
 	reading := insights.StopInTime(ctx) // so what was found can still be stored
-	w := window{midnight(now, firstLook), midnight(now, 0)}
-	year := midnight(now, longest)
-	var counting time.Time
-	if trials[0].GetOutcome().HasSecondWeekReturn() {
-		var err error
-		if counting, err = s.countingFrom(reading, projectID, now); err != nil {
-			for _, t := range trials {
-				t.err = err
-			}
-			return
-		}
-		w.until = w.until.Add(-secondWeekOver)
-		w.from, year = latest(w.from, counting), latest(year, counting)
-		if counting.IsZero() {
-			year = w.from // whom pug can't recognize later it can't in a year either
-		}
-	}
-	s.lookAt(reading, projectID, trials, w)
-	if year.Before(w.from) {
-		var unclear []*trial
+	p, err := s.periods(reading, projectID, trials[0].GetOutcome(), now)
+	if err != nil {
 		for _, t := range trials {
-			if t.found != nil && t.found.everybody.verdict == ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE {
-				unclear = append(unclear, t)
-			}
+			t.err = err
 		}
-		s.lookAt(reading, projectID, unclear, window{year, w.until})
+		return
 	}
+	s.lookTwice(reading, projectID, trials, p)
 	for _, t := range trials {
 		if t.found != nil { // also when the year couldn't be read: what the 90 days say is better than nothing
-			t.err = s.keep(ctx, projectID, t, counting, now)
+			t.err = s.keep(ctx, projectID, t, p.counting, now)
 		}
 	}
+}
+
+// periods are when those came whom a test looks at.
+type periods struct {
+	recent, year window
+	counting     time.Time // from when on new people count. Zero for an outcome that is an event, and while nobody can be recognized later
+}
+
+// periods returns those of an outcome, until the last midnight of the project's clock that now is by. For coming back both end
+// two weeks earlier, and neither begins before new people count.
+func (s *Service) periods(ctx context.Context, projectID string, outcome *ideasv1.Outcome, now time.Time) (periods, error) {
+	today := midnight(now, 0)
+	p := periods{recent: window{midnight(now, firstLook), today}, year: window{midnight(now, longest), today}}
+	if !outcome.HasSecondWeekReturn() {
+		return p, nil
+	}
+	var err error
+	if p.counting, err = s.countingFrom(ctx, projectID, now); err != nil {
+		return periods{}, err
+	}
+	for _, w := range []*window{&p.recent, &p.year} {
+		w.from, w.until = latest(w.from, p.counting), w.until.Add(-secondWeekOver)
+	}
+	if p.counting.IsZero() {
+		p.year = p.recent // whom pug can't recognize later it can't in a year either
+	}
+	return p, nil
+}
+
+// lookTwice looks at who came lately, and for the ideas that still need more people at who came in a year.
+func (s *Service) lookTwice(ctx context.Context, projectID string, trials []*trial, p periods) {
+	s.lookAt(ctx, projectID, trials, p.recent)
+	if !p.year.from.Before(p.recent.from) {
+		return
+	}
+	var unclear []*trial
+	for _, t := range trials {
+		if t.found != nil && t.found.everybody.verdict == ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE {
+			unclear = append(unclear, t)
+		}
+	}
+	s.lookAt(ctx, projectID, unclear, p.year)
 }
 
 func latest(a, b time.Time) time.Time {
@@ -138,7 +180,7 @@ func (s *Service) lookAt(ctx context.Context, projectID string, trials []*trial,
 		err := s.read(ctx, projectID, batch, w, func(c crowd, who counted) {
 			for i, t := range together {
 				f := look(c, t.asks(i), w.until)
-				t.found, t.who = &f, who
+				t.found, t.who, t.did = &f, who, who.did[i]
 			}
 		})
 		if err != nil {
@@ -153,17 +195,7 @@ func (s *Service) lookAt(ctx context.Context, projectID string, trials []*trial,
 // worked out without it, and every test after the first has a wider range. A test of a later time stays too, which a request
 // finds that waited before it read the idea.
 func (s *Service) keep(ctx context.Context, projectID string, t *trial, counting, at time.Time) error {
-	test := settle(t.GetTest(), *t.found, at)
-	test.SetArrivalCount(int64(t.who.came.n()))
-	test.SetReachedCount(int64(t.who.came.reached))
-	test.SetCookielessCount(t.who.cookieless)
-	if !t.who.first.IsZero() {
-		test.SetFirstArrivalTime(timestamppb.New(t.who.first))
-	}
-	if !counting.IsZero() {
-		test.SetCountingStartTime(timestamppb.New(counting))
-	}
-	data, err := protojson.Marshal(test)
+	data, err := protojson.Marshal(t.result(counting, at))
 	if err != nil {
 		return broken(ctx, fmt.Errorf("encode the test of idea %s: %w", t.GetId(), err))
 	}

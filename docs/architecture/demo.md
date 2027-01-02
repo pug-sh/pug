@@ -452,7 +452,8 @@ They are written down once the project is finished, so that no test ever looks a
 part of the history. A demo that was finished without them gets them when the worker
 starts, and one that somebody removes stays removed. If they can't be written, the demo
 plays without them and the next start tries again. After `pug seed` they are untested
-until somebody runs that job.
+until somebody runs that job. From the demo's second day on, the job also tries by itself
+what the shop's visitors do.
 
 ### How it is written
 
