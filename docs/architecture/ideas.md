@@ -156,8 +156,8 @@ Of a hundred ideas that mean nothing, a few look good by chance. Four rules keep
   when somebody writes it down again.
 - **After an idea's first test its range is 1.4 times as wide.** Pug tests it again every night, on
   mostly the same people, and each night is another chance for luck. In a simulation of a year of
-  nights, ideas that mean nothing held up on some night in 15 to 19 of 100 runs without this rule,
-  and in about 3 with it. The price is time: a true idea is found later, in a small project by months.
+  nights, ideas that mean nothing held up on some night in 13 to 17 of 100 runs without this rule,
+  and in 2 to 3 with it. The price is time: a true idea is found later, in a small project by months.
 - **Whoever came after an idea was written down counts alone** as soon as there are enough of them
   for an answer. Nobody can have looked at them before.
 - **A verdict stays until the numbers say otherwise just as clearly.** It would go back and forth from
