@@ -128,7 +128,7 @@ func (s *Service) candidates(ctx context.Context, q question) ([]candidate, erro
 			q.scan(q.from, last).
 				Select("if(e.kind = 'page_view', trimRight(e.pathname, '/'), e.kind) AS what").
 				Where(
-					chq.RawCond("NOT e.passive"),
+					chq.Active("e"),
 					chq.RawCond("NOT has(?, e.kind)", append([]string{"click"}, unasked...)),
 					chq.Or(chq.Eq("e.kind", "page_view"), chq.RawCond("NOT "+byItself.SQL(), byItself.Args()...)),
 					chq.RawCond("(e.kind != 'page_view' OR NOT endsWith(e.pathname, '//'))"), // which the path of no idea matches
@@ -136,7 +136,7 @@ func (s *Service) candidates(ctx context.Context, q question) ([]candidate, erro
 			q.scan(q.from, last, "click").
 				Select(text+" AS what").
 				Where(
-					chq.RawCond("NOT e.passive"),
+					chq.Active("e"),
 					chq.RawCond("lengthUTF8(what) <= ?", goals.MaxActionRunes),
 					chq.RawCond("NOT match(concat("+id+", ' ', "+class+"), ?)", cookieBanner),
 				),
@@ -167,7 +167,7 @@ func (s *Service) candidates(ctx context.Context, q question) ([]candidate, erro
 		if err := rows.Scan(&kind, &what, &reached, &not, &last, &some); err != nil {
 			return err
 		}
-		c := candidate{thing: thing{kind: kind}, did: side{float64(reached), float64(not)}, last: time.UnixMilli(last).UTC(), some: some}
+		c := candidate{kind: kind, did: side{float64(reached), float64(not)}, last: time.UnixMilli(last).UTC(), some: some}
 		if !c.isEvent() {
 			c.property, c.value = property(kind), what
 		}
@@ -213,14 +213,11 @@ func thingOf(event *commonv1.EventFilter) (thing, bool) {
 	if len(filters) > 1 || t.property == "" || f.GetProperty() != t.property {
 		return thing{}, false
 	}
-	var values []string
-	switch f.GetOperator() {
-	case commonv1.FilterOperator_FILTER_OPERATOR_EQUALS:
+	var values []string // none for any other operator
+	if op := f.GetOperator(); op == commonv1.FilterOperator_FILTER_OPERATOR_EQUALS {
 		values = []string{f.GetValue()}
-	case commonv1.FilterOperator_FILTER_OPERATOR_IN:
+	} else if op == commonv1.FilterOperator_FILTER_OPERATOR_IN {
 		values = slices.Clone(f.GetValues())
-	default:
-		return thing{}, false
 	}
 	if t.kind == "page_view" { // which is the same with a slash at its path's end
 		for i, path := range values {

@@ -51,8 +51,8 @@ func (s *Service) Searches(ctx context.Context, projectID string) ([]*ideasv1.Se
 	}
 	var out []*ideasv1.Search
 	for _, outcome := range outcomes(known.goals) {
-		outcomeKey := string(key(projectID, outcomeWords(outcome)))
-		row, searched := known.searches[outcomeKey]
+		outcomeKey := key(projectID, outcomeWords(outcome))
+		row, searched := known.searches[string(outcomeKey)]
 		if !searched {
 			continue
 		}
@@ -65,7 +65,7 @@ func (s *Service) Searches(ctx context.Context, projectID string) ([]*ideasv1.Se
 			search.SetOutcomeGoalId(goal)
 		}
 		search.SetSearchTime(timestamppb.New(row.SearchTime.Time))
-		search.SetFinds(finds[outcomeKey])
+		search.SetFinds(finds[string(outcomeKey)])
 		// The counts alone are of 90 days for some and of a year for others.
 		share := func(f *ideasv1.Idea) float64 {
 			return float64(f.GetTest().GetDidCount()) / float64(max(1, f.GetTest().GetArrivalCount()))

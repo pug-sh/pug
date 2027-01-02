@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -170,7 +171,7 @@ func TestStepsToAGoal(t *testing.T) {
 	var events []testutil.Event
 	come := func(n int, did ...string) {
 		for range n {
-			who, came := fmt.Sprint(len(events)), at(280, 0, len(events))
+			who, came := strconv.Itoa(len(events)), at(280, 0, len(events))
 			events = append(events, sees(who, came, "/"))
 			for i, kind := range did {
 				events = append(events, acts(who, came.Add(time.Duration(i+1)*time.Second), kind))
