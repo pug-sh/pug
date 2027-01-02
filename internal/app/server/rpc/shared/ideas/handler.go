@@ -16,7 +16,7 @@ import (
 
 // lister is *coreideas.Service, except in tests.
 type lister interface {
-	List(ctx context.Context, projectID string) ([]*ideasv1.Idea, error)
+	ListWithoutTries(ctx context.Context, projectID string) ([]*ideasv1.Idea, error)
 }
 
 type Server struct {
@@ -33,7 +33,7 @@ func (s *Server) List(
 	if err != nil {
 		return nil, err
 	}
-	saved, err := s.service.List(ctx, principal.Project.ID)
+	saved, err := s.service.ListWithoutTries(ctx, principal.Project.ID)
 	if err != nil {
 		// The service logged and recorded it. An assistant reads this and passes it on.
 		return nil, connect.NewError(connect.CodeInternal, errors.New("could not read this project's ideas, try again in a moment"))

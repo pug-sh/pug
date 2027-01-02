@@ -5,10 +5,16 @@ const (
 	// Device subjects
 	DeviceOpsSubject = "devices.ops"
 
-	// Profile subjects
-	ProfileIdentifySubject = "profiles.identify"
-	ProfileAliasSubject    = "profiles.alias"
-	ProfileUpsertSubject   = "profiles.upsert"
+	// Profile subjects, each with the consumer of the one worker that stores it. A message it gave
+	// up on is in the DLQ stream too.
+	ProfilesStream          = "profiles"
+	ProfileIdentifySubject  = "profiles.identify"
+	ProfileAliasSubject     = "profiles.alias"
+	ProfileUpsertSubject    = "profiles.upsert"
+	ProfileIdentifyConsumer = "profile-identify-processor-durable"
+	ProfileAliasConsumer    = "profile-alias-processor-durable"
+	ProfileUpsertConsumer   = "profile-upsert-processor-durable"
+	DLQProfilesStream       = "dlq-profiles"
 
 	// Campaign subjects
 	CampaignScheduledSubject = "campaigns.scheduled"
@@ -16,8 +22,12 @@ const (
 	// Delivery subjects
 	DeliveryEventsSubject = "deliveries.events"
 
-	// Events subjects
+	// Events, stored by the events worker's consumer. A batch it gave up on is in the DLQ
+	// stream too.
+	EventsStream        = "events"
+	EventsConsumer      = "events-writer-durable"
 	EventsIngestSubject = "events.ingest"
+	DLQEventsStream     = "dlq-events"
 
 	// Session replay. Each uploaded chunk waits here, whole, for `pug cron recordings`.
 	// Publishers add the chunk's group: recordings.chunks.<group>.

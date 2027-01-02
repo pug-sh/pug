@@ -137,7 +137,7 @@ func TestChart_ShowsTheNumbersItWasMadeFrom(t *testing.T) {
 		Session:     insightsv1.SessionQuery_builder{Metric: insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE.Enum()}.Build(),
 	}.Build()
 
-	// From Thursday, 10 September to Monday, 19 October: 40 days. The first bar is whole, so by the week they start 4 days
+	// From Thursday, 10 September to Monday, 19 October: 40 days. The first bar is whole, so by the week they start 3 days
 	// earlier and by the month 9.
 	picked := between(midnight(time.September, 10), midnight(time.October, 20).Add(-time.Millisecond))
 	for _, by := range []struct {
@@ -146,7 +146,7 @@ func TestChart_ShowsTheNumbersItWasMadeFrom(t *testing.T) {
 		signups     float64
 	}{
 		{insightsv1.Granularity_GRANULARITY_DAY, midnight(time.September, 10), 40},
-		{insightsv1.Granularity_GRANULARITY_WEEK, midnight(time.September, 6), 44},
+		{insightsv1.Granularity_GRANULARITY_WEEK, midnight(time.September, 7), 43},
 		{insightsv1.Granularity_GRANULARITY_MONTH, midnight(time.September, 1), 49},
 	} {
 		for name, spec := range map[string]*insightsv1.InsightQuerySpec{"a count": trendsOf(counting("signup")), "a median": trendsOf(median), "a bounce rate": bounces} {
@@ -187,7 +187,7 @@ func TestChart_DatesStayUnlessOthersMayChangeThem(t *testing.T) {
 	}
 	testutil.InsertEvents(t.Context(), t, c.ch.Conn, events...)
 	share := c.share(t, insightsharesv1.CreateRequest_builder{
-		Insight: tileOf(trendsOf(counting("signup"))), Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(), TimeRange: between(may(18, 0), may(21, 0)),
+		Insight: tileOf(trendsOf(counting("signup"))), Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(), TimeRange: between(may(19, 0), may(21, 0)),
 	})
 	id, week := proto.String(share.GetShareId()), insightsv1.Granularity_GRANULARITY_WEEK.Enum()
 	other := publicdashboardsv1.SharedDashboardsServiceQueryRequest_builder{ShareId: id, TimeRange: between(may(1, 0), may(16, 0))}
@@ -209,15 +209,15 @@ func TestChart_DatesStayUnlessOthersMayChangeThem(t *testing.T) {
 	}
 
 	own := publicdashboardsv1.SharedDashboardsServiceQueryRequest_builder{ShareId: id}
-	ask("its own dates", own, false, 3)
+	ask("its own dates", own, false, 2)
 	ask("other dates", other, false, 0)
 	ask("by the week", byWeek, false, 0)
 	c.allowDateChanges(t, share, true)
-	ask("its own dates, once others are allowed", own, true, 3)
+	ask("its own dates, once others are allowed", own, true, 2)
 	ask("other dates, once allowed", other, true, 15)
-	ask("by the week, once allowed", byWeek, true, 4) // from Sunday, 17 May
+	ask("by the week, once allowed", byWeek, true, 3) // from Monday, 18 May
 	c.allowDateChanges(t, share, false)
-	ask("its own dates, once that is over", own, false, 3)
+	ask("its own dates, once that is over", own, false, 2)
 	ask("other dates, once that is over", other, false, 0)
 	ask("by the week, once that is over", byWeek, false, 0)
 }

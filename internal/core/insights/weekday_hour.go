@@ -114,7 +114,7 @@ func (e *Executor) hourCountsQuery(projectID string, req *insightsv1.QueryReques
 	if err != nil {
 		return "", nil, false, err
 	}
-	conds, err := eventConditions(req, projectID)
+	conds, err := eventConditions(req, projectID, chq.Span{From: from, To: to})
 	if err != nil {
 		return "", nil, false, err
 	}
@@ -142,7 +142,7 @@ func weekdayHours(hours []time.Time, counts map[int64]float64) []*insightsv1.Wee
 	}
 	sums := make([]float64, len(week))
 	for _, hour := range hours {
-		i := (int(hour.Weekday())+6)%7*day + hour.Hour() // Monday first
+		i := tzx.SinceMonday(hour)*day + hour.Hour()
 		sums[i] += counts[hour.Unix()]
 		week[i].SetHourCount(week[i].GetHourCount() + 1)
 	}

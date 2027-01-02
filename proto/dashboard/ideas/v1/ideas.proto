@@ -5,6 +5,7 @@ package dashboard.ideas.v1;
 import "buf/validate/validate.proto";
 import "common/v1/filters.proto";
 import "google/protobuf/timestamp.proto";
+import "shared/profiles/v1/profiles.proto";
 import option "google/protobuf/cpp_features.proto";
 
 option features.default_symbol_visibility = STRICT;
@@ -21,9 +22,9 @@ service IdeasService {
   // List returns the project's ideas, newest first, each with its last test.
   rpc List(ListRequest) returns (ListResponse);
   // Create writes an idea down, and doesn't test it. When the project has one with the same event and outcome, it
-  // returns that one. A deleted one comes back with its date and its last test, but without its name. It gets
-  // IDEA_LIMIT_REACHED in a project with 50 ideas, and IDEA_EVENT_INVALID for an event that can't be stored or is the
-  // outcome's too.
+  // returns that one. A deleted one comes back with its date and its last test, but without its name, and so does one
+  // that pug has tried by itself. It gets IDEA_LIMIT_REACHED in a project with 50 ideas, and IDEA_EVENT_INVALID for an
+  // event that can't be stored or is the outcome's too.
   rpc Create(CreateRequest) returns (CreateResponse);
   // Update renames an idea. What an idea says can't change, or one could bend it until it holds up.
   rpc Update(UpdateRequest) returns (UpdateResponse);
@@ -31,9 +32,32 @@ service IdeasService {
   // still counts as tried: the more ideas a project has tried for an outcome, the more it takes for the next one to hold
   // up. Pug knows it by a hash when somebody writes it down again.
   rpc Delete(DeleteRequest) returns (DeleteResponse);
+  // ListSearches returns what pug tried by itself, without anybody writing it down: one search for coming back and one for
+  // each of the project's goals, each with everything it tried, also what it ruled out and what it can't say yet.
+  rpc ListSearches(ListSearchesRequest) returns (ListSearchesResponse);
+  // Get returns one of the project's ideas, or something that pug tried, with everything that its test says.
+  rpc Get(GetRequest) returns (GetResponse);
   // Test tests an idea now and stores what it found. It can take most of a minute, and fails with the reasons of an
   // insight query, such as QUERY_TOO_SLOW. The idea then keeps the test it had, and can be tested again.
   rpc Test(TestRequest) returns (TestResponse);
+  // StartTry notes that the project tries to get more people to do what an idea says, from now on, such as with a hint on the
+  // first page. Something that pug tried by itself becomes the project's own idea by that, as with Create, and it gets
+  // IDEA_LIMIT_REACHED like Create. While the idea is being tried already, nothing changes. Otherwise the try that runs for the
+  // same outcome ends, and replaced_try_id has to name it: when another one runs, StartTry gets ABORTED with IDEA_TRY_RUNNING. It
+  // counts who did it lately, so it can take most of a minute, and fails with the reasons of an insight query. When it fails,
+  // nothing has begun and nothing has ended.
+  rpc StartTry(StartTryRequest) returns (StartTryResponse);
+  // StopTry ends a try of an idea. What it said so far stays with the idea. When that one has ended already, nothing changes, also
+  // when somebody has begun another one since.
+  rpc StopTry(StopTryRequest) returns (StopTryResponse);
+  // ListJourneys returns a few people who got to an outcome, each with what they did on the way there, for a project that
+  // has too few people for a test. Whoever got there last comes first, so the team itself, a young project's first
+  // visitors, comes at the end. Those who did nothing worth telling come after everybody else. When the outcome is coming
+  // back, those who came back in the second week come before those who did on any other day after their first. It looks at
+  // the last 90 days and stores nothing. It names people, so it takes the right to read profiles as well, and it leaves
+  // out visitors without cookies, whom nobody is to single out. It fails with the reasons of an insight query, and with
+  // IDEA_EVENT_INVALID for an outcome with more than 8 KiB of filters.
+  rpc ListJourneys(ListJourneysRequest) returns (ListJourneysResponse);
 }
 
 export message ListRequest {}
@@ -45,6 +69,9 @@ export message ListResponse {
   // count, so this is unset or days old when nobody runs the job, and also when every run fails. Ideas are then tested only
   // when somebody asks.
   google.protobuf.Timestamp nightly_test_time = 2;
+  // Whether this server knows StartTry and StopTry. An older one leaves it out, and the app then shows no button for them. It says
+  // nothing about what the caller may do.
+  bool supports_tries = 3;
 }
 
 export message CreateRequest {
@@ -116,7 +143,160 @@ export message TestResponse {
   Idea idea = 1;
 }
 
-// An idea says that people who do something reach an outcome more often than others like them.
+export message StartTryRequest {
+  string id = 1 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9a-v]{20}$"}
+  }];
+  // The Try.id of what the caller has seen running for the same outcome with another idea, which ends with this. Empty when
+  // nothing was. When it has ended by now and nothing else runs, the new one begins all the same.
+  string replaced_try_id = 2 [(buf.validate.field).string.pattern = "^$|^[0-9a-v]{20}$"];
+}
+
+export message StartTryResponse {
+  // The idea with its new try.
+  Idea idea = 1;
+}
+
+export message StopTryRequest {
+  string id = 1 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9a-v]{20}$"}
+  }];
+  // The try to end: its Try.id.
+  string try_id = 2 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9a-v]{20}$"}
+  }];
+}
+
+export message StopTryResponse {
+  // The idea with all its tries.
+  Idea idea = 1;
+}
+
+export message ListSearchesRequest {}
+
+export message ListSearchesResponse {
+  // Coming back first, then the goals in the order they were added. An outcome that hasn't had its first search yet, such as
+  // a goal that somebody set a minute ago, has none.
+  repeated Search searches = 1;
+  // Whether pug looks by itself here: the nightly job has searched, or had nothing to search, within the last two days. An
+  // outcome without a search then has its first one in the next hours.
+  bool searching = 2;
+}
+
+export message GetRequest {
+  string id = 1 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9a-v]{20}$"}
+  }];
+}
+
+export message GetResponse {
+  Idea idea = 1;
+}
+
+// Search is what pug tried by itself for an outcome, once a week: the events of a kind, the pages and the buttons that 100
+// people or more did within a year, in at most 8 in 10 arrivals, if somebody still did in the last 30 days that count. It tries
+// nothing that people can't be asked to do: what a site or an app sends by itself, signing in, a dialog's or a cookie banner's
+// buttons, and what went wrong or was undone.
+export message Search {
+  Outcome outcome = 1;
+  // The project's goal with this outcome's event. Empty when it is coming back.
+  string outcome_goal_id = 2;
+  // When it last ran.
+  google.protobuf.Timestamp search_time = 3;
+  // What it tried, the most done first and at most 60, each with its test. It leaves out what the project has as an idea of
+  // its own for this outcome, and another name for something that is here or there: what 9 in 10 of the same people did. Their
+  // comparisons come without months, thirds and systems, which Get returns.
+  repeated Idea finds = 4;
+  // How many things were tried in all, the project's own ideas for this outcome included.
+  int64 tried_count = 5;
+  // Who came within a year and counts: new people when the outcome is coming back, and visits when it is an event, as in
+  // IdeaTest.arrival_count.
+  int64 arrival_count = 6;
+  // With how many the first of these things has an answer at the latest, whatever it is. Rounded up to two digits and always
+  // more than arrival_count. Unset once one has an answer, and while pug can't say: when fewer than ten reached the outcome, or
+  // when it would take more than come in a year. An answer can come all the same.
+  int64 needed_arrival_count = 7;
+  // When that many will have come, at the present pace. Set whenever needed_arrival_count is.
+  google.protobuf.Timestamp expected_time = 8;
+  // As in IdeaTest.
+  google.protobuf.Timestamp counting_start_time = 9;
+  // As in IdeaTest.
+  int64 cookieless_count = 10;
+}
+
+export message ListJourneysRequest {
+  Outcome outcome = 1 [(buf.validate.field).required = true];
+  // At most 20. 0 means 4.
+  int32 page_size = 2 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 20
+  }];
+  // Opaque: the previous response's next_page_token, sent with the same outcome.
+  string page_token = 3 [(buf.validate.field).string.pattern = "^$|^[0-9]{1,12}_[0-9]{1,2}$"];
+}
+
+export message ListJourneysResponse {
+  // Empty when nobody got there, or only visitors without cookies.
+  repeated Journey journeys = 1;
+  // Empty when there is nobody else. All pages together have at most 40 people.
+  string next_page_token = 2;
+}
+
+// Journey is how somebody got to an outcome, told by one visit: the first when it is coming back, and when it is an event the
+// one on which they did it, until then. When it isn't known which visit that was, as when a server sent their page views, it
+// is their first 24 hours, or that day until then.
+export message Journey {
+  shared.profiles.v1.Profile profile = 1;
+  // The session of that visit. Empty when it isn't known.
+  string session_id = 2;
+  // When that visit began.
+  google.protobuf.Timestamp start_time = 3;
+  // On how many days they came again, in the project's reporting time zone, from 24 hours after start_time on. 0 when the
+  // outcome is an event.
+  int32 return_day_count = 4;
+  // When they did the event, for the first time ever. Unset when the outcome is coming back.
+  google.protobuf.Timestamp outcome_time = 5;
+  Arrival arrival = 6;
+  // What they did on that visit, at most 4 things, in the order they first did them: those that tell them from other
+  // visitors, events of the project's own before buttons, pages and screens. Empty when they did nothing worth telling. A
+  // button that an event came with is left out, and so is a page that an event or a pressed button came with. What a server
+  // sent during the visit counts too, or after it and before an event that a server sent as well, though it isn't among that
+  // session's events.
+  repeated Step steps = 7;
+}
+
+// Arrival is how somebody came.
+export message Arrival {
+  // The properties $channel, $referrerDomain, $utmSource and $utmCampaign of the event they came with. Mostly empty in an
+  // app.
+  string channel = 1;
+  string referrer_domain = 2;
+  string utm_source = 3;
+  string utm_campaign = 4;
+  // The page or screen they landed on, in the form of Step.event. It is none of the steps. Unset when they only opened an
+  // app, and when it has no name or one with an email address in it.
+  common.v1.EventFilter landing = 5;
+}
+
+// Step is something that somebody did, once or several times.
+export message Step {
+  // What it was, as Goals suggests it, so that it can be a goal's event or an idea's: a page by its $pathname, a button by
+  // its text, a screen by its name, and anything else by its kind alone. A search also has its query when they searched for
+  // one thing only.
+  common.v1.EventFilter event = 1;
+  // How many times they did it, between the same two moments as all steps.
+  int32 count = 2;
+  // When they first did it.
+  google.protobuf.Timestamp first_time = 3;
+}
+
+// An idea says that people who do something reach an outcome more often than others like them. Somebody in the project wrote
+// it down, or pug tried it by itself. Pug's are only in ListSearches and Get. Create makes one the project's own, with its id,
+// its date and its test.
 export message Idea {
   string id = 1;
   // Empty until somebody names it.
@@ -126,7 +306,7 @@ export message Idea {
   common.v1.EventFilter event = 3;
   // Ideas about the same outcome have equal ones, whatever order their filters were sent in.
   Outcome outcome = 4;
-  // When it was first written down, also for one that was deleted and then written again.
+  // When it was first written down, also for one that was deleted and then written again, or when pug first tried it.
   google.protobuf.Timestamp create_time = 5;
   // The project's goal with this event, so the idea is a goal already. Empty when there is none.
   string goal_id = 6;
@@ -134,6 +314,17 @@ export message Idea {
   string outcome_goal_id = 7;
   // Its last test. Unset until one has run.
   IdeaTest test = 8;
+  // The project's tries to get more people to do it, the newest first. The one that runs has no end_time. At most one runs for
+  // an outcome.
+  repeated Try tries = 9;
+  // The project's goals that half or more of those who reached them had done this before, as opening a product before buying
+  // one. A goal needs that, whatever it says of this outcome. It comes from the goals' searches, so a new goal is missing until
+  // it has had its first one.
+  repeated string step_to_goal_ids = 10;
+  // Whether it holds up for coming back, when this outcome is another.
+  bool holds_up_for_second_week_return = 11;
+  // The project's goals for which it holds up, without this outcome's.
+  repeated string holds_up_for_goal_ids = 12;
 }
 
 // What an idea says that people do more often.
@@ -243,6 +434,9 @@ export message IdeaTest {
   bool usual_step = 12;
   // It held up in this test or in an earlier one, whatever the verdict is now. Somebody may have made a goal of it then.
   bool held_up = 13;
+  // How many of arrival_count did it, just as exactly. A comparison can be about fewer people, or from an earlier test.
+  // Unset in a test from before pug stored this.
+  int64 did_count = 14;
 }
 
 // Those who did something beside others like them: people on the same system who came in the same month, and on a
@@ -278,7 +472,8 @@ export message Comparison {
   repeated SystemComparison systems = 9;
   // The others are those who had done as many other things of the same kind by then, such as open another page or start
   // another lesson, instead of those who had been as active in any way. It is so for an event with filters, unless they
-  // leave hardly anybody who did something else of its kind. Unset while the shares are.
+  // leave hardly anybody who did something else of its kind, or it is one that comes by itself, such as a push. Unset
+  // while the shares are.
   bool others_same_kind = 10;
   // How many of all who did it reached the outcome afterwards, also of those who have no others like them.
   double did_reached_share = 11;
@@ -312,4 +507,52 @@ export message SystemComparison {
   // What the test says about this system alone: VERDICT_HOLDS_UP, VERDICT_NO_DIFFERENCE, VERDICT_OTHER_WAY,
   // VERDICT_CANNOT_TELL or VERDICT_NEEDS_MORE_PEOPLE.
   Verdict verdict = 2;
+}
+
+// A try to get more people to do what an idea says. Pug looks at it every night until it has a result, or somebody ends it.
+export message Try {
+  string id = 1;
+  google.protobuf.Timestamp start_time = 2;
+  // When somebody ended it or began another one for the same outcome. Unset while it runs.
+  google.protobuf.Timestamp end_time = 3;
+  // Who came in the four weeks before the day on which it began. When what people do was new in them, such as a page, they begin
+  // with it, unless it came on the last of those days.
+  TryCount before = 4;
+  // Who came since it began.
+  TryCount since = 5;
+  // More people do it than before: clearly so and by a quarter or more, beside people on the same system and from the same
+  // source. It takes a week and ten people at least. Then it stays until no more of them do it than before.
+  bool more_do_it = 6;
+  // What a test says of those who came since it began, of them alone. It is worked out anew every night.
+  // VERDICT_NEEDS_MORE_PEOPLE at first.
+  Verdict verdict = 7;
+  // The numbers behind the verdict, without months, thirds and systems. While the verdict is VERDICT_NEEDS_MORE_PEOPLE,
+  // needed_count is how many have to do it until an answer is about as likely as not, and expected_time is about when they will
+  // have, as soon as the try begins. needed_count is unset when pug can't say, and expected_time also when that is more than a
+  // year after the start. While the verdict would end the try but hasn't been there on 14 nights in a row yet, expected_time is
+  // when it will have been, and needed_count is unset. A night on which pug can't look doesn't count, so that day can move on.
+  Comparison comparison = 8;
+  // What came of it. Unset while that is open. Once it is set, nothing but end_time changes any more.
+  TryResult result = 9;
+}
+
+// Who came in a part of a try's time and has had their chance to do it: new people whose first day is over when the outcome is
+// coming back, and visits when it is an event.
+export message TryCount {
+  int64 arrival_count = 1;
+  // How many of them did it.
+  int64 did_count = 2;
+}
+
+// What came of a try.
+export enum TryResult {
+  TRY_RESULT_UNSPECIFIED = 0;
+  // More people do it, and those who do reach the outcome more often than others like them. A try in which no more people do it
+  // doesn't end that way, since nobody was brought to it.
+  TRY_RESULT_WORKS = 1;
+  // Those who do it don't reach the outcome more often than others like them, and pug has said so for two weeks.
+  TRY_RESULT_DID_NOT_HELP = 2;
+  // Pug can't tell, and more people won't help: for two weeks it has said VERDICT_CANNOT_TELL, or VERDICT_ALMOST_EVERYBODY,
+  // which leaves nobody to compare with. Or a year is over.
+  TRY_RESULT_CANNOT_TELL = 3;
 }

@@ -36,6 +36,7 @@ import (
 	"github.com/pug-sh/pug/internal/geo"
 	"github.com/pug-sh/pug/internal/slogx"
 	"github.com/pug-sh/pug/internal/useragent"
+	"github.com/pug-sh/pug/internal/wellknown"
 )
 
 var (
@@ -49,6 +50,7 @@ var (
 	deviceNamedCounter               metric.Int64Counter
 	acceptedCounter                  metric.Int64Counter
 	invalidDroppedCounter            metric.Int64Counter
+	reservedLeftOutCounter           metric.Int64Counter
 )
 
 func init() {
@@ -75,7 +77,7 @@ func init() {
 	)
 	cookielessSessionDegradedCounter, _ = meter.Int64Counter(
 		"events.cookieless_session_degraded_total",
-		metric.WithDescription("A cookieless event could not be stitched from Redis session state. reason=get_failed/mint_failed/write_failed fell back to the deterministic one-session-per-visitor-day id; reason=slide_failed kept the correct id but could not advance its last-activity watermark (reads working while writes fail, as with OOM or a read-only replica, which re-splits the session on later events). Data is intact either way; session metrics coarsen. A sustained mint_failed means Redis < 7.0, which rejects SET NX GET outright."),
+		metric.WithDescription("A cookieless event could not be stitched from Redis session state. reason=get_failed/mint_failed/write_failed fell back to the deterministic one-session-per-visitor-day id, or for a passive event to a session id of its own; reason=slide_failed kept the correct id but could not advance its last-activity watermark (reads working while writes fail, as with OOM or a read-only replica, which re-splits the session on later events). Data is intact either way; session metrics coarsen. A sustained mint_failed means Redis < 7.0, which rejects SET NX GET outright."),
 	)
 	botTaggedCounter, _ = meter.Int64Counter(
 		"events.bot_tagged_total",
@@ -87,11 +89,15 @@ func init() {
 	)
 	acceptedCounter, _ = meter.Int64Counter(
 		"events.accepted_total",
-		metric.WithDescription("Events published to NATS by BatchCreate, after invalid and cookieless drops. auth=pub_key is browser/app SDK traffic, auth=priv_key is server-side."),
+		metric.WithDescription("Events published to NATS by BatchCreate, after invalid and cookieless drops. auth=pub_key is browser/app SDK traffic, auth=priv_key is server-side. duplicate=true counts the events of a batch that NATS dropped, because it had accepted the same one in the 2 minutes before."),
 	)
 	invalidDroppedCounter, _ = meter.Int64Counter(
 		"events.invalid_dropped_total",
 		metric.WithDescription("Events dropped as invalid_event in dropped_by_reason, keeping the rest of their batch. rule is the first validation rule the event broke, e.g. string.pattern for a kind outside [a-zA-Z0-9_.-], or event_id.unique when it repeats an earlier kept event's event_id. It drops again on every retry, so a sustained count means a tenant is losing events."),
+	)
+	reservedLeftOutCounter, _ = meter.Int64Counter(
+		"events.reserved_name_left_out_total",
+		metric.WithDescription("Properties that BatchCreate left out because of their name, while their events went on. A name that starts with '$' is pug's own and has no place in custom_properties, except $passive, which moves to auto_properties. A $passive that isn't true or false is left out of both. A sustained count means a tenant sends properties that pug doesn't keep."),
 	)
 }
 
@@ -190,6 +196,7 @@ type identityResolver interface {
 	DayOf(occur time.Time) (day cookieless.Day, ok bool)
 	DistinctID(ctx context.Context, day cookieless.Day, projectID, ip, ua string) (string, error)
 	SessionID(ctx context.Context, projectID, distinctID string, day cookieless.Day, occur time.Time) (id string, degraded cookieless.DegradeReason)
+	RunningSession(ctx context.Context, projectID, distinctID string, occur time.Time) (id string, degraded cookieless.DegradeReason)
 }
 
 type Server struct {
@@ -240,6 +247,7 @@ func (s *Server) BatchCreate(
 	}
 
 	projectID := principal.Project.ID
+	settleReserved(ctx, projectID, events)
 	events, invalid := dropInvalid(ctx, projectID, principal.AuthType, events)
 	renamed := normalizeSDK(events)
 	events, crawlerRequests := splitCrawlerRequests(events)
@@ -269,17 +277,66 @@ func (s *Server) BatchCreate(
 	s.enrichAttribution(ctx, projectID, events)
 	events = append(events, crawlerEvents...)
 
-	if err := s.publisher.Publish(ctx, principal.Project.ID, events); err != nil {
+	ack, err := s.publisher.Publish(ctx, projectID, events)
+	if err != nil {
 		if errors.Is(err, coreevents.ErrBatchInProcess) {
 			return nil, connect.NewError(connect.CodeAborted, errors.New("an identical batch is still in flight; retry it"))
 		}
 		return nil, connect.NewError(connect.CodeInternal, errors.New("failed to accept events"))
 	}
-	acceptedCounter.Add(ctx, int64(len(events)), metric.WithAttributes(attribute.String("auth", string(principal.AuthType))))
+	if ack.Duplicate {
+		slog.InfoContext(ctx, "NATS dropped a batch that repeats one of the last 2 minutes",
+			slog.String("project_id", projectID), slog.Int("events", len(events)), slog.Uint64("stream_sequence", ack.Sequence))
+	}
+	acceptedCounter.Add(ctx, int64(len(events)), metric.WithAttributes(
+		attribute.String("auth", string(principal.AuthType)),
+		attribute.Bool("duplicate", ack.Duplicate),
+	))
 	countSDKLibs(ctx, projectID, events, renamed)
 	countCrawlerEvents(ctx, crawlerEvents)
 
 	return batchResponse(len(events), drops, invalid), nil
+}
+
+// settleReserved sees to the names in custom_properties that start with '$', which
+// are pug's own and for which dropInvalid would drop the event. A $passive that is
+// true or false moves to auto_properties, where SDKs put it, unless there is one
+// already. Every other such name is left out, and so is a $passive in either map
+// that is anything else.
+func settleReserved(ctx context.Context, projectID string, events []*eventsv1.Event) {
+	leftOut := 0
+	for _, e := range events {
+		if v, sent := e.GetAutoProperties()[autoprop.PropPassive]; sent && !v.HasBoolValue() {
+			delete(e.GetAutoProperties(), autoprop.PropPassive)
+			leftOut++
+		}
+		for name, v := range e.GetCustomProperties() {
+			if !strings.HasPrefix(name, "$") {
+				continue
+			}
+			delete(e.GetCustomProperties(), name)
+			if _, sent := e.GetAutoProperties()[name]; name != autoprop.PropPassive || sent || !v.HasBoolValue() {
+				leftOut++
+				continue
+			}
+			if e.GetAutoProperties() == nil {
+				e.SetAutoProperties(make(map[string]*commonv1.PropertyValue))
+			}
+			e.GetAutoProperties()[name] = v
+		}
+	}
+	if leftOut > 0 {
+		reservedLeftOutCounter.Add(ctx, int64(leftOut), metric.WithAttributes(attribute.String("project_id", projectID)))
+	}
+}
+
+// isPassive says whether e is stored as passive, once settleReserved has been over it: its
+// own mark counts, or else its kind.
+func isPassive(e *eventsv1.Event) bool {
+	if mark, marked := e.GetAutoProperties()[autoprop.PropPassive]; marked {
+		return mark.GetBoolValue()
+	}
+	return wellknown.Passive(e.GetKind())
 }
 
 // dropInvalid validates each event on its own, so one that breaks a rule is
@@ -723,7 +780,16 @@ func (s *Server) resolveCookieless(ctx context.Context, projectID string, h http
 			))
 			continue
 		}
-		sid, degraded := s.cookieless.SessionID(ctx, projectID, id.distinctID, day, occur)
+		var sid string
+		var degraded cookieless.DegradeReason
+		if isPassive(e) {
+			// It can come while the visitor is away, so it starts no session and makes none
+			// longer. Outside of one it has a session id of its own, which no other event gets.
+			sid, degraded = s.cookieless.RunningSession(ctx, projectID, id.distinctID, occur)
+			sid = cmp.Or(sid, e.GetEventId())
+		} else {
+			sid, degraded = s.cookieless.SessionID(ctx, projectID, id.distinctID, day, occur)
+		}
 		if degraded != cookieless.DegradeNone {
 			cookielessSessionDegradedCounter.Add(ctx, 1, metric.WithAttributes(
 				attribute.String("project_id", projectID),

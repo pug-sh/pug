@@ -489,49 +489,6 @@ func TestList_FilteredPagination(t *testing.T) {
 	}
 }
 
-func TestConvertActivitySummary(t *testing.T) {
-	now := time.Date(2026, 5, 8, 10, 11, 12, 0, time.UTC)
-	got := convertActivitySummary(&coreprofiles.ProfileActivitySummary{
-		FirstSeen:      now.Add(-time.Hour),
-		LastSeen:       now,
-		TotalEvents:    42,
-		Pageviews:      17,
-		Sessions:       5,
-		Browser:        "Chrome",
-		BrowserVersion: "136",
-		OS:             "macOS",
-		OSVersion:      "15",
-		Device:         "Desktop",
-		Country:        "US",
-		Region:         "California",
-		City:           "San Francisco",
-	})
-	if got == nil {
-		t.Fatal("convertActivitySummary() = nil, want non-nil")
-	}
-	if got.GetTotalEvents() != 42 {
-		t.Fatalf("TotalEvents = %d, want 42", got.GetTotalEvents())
-	}
-	if got.GetPageviews() != 17 {
-		t.Fatalf("Pageviews = %d, want 17", got.GetPageviews())
-	}
-	if got.GetSessions() != 5 {
-		t.Fatalf("Sessions = %d, want 5", got.GetSessions())
-	}
-	if got.GetBrowser() != "Chrome" {
-		t.Fatalf("Browser = %q, want Chrome", got.GetBrowser())
-	}
-	if got.GetCountry() != "US" {
-		t.Fatalf("Country = %q, want US", got.GetCountry())
-	}
-	if got.GetFirstSeen().AsTime() != now.Add(-time.Hour) {
-		t.Fatalf("FirstSeen = %v, want %v", got.GetFirstSeen().AsTime(), now.Add(-time.Hour))
-	}
-	if got.GetLastSeen().AsTime() != now {
-		t.Fatalf("LastSeen = %v, want %v", got.GetLastSeen().AsTime(), now)
-	}
-}
-
 // TestGet_ReturnsProfile pins the GetByID happy path through the
 // scan + unwrap chain against a real CH JSON column. The List integration
 // path covers a different SQL shape (the ListSort keyset, create time by

@@ -61,7 +61,7 @@ func autoAnyMapToVariantMap(ctx context.Context, projectID string, props map[str
 
 // liveEventArgs is e as one EventsInsertStmt row.
 func liveEventArgs(ctx context.Context, projectID string, e LiveEvent) []any {
-	promoted, restAuto := chq.SplitPromotedAutoAnyProperties(e.AutoProperties)
+	promoted, restAuto := chq.SplitPromotedAutoAnyProperties(e.Kind, e.AutoProperties)
 	args := []any{
 		e.EventID,
 		projectID,

@@ -12,9 +12,9 @@ import (
 )
 
 const createEndpoint = `-- name: CreateEndpoint :one
-insert into endpoints (id, project_id, kind, address, created_by)
-values ($1, $2, $3, $4, $5)
-returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time
+insert into endpoints (id, project_id, kind, address, target, created_by)
+values ($1, $2, $3, $4, $5, $6)
+returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time, target, found_target
 `
 
 type CreateEndpointParams struct {
@@ -22,6 +22,7 @@ type CreateEndpointParams struct {
 	ProjectID string
 	Kind      string
 	Address   string
+	Target    string
 	CreatedBy pgtype.Text
 }
 
@@ -31,6 +32,7 @@ func (q *Queries) CreateEndpoint(ctx context.Context, arg CreateEndpointParams) 
 		arg.ProjectID,
 		arg.Kind,
 		arg.Address,
+		arg.Target,
 		arg.CreatedBy,
 	)
 	var i Endpoint
@@ -51,13 +53,33 @@ func (q *Queries) CreateEndpoint(ctx context.Context, arg CreateEndpointParams) 
 		&i.Told,
 		&i.Telling,
 		&i.StopToldTime,
+		&i.Target,
+		&i.FoundTarget,
 	)
 	return i, err
 }
 
-const deleteEndpoint = `-- name: DeleteEndpoint :execrows
+const deleteEdgeName = `-- name: DeleteEdgeName :exec
+delete from edge_names
+where name = $1 and drop_time is not null and next_ask_time = $2
+`
+
+type DeleteEdgeNameParams struct {
+	Name        string
+	NextAskTime pgtype.Timestamptz
+}
+
+// Forgets a name that Cloudflare has deleted. If that took so long that a project has the name again, or that somebody else has
+// asked Cloudflare about it since, it stays.
+func (q *Queries) DeleteEdgeName(ctx context.Context, arg DeleteEdgeNameParams) error {
+	_, err := q.db.Exec(ctx, deleteEdgeName, arg.Name, arg.NextAskTime)
+	return err
+}
+
+const deleteEndpoint = `-- name: DeleteEndpoint :one
 delete from endpoints
 where project_id = $1 and id = $2
+returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time, target, found_target
 `
 
 type DeleteEndpointParams struct {
@@ -65,12 +87,43 @@ type DeleteEndpointParams struct {
 	ID        string
 }
 
-func (q *Queries) DeleteEndpoint(ctx context.Context, arg DeleteEndpointParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteEndpoint, arg.ProjectID, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) DeleteEndpoint(ctx context.Context, arg DeleteEndpointParams) (Endpoint, error) {
+	row := q.db.QueryRow(ctx, deleteEndpoint, arg.ProjectID, arg.ID)
+	var i Endpoint
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Kind,
+		&i.Address,
+		&i.Proxy,
+		&i.Problem,
+		&i.ProblemTime,
+		&i.ProblemCount,
+		&i.AnswerTime,
+		&i.CheckTime,
+		&i.EventTime,
+		&i.CreatedBy,
+		&i.CreateTime,
+		&i.Told,
+		&i.Telling,
+		&i.StopToldTime,
+		&i.Target,
+		&i.FoundTarget,
+	)
+	return i, err
+}
+
+const lockNames = `-- name: LockNames :exec
+select pg_advisory_xact_lock(hashtext('endpoint_names:' || org_id))
+from projects
+where id = $1
+`
+
+// Makes other creates of a name in the org wait for the transaction to end, so that two of its projects can't both find room
+// for one more. The project has to be locked before.
+func (q *Queries) LockNames(ctx context.Context, projectID string) error {
+	_, err := q.db.Exec(ctx, lockNames, projectID)
+	return err
 }
 
 const lockProjectForEndpoints = `-- name: LockProjectForEndpoints :exec
@@ -80,37 +133,79 @@ for no key update
 `
 
 // Makes the project's other creates and deletes of an endpoint wait for the transaction to end, so that two can't both find
-// room for one more, and projects.proxies has them all.
+// room for one more, and the project's row has them all.
 func (q *Queries) LockProjectForEndpoints(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, lockProjectForEndpoints, id)
+	return err
+}
+
+const markEdgeName = `-- name: MarkEdgeName :exec
+update edge_names
+set drop_time = now()
+where name = $1 and target = $2
+`
+
+type MarkEdgeNameParams struct {
+	Name   string
+	Target string
+}
+
+// Notes that somebody deleted the name, or that pug gives it up, if its record led to target.
+func (q *Queries) MarkEdgeName(ctx context.Context, arg MarkEdgeNameParams) error {
+	_, err := q.db.Exec(ctx, markEdgeName, arg.Name, arg.Target)
+	return err
+}
+
+const markEdgeNamesByProjectID = `-- name: MarkEdgeNamesByProjectID :exec
+update edge_names
+set drop_time = now()
+where name in (
+  select n.name from edge_names n
+  join endpoints e on e.kind = 'name' and e.address = n.name and e.target = n.target
+  where e.project_id = $1
+  order by n.name
+  for update of n
+)
+`
+
+// Notes that the project's names are deleted with it. Two projects that have the same names, and are deleted at once, lock
+// them in the same order.
+func (q *Queries) MarkEdgeNamesByProjectID(ctx context.Context, projectID string) error {
+	_, err := q.db.Exec(ctx, markEdgeNamesByProjectID, projectID)
 	return err
 }
 
 const setEndpointCheck = `-- name: SetEndpointCheck :one
 update endpoints
 set problem = $1::text,
-  problem_time = case when $1::text <> '' then coalesce(problem_time, now()) end,
-  problem_count = case when $1::text <> '' then problem_count + 1 else 0 end,
+  problem_time = case when $1::text = '' then null when $2::boolean then now() else coalesce(problem_time, now()) end,
+  problem_count = case when $1::text = '' then 0 when $2::boolean then 1 else problem_count + 1 end,
   answer_time = case when $1::text <> '' then answer_time else now() end,
-  proxy = coalesce(nullif($2::text, ''), proxy)
-where project_id = $3 and id = $4 and check_time = $5
-returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time
+  proxy = coalesce(nullif($3::text, ''), proxy),
+  found_target = $4
+where project_id = $5 and id = $6 and check_time = $7
+returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time, target, found_target
 `
 
 type SetEndpointCheckParams struct {
-	Problem   string
-	Proxy     string
-	ProjectID string
-	ID        string
-	CheckTime pgtype.Timestamptz
+	Problem     string
+	FailsAnew   bool
+	Proxy       string
+	FoundTarget string
+	ProjectID   string
+	ID          string
+	CheckTime   pgtype.Timestamptz
 }
 
-// Notes what the call that began at check_time found: a problem, or ” for the right answer. No row if another has begun
-// since, whose answer is the newer.
+// Notes what the check that began at check_time found: a problem, or an empty one for the right answer. With fails_anew the
+// problem has nothing to do with those before, and counts from now on. No row if another check has begun since, whose answer
+// is the newer.
 func (q *Queries) SetEndpointCheck(ctx context.Context, arg SetEndpointCheckParams) (Endpoint, error) {
 	row := q.db.QueryRow(ctx, setEndpointCheck,
 		arg.Problem,
+		arg.FailsAnew,
 		arg.Proxy,
+		arg.FoundTarget,
 		arg.ProjectID,
 		arg.ID,
 		arg.CheckTime,
@@ -133,6 +228,8 @@ func (q *Queries) SetEndpointCheck(ctx context.Context, arg SetEndpointCheckPara
 		&i.Told,
 		&i.Telling,
 		&i.StopToldTime,
+		&i.Target,
+		&i.FoundTarget,
 	)
 	return i, err
 }
@@ -140,7 +237,7 @@ func (q *Queries) SetEndpointCheck(ctx context.Context, arg SetEndpointCheckPara
 const setEndpointEvent = `-- name: SetEndpointEvent :exec
 update endpoints
 set event_time = now(), proxy = coalesce(nullif($1::text, ''), proxy)
-where project_id = $2 and kind = 'proxy' and address = $3
+where project_id = $2 and address = $3
   and (event_time is null or event_time < now() - interval '1 minute')
 `
 
@@ -202,22 +299,68 @@ func (q *Queries) SetEndpointTold(ctx context.Context, arg SetEndpointToldParams
 	return err
 }
 
-const setProjectProxies = `-- name: SetProjectProxies :exec
+const setProjectEndpoints = `-- name: SetProjectEndpoints :exec
 update projects
-set proxies = array(select e.address from endpoints e where e.project_id = projects.id and e.kind = 'proxy' order by e.address)
+set proxies = array(select e.address from endpoints e where e.project_id = projects.id and e.kind = 'proxy' order by e.address),
+  names = array(select e.address from endpoints e where e.project_id = projects.id and e.kind = 'name' order by e.address)
 where projects.id = $1
 `
 
-func (q *Queries) SetProjectProxies(ctx context.Context, id string) error {
-	_, err := q.db.Exec(ctx, setProjectProxies, id)
+func (q *Queries) SetProjectEndpoints(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, setProjectEndpoints, id)
 	return err
+}
+
+const startEdgeNameDrop = `-- name: StartEdgeNameDrop :one
+update edge_names n
+set next_ask_time = now() + interval '30 seconds'
+where n.name = $1 and n.drop_time is not null and n.next_ask_time <= now() and not exists (
+  select 1 from endpoints e
+  join projects p on p.id = e.project_id
+  where e.kind = 'name' and e.address = n.name and e.target = n.target and p.deletion_time is null
+    and not (e.problem in ('no_record', 'other_target') and e.problem_time <= $2
+      and (e.event_time is null or e.event_time <= $2))
+)
+returning n.next_ask_time
+`
+
+type StartEdgeNameDropParams struct {
+	Name         string
+	GivenUpSince pgtype.Timestamptz
+}
+
+// Lets one caller have Cloudflare delete a name that somebody deleted here, or that pug gave up, unless a live project needs it:
+// one that has it with the target to which its record led. Pug gives a name up when its record is wrong, it has failed since
+// given_up_since, and no event has come by it after that. No row either if pug asked Cloudflare anything about the name within
+// the last 30 seconds: that may have been to set it up, and Cloudflare may still be at it.
+func (q *Queries) StartEdgeNameDrop(ctx context.Context, arg StartEdgeNameDropParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, startEdgeNameDrop, arg.Name, arg.GivenUpSince)
+	var next_ask_time pgtype.Timestamptz
+	err := row.Scan(&next_ask_time)
+	return next_ask_time, err
+}
+
+const startEdgeNameSetup = `-- name: StartEdgeNameSetup :execrows
+update edge_names
+set next_ask_time = now() + interval '30 seconds'
+where name = $1 and next_ask_time <= now()
+`
+
+// Lets one caller have Cloudflare set the name up. No row if pug asked Cloudflare anything about it within the last 30 seconds,
+// and after Cloudflare has deleted it.
+func (q *Queries) StartEdgeNameSetup(ctx context.Context, name string) (int64, error) {
+	result, err := q.db.Exec(ctx, startEdgeNameSetup, name)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const startEndpointCheck = `-- name: StartEndpointCheck :one
 update endpoints
 set check_time = now()
 where project_id = $1 and id = $2 and (check_time is null or check_time < now() - interval '5 seconds')
-returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time
+returning id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time, target, found_target
 `
 
 type StartEndpointCheckParams struct {
@@ -246,6 +389,37 @@ func (q *Queries) StartEndpointCheck(ctx context.Context, arg StartEndpointCheck
 		&i.Told,
 		&i.Telling,
 		&i.StopToldTime,
+		&i.Target,
+		&i.FoundTarget,
 	)
 	return i, err
+}
+
+const takeEdgeName = `-- name: TakeEdgeName :execrows
+insert into edge_names (name, target)
+select e.address, e.target from endpoints e
+join projects p on p.id = e.project_id
+where e.id = $1 and p.deletion_time is null
+  and ($2::boolean or exists (select 1 from edge_names n where n.name = e.address and n.target = e.target))
+for key share
+on conflict (name) do update
+set target = excluded.target, drop_time = null
+where edge_names.drop_time is null or edge_names.next_ask_time <= now()
+`
+
+type TakeEdgeNameParams struct {
+	ID          string
+	RecordRight bool
+}
+
+// Notes that the record of an endpoint's name leads to its target, which says whose the name is now, and that the name is
+// needed. Without record_right pug can't see the record, and takes only a name whose record led there when pug last saw it. No
+// row for an endpoint that somebody deletes meanwhile, alone or with its project, and while Cloudflare may be deleting the
+// name.
+func (q *Queries) TakeEdgeName(ctx context.Context, arg TakeEdgeNameParams) (int64, error) {
+	result, err := q.db.Exec(ctx, takeEdgeName, arg.ID, arg.RecordRight)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

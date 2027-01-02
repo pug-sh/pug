@@ -5,9 +5,14 @@ templ Endpoint(b Brand, n EndpointNews) {
 		@Heading() {
 			@ChartLink(n.Address, n.SettingsURL, " "+n.Happened)
 		}
-		for _, p := range n.Paragraphs {
+		for i, p := range n.Paragraphs {
 			@Paragraph() {
 				{ p }
+			}
+			if i == 0 && n.Record != "" {
+				<div class="chip record">
+					@ChartLink(n.Record, n.SettingsURL, "")
+				</div>
 			}
 		}
 		@Button(n.Button, n.SettingsURL)

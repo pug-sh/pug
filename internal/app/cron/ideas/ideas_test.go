@@ -196,17 +196,19 @@ func TestRunRecordsAFailureOnce(t *testing.T) {
 	for name, c := range map[string]struct {
 		breaks func(t *testing.T, s stack)
 		says   string
+		times  int // how often that failed
 	}{
 		"no idea could be tested": {func(t *testing.T, s stack) {
 			if err := s.ch.Conn.Exec(t.Context(), "drop table events"); err != nil {
 				t.Fatal(err)
 			}
-		}, "none of 1 ideas could be tested"},
-		"no place for the time it ran": {func(t *testing.T, s stack) { s.exec(t, "drop table cron_state") }, "cron_state"},
+		}, "none of 1 ideas could be tested", 1},
+		// Each of the two things that the job does has its own.
+		"no place for the times it ran": {func(t *testing.T, s stack) { s.exec(t, "drop table cron_state") }, "cron_state", 2},
 		"a limit before the first test": {func(t *testing.T, s stack) {
 			t.Setenv("PUG_INSIGHTS_MAX_MEMORY_USAGE", "1")
 			t.Setenv("CLICKHOUSE_URL", s.ch.URL+"?max_untracked_memory=0") // or ClickHouse lets the first 4 MiB go
-		}, "how many cores it has"},
+		}, "how many cores it has", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c.breaks(t, setupStack(t))
@@ -216,8 +218,8 @@ func TestRunRecordsAFailureOnce(t *testing.T) {
 					n++
 				}
 			}
-			if n != 1 {
-				t.Errorf("the pass's span has the errors %q, want %q once", got, c.says)
+			if n != c.times {
+				t.Errorf("the pass's span has the errors %q, want %q %d times", got, c.says, c.times)
 			}
 		})
 	}
@@ -234,6 +236,143 @@ func TestRunRecordsAPoolFailureOnce(t *testing.T) {
 			t.Setenv("DATABASE_URL", url)
 			if got := recorded(t); len(got) != 1 {
 				t.Errorf("the pass's span has the errors %q, want the failure once", got)
+			}
+		})
+	}
+}
+
+// searched says whether the project was searched, and whether the job is known to search.
+func (s stack) searched(t *testing.T) (searched, known bool) {
+	t.Helper()
+	if err := s.pg.PgW.QueryRow(t.Context(), "select count(*) > 0 from idea_searches where project_id = $1 and search_time is not null", s.project).Scan(&searched); err != nil {
+		t.Fatal(err)
+	}
+	last, err := cron.NewState(s.pg.PgRO, s.pg.PgW, cron.JobIdeas).LastRun(t.Context(), cron.TaskSearchIdeas)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return searched, !last.IsZero()
+}
+
+// The same run looks for ideas by itself, unless somebody has turned that off. Then the page has to know it.
+func TestRunSearches(t *testing.T) {
+	for setting, want := range map[string]bool{"": true, "true": true, "false": false} {
+		t.Run(setting, func(t *testing.T) {
+			s := setupStack(t)
+			t.Setenv("PUG_IDEA_SEARCH_ENABLED", setting)
+			s.exec(t, "update projects set create_time = now() - interval '3 days' where id = $1", s.project)
+			if err := Run(t.Context()); err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+			s.want(t, true, true)
+			if searched, known := s.searched(t); searched != want || known != want {
+				t.Errorf("searched = %t, known to search = %t, want %t", searched, known, want)
+			}
+		})
+	}
+}
+
+// A goal's filters can name a person, so what pug tried for one that is gone goes in the next run, whether or not the job still
+// searches and whatever else of it works.
+func TestRunForgetsGoals(t *testing.T) {
+	for name, breaks := range map[string]func(t *testing.T, s stack) error{
+		"it searches":           func(*testing.T, stack) error { return nil },
+		"it no longer searches": func(t *testing.T, _ stack) error { t.Setenv("PUG_IDEA_SEARCH_ENABLED", "false"); return nil },
+		"nothing can be tested": func(t *testing.T, s stack) error { return s.ch.Conn.Exec(t.Context(), "drop table events") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := setupStack(t)
+			s.exec(t, "insert into idea_searches (project_id, outcome_key, result, search_time) values ($1, 'gone', '{}', now())", s.project)
+			s.exec(t, `insert into ideas (id, project_id, event, outcome, event_key, outcome_key, tried_count, create_time, delete_time, search_time)
+				values ($1, $2, '{"kind": "search"}', '{"sameDayEvent": {"event": {"kind": "purchase"}}}', 'event', 'gone', 1, now(), now(), now())`,
+				xid.New().String(), s.project)
+			if err := breaks(t, s); err != nil {
+				t.Fatal(err)
+			}
+			_ = Run(t.Context()) // which fails when nothing can be tested
+			var left int
+			if err := s.pg.PgW.QueryRow(t.Context(), `select (select count(*) from idea_searches where outcome_key = 'gone')
+				+ (select count(*) from ideas where outcome_key = 'gone')`).Scan(&left); err != nil {
+				t.Fatal(err)
+			}
+			if left != 0 {
+				t.Errorf("%d rows are left of what pug tried for the goal, want none", left)
+			}
+		})
+	}
+}
+
+// Without a project's goals nobody knows what to take out. The run tests its ideas all the same and fails, or nobody would hear of it.
+func TestRunWhenGoalsCantBeRead(t *testing.T) {
+	t.Setenv("PUG_IDEA_SEARCH_ENABLED", "false")
+	s := setupStack(t)
+	s.exec(t, "insert into idea_searches (project_id, outcome_key, attempt_time) values ($1, 'gone', now())", s.project)
+	s.exec(t, `insert into goals (id, project_id, display_name, event) values ($1, $2, 'Buy', '{"kind": 1}')`, xid.New().String(), s.project)
+	if err := Run(t.Context()); err == nil {
+		t.Error("Run = nil, want the error of the goals")
+	}
+	s.want(t, true, true)
+}
+
+// An idea that can't be tested says nothing about the searches. The run still fails, or nobody would hear of it.
+func TestRunSearchesWhenNoIdeaCanBeTested(t *testing.T) {
+	s := setupStack(t)
+	s.exec(t, "update projects set create_time = now() - interval '3 days' where id = $1", s.project)
+	s.exec(t, `update ideas set event = '{"kind": 1}' where id = $1`, s.idea)
+	if err := Run(t.Context()); err == nil {
+		t.Error("Run = nil, want an error of the idea that can't be read")
+	}
+	s.want(t, false, false)
+	if searched, known := s.searched(t); !searched || !known {
+		t.Errorf("searched = %t, known to search = %t, want both", searched, known)
+	}
+}
+
+// Two searches for one project mustn't run at once, and a run that found the lock taken does nothing at all.
+func TestRunSearchesUnderTheLock(t *testing.T) {
+	s := setupStack(t)
+	s.exec(t, "update projects set create_time = now() - interval '3 days' where id = $1", s.project)
+	holder, err := s.pg.PgW.Begin(t.Context())
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	defer func() { _ = holder.Rollback(t.Context()) }()
+	if acquired, err := dbwrite.New(holder).TryCronLock(t.Context(), int64(cron.LockIdeas)); err != nil || !acquired {
+		t.Fatalf("TryCronLock = %t, %v", acquired, err)
+	}
+	if err := Run(t.Context()); err != nil {
+		t.Errorf("Run = %v, want nil while another pass holds the lock", err)
+	}
+	if searched, known := s.searched(t); searched || known {
+		t.Errorf("searched = %t, known to search = %t, want neither", searched, known)
+	}
+}
+
+// What a project tries is looked at in the same run, whether pug looks for ideas by itself or not, and also when none of the
+// ideas can be tested.
+func TestRunLooksAtTries(t *testing.T) {
+	for name, c := range map[string]struct {
+		searches string
+		fails    bool // whether its idea can't be tested
+	}{"with the searches": {"true", false}, "without the searches": {"false", false}, "without a test": {"false", true}} {
+		t.Run(name, func(t *testing.T) {
+			s := setupStack(t)
+			t.Setenv("PUG_IDEA_SEARCH_ENABLED", c.searches)
+			s.exec(t, `insert into idea_tries (id, project_id, idea_id, outcome_key, state, start_time, look_time)
+				values ($1, $2, $3, 'outcome', '{}', now() - interval '3 days', now() - interval '2 days')`, xid.New().String(), s.project, s.idea)
+			if c.fails {
+				s.exec(t, "create function refuse() returns trigger language plpgsql as 'begin raise exception ''refused''; end'")
+				s.exec(t, "create trigger refuse before update of attempt_time on ideas for each row execute function refuse()")
+			}
+			if err := Run(t.Context()); (err != nil) != c.fails {
+				t.Fatalf("Run = %v, want an error = %t", err, c.fails)
+			}
+			var verdict string
+			if err := s.pg.PgW.QueryRow(t.Context(), "select coalesce(state->>'verdict', '') from idea_tries").Scan(&verdict); err != nil {
+				t.Fatal(err)
+			}
+			if verdict != "VERDICT_NEEDS_MORE_PEOPLE" {
+				t.Errorf("the try says %q, want that it needs more people", verdict)
 			}
 		})
 	}

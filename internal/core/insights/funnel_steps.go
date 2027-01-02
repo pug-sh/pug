@@ -28,7 +28,9 @@ func newFunnelScan(req *insightsv1.QueryRequest, projectID string, now time.Time
 	if len(spec.GetEvents()) == 0 {
 		return funnelScan{}, errors.New("funnel: at least one step required")
 	}
-	filters, err := buildTopLevelFilterCondition(spec.GetFilterGroups(), spec.GetFilterGroupsOperator(), projectID, "e")
+	from, to := req.GetTimeRange().GetFrom().AsTime(), req.GetTimeRange().GetTo().AsTime()
+	end := conversionEnd(to, conversionLimit(req), now)
+	filters, err := buildTopLevelFilterCondition(spec.GetFilterGroups(), spec.GetFilterGroupsOperator(), projectID, "e", chq.Span{From: from, To: end})
 	if err != nil {
 		return funnelScan{}, fmt.Errorf("funnel: %w", err)
 	}
@@ -40,14 +42,12 @@ func newFunnelScan(req *insightsv1.QueryRequest, projectID string, now time.Time
 		}
 		scan.steps = append(scan.steps, cond)
 	}
-	to := req.GetTimeRange().GetTo().AsTime()
-	end := conversionEnd(to, conversionLimit(req), now)
 	if end.After(to) { // the others can come later, but not the first step
 		scan.steps[0] = chq.And(scan.steps[0], chq.Lt("e.occur_time", to))
 	}
 	scan.where = []chq.Condition{
 		chq.Eq("e.project_id", projectID),
-		chq.Gte("e.occur_time", req.GetTimeRange().GetFrom().AsTime()),
+		chq.Gte("e.occur_time", from),
 		chq.Lt("e.occur_time", end),
 		cookielessExclusionCond(excludeCookielessForPersons(spec), "e"),
 		botExclusionCond(excludeBots(spec), "e"),

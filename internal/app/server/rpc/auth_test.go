@@ -74,6 +74,34 @@ func newRequest(header, queryKey string) *http.Request {
 	return req
 }
 
+// Only the host says that a call came by a name on the customer's own domain.
+func TestWithSDKAuthFindsTheName(t *testing.T) {
+	stub := newStubLookup()
+	stub.publicProjects["pub_named"] = dbread.Project{ID: "proj-3", Names: []string{"data.example.com", "stats.example.com"}}
+	for _, tc := range []struct{ key, host, want string }{
+		{"pub_named", "data.example.com", "data.example.com"},
+		{"pub_named", "stats.example.com", "stats.example.com"},
+		{"pub_named", "Data.Example.com", "data.example.com"},
+		{"pub_named", "data.example.com:443", "data.example.com"},
+		{"pub_named", "api.example.net", ""},
+		{"pub_named", "x.data.example.com", ""},
+		{"pub_named", "example.com", ""},
+		{"pub_named", "[2001:db8::1]:443", ""},
+		{"pub_named", "", ""},
+		{"pub_valid123", "data.example.com", ""}, // another project's
+	} {
+		req := newRequest(tc.key, "")
+		req.Host = tc.host
+		result, err := WithSDKAuth(stub)(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := result.(*Principal).EndpointName; got != tc.want {
+			t.Errorf("%s with %s: name = %q, want %q", tc.host, tc.key, got, tc.want)
+		}
+	}
+}
+
 func TestWithSDKAuth(t *testing.T) {
 	stub := newStubLookup()
 	authFunc := WithSDKAuth(stub)

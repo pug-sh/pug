@@ -566,6 +566,7 @@ type GetBillingStatusResponse struct {
 	xxx_hidden_TierUsageAsOf            *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=tier_usage_as_of,json=tierUsageAsOf"`
 	xxx_hidden_FixedFeeCents            *wrapperspb.Int64Value `protobuf:"bytes,18,opt,name=fixed_fee_cents,json=fixedFeeCents"`
 	xxx_hidden_CurrentPeriodAmountCents *wrapperspb.Int64Value `protobuf:"bytes,19,opt,name=current_period_amount_cents,json=currentPeriodAmountCents"`
+	xxx_hidden_NamesWithoutPlan         bool                   `protobuf:"varint,20,opt,name=names_without_plan,json=namesWithoutPlan"`
 	XXX_raceDetectHookData              protoimpl.RaceDetectHookData
 	XXX_presence                        [1]uint32
 	unknownFields                       protoimpl.UnknownFields
@@ -729,9 +730,16 @@ func (x *GetBillingStatusResponse) GetCurrentPeriodAmountCents() *wrapperspb.Int
 	return nil
 }
 
+func (x *GetBillingStatusResponse) GetNamesWithoutPlan() bool {
+	if x != nil {
+		return x.xxx_hidden_NamesWithoutPlan
+	}
+	return false
+}
+
 func (x *GetBillingStatusResponse) SetBillingEnabled(v bool) {
 	x.xxx_hidden_BillingEnabled = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 18)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 19)
 }
 
 func (x *GetBillingStatusResponse) SetPlan(v *Plan) {
@@ -740,7 +748,7 @@ func (x *GetBillingStatusResponse) SetPlan(v *Plan) {
 
 func (x *GetBillingStatusResponse) SetStatus(v BillingStatus) {
 	x.xxx_hidden_Status = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 18)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 19)
 }
 
 func (x *GetBillingStatusResponse) SetIncludedEvents(v *wrapperspb.Int64Value) {
@@ -761,7 +769,7 @@ func (x *GetBillingStatusResponse) SetPeriodEnd(v *timestamppb.Timestamp) {
 
 func (x *GetBillingStatusResponse) SetSubscriptionStatus(v SubscriptionStatus) {
 	x.xxx_hidden_SubscriptionStatus = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 18)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 19)
 }
 
 func (x *GetBillingStatusResponse) SetCurrentPeriodEnd(v *timestamppb.Timestamp) {
@@ -778,7 +786,7 @@ func (x *GetBillingStatusResponse) SetGracePeriodEndsAt(v *timestamppb.Timestamp
 
 func (x *GetBillingStatusResponse) SetPurchasable(v bool) {
 	x.xxx_hidden_Purchasable = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 18)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 19)
 }
 
 func (x *GetBillingStatusResponse) SetRetentionDays(v *wrapperspb.Int64Value) {
@@ -787,7 +795,7 @@ func (x *GetBillingStatusResponse) SetRetentionDays(v *wrapperspb.Int64Value) {
 
 func (x *GetBillingStatusResponse) SetManageable(v bool) {
 	x.xxx_hidden_Manageable = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 13, 18)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 13, 19)
 }
 
 func (x *GetBillingStatusResponse) SetTierUsage(v []*TierUsage) {
@@ -804,6 +812,11 @@ func (x *GetBillingStatusResponse) SetFixedFeeCents(v *wrapperspb.Int64Value) {
 
 func (x *GetBillingStatusResponse) SetCurrentPeriodAmountCents(v *wrapperspb.Int64Value) {
 	x.xxx_hidden_CurrentPeriodAmountCents = v
+}
+
+func (x *GetBillingStatusResponse) SetNamesWithoutPlan(v bool) {
+	x.xxx_hidden_NamesWithoutPlan = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 18, 19)
 }
 
 func (x *GetBillingStatusResponse) HasBillingEnabled() bool {
@@ -925,6 +938,13 @@ func (x *GetBillingStatusResponse) HasCurrentPeriodAmountCents() bool {
 	return x.xxx_hidden_CurrentPeriodAmountCents != nil
 }
 
+func (x *GetBillingStatusResponse) HasNamesWithoutPlan() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 18)
+}
+
 func (x *GetBillingStatusResponse) ClearBillingEnabled() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_BillingEnabled = false
@@ -998,6 +1018,11 @@ func (x *GetBillingStatusResponse) ClearCurrentPeriodAmountCents() {
 	x.xxx_hidden_CurrentPeriodAmountCents = nil
 }
 
+func (x *GetBillingStatusResponse) ClearNamesWithoutPlan() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 18)
+	x.xxx_hidden_NamesWithoutPlan = false
+}
+
 type GetBillingStatusResponse_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -1063,6 +1088,12 @@ type GetBillingStatusResponse_builder struct {
 	// what it charges, and for a period split by another plan than the org's current
 	// one (a deal's base plan). Never render its absence as 0.
 	CurrentPeriodAmountCents *wrapperspb.Int64Value
+	// Whether this org's projects have names on their own domains, and it couldn't add
+	// one now: it has neither a live subscription nor an operator's yes. The names keep
+	// working. This says nothing about the past: an org that never paid can have names
+	// from before they took a plan. False with billing off, and on a server that runs
+	// no names.
+	NamesWithoutPlan *bool
 }
 
 func (b0 GetBillingStatusResponse_builder) Build() *GetBillingStatusResponse {
@@ -1070,12 +1101,12 @@ func (b0 GetBillingStatusResponse_builder) Build() *GetBillingStatusResponse {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.BillingEnabled != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 18)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 19)
 		x.xxx_hidden_BillingEnabled = *b.BillingEnabled
 	}
 	x.xxx_hidden_Plan = b.Plan
 	if b.Status != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 18)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 19)
 		x.xxx_hidden_Status = *b.Status
 	}
 	x.xxx_hidden_IncludedEvents = b.IncludedEvents
@@ -1083,25 +1114,29 @@ func (b0 GetBillingStatusResponse_builder) Build() *GetBillingStatusResponse {
 	x.xxx_hidden_PeriodStart = b.PeriodStart
 	x.xxx_hidden_PeriodEnd = b.PeriodEnd
 	if b.SubscriptionStatus != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 18)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 19)
 		x.xxx_hidden_SubscriptionStatus = *b.SubscriptionStatus
 	}
 	x.xxx_hidden_CurrentPeriodEnd = b.CurrentPeriodEnd
 	x.xxx_hidden_CurrentPeriodStart = b.CurrentPeriodStart
 	x.xxx_hidden_GracePeriodEndsAt = b.GracePeriodEndsAt
 	if b.Purchasable != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 18)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 19)
 		x.xxx_hidden_Purchasable = *b.Purchasable
 	}
 	x.xxx_hidden_RetentionDays = b.RetentionDays
 	if b.Manageable != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 13, 18)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 13, 19)
 		x.xxx_hidden_Manageable = *b.Manageable
 	}
 	x.xxx_hidden_TierUsage = &b.TierUsage
 	x.xxx_hidden_TierUsageAsOf = b.TierUsageAsOf
 	x.xxx_hidden_FixedFeeCents = b.FixedFeeCents
 	x.xxx_hidden_CurrentPeriodAmountCents = b.CurrentPeriodAmountCents
+	if b.NamesWithoutPlan != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 18, 19)
+		x.xxx_hidden_NamesWithoutPlan = *b.NamesWithoutPlan
+	}
 	return m0
 }
 
@@ -2106,7 +2141,7 @@ const file_dashboard_billing_v1_billing_proto_rawDesc = "" +
 	"\x06events\x18\x02 \x01(\x03R\x06events\x12\x1f\n" +
 	"\vfrom_events\x18\x03 \x01(\x03R\n" +
 	"fromEvents\x12>\n" +
-	"\famount_cents\x18\x04 \x01(\v2\x1b.google.protobuf.Int64ValueR\vamountCentsX\x02\"\xb9\t\n" +
+	"\famount_cents\x18\x04 \x01(\v2\x1b.google.protobuf.Int64ValueR\vamountCentsX\x02\"\xe7\t\n" +
 	"\x18GetBillingStatusResponse\x12'\n" +
 	"\x0fbilling_enabled\x18\x01 \x01(\bR\x0ebillingEnabled\x12.\n" +
 	"\x04plan\x18\x02 \x01(\v2\x1a.dashboard.billing.v1.PlanR\x04plan\x12;\n" +
@@ -2130,7 +2165,8 @@ const file_dashboard_billing_v1_billing_proto_rawDesc = "" +
 	"tier_usage\x18\x0e \x03(\v2\x1f.dashboard.billing.v1.TierUsageR\ttierUsage\x12C\n" +
 	"\x10tier_usage_as_of\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\rtierUsageAsOf\x12C\n" +
 	"\x0ffixed_fee_cents\x18\x12 \x01(\v2\x1b.google.protobuf.Int64ValueR\rfixedFeeCents\x12Z\n" +
-	"\x1bcurrent_period_amount_cents\x18\x13 \x01(\v2\x1b.google.protobuf.Int64ValueR\x18currentPeriodAmountCentsJ\x04\b\x05\x10\x06R\rtrial_ends_atX\x02\"\xe3\x01\n" +
+	"\x1bcurrent_period_amount_cents\x18\x13 \x01(\v2\x1b.google.protobuf.Int64ValueR\x18currentPeriodAmountCents\x12,\n" +
+	"\x12names_without_plan\x18\x14 \x01(\bR\x10namesWithoutPlanJ\x04\b\x05\x10\x06R\rtrial_ends_atX\x02\"\xe3\x01\n" +
 	"\x1cCreateCheckoutSessionRequest\x12\x1e\n" +
 	"\x06org_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05orgId\x12$\n" +
 	"\tplan_slug\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\bplanSlug\x12C\n" +

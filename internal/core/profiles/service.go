@@ -78,21 +78,25 @@ type Profile struct {
 	Activity   *ProfileActivitySummary
 }
 
+// ProfileActivitySummary adds up a person's events. LastSeen is the time of their last
+// active event and LastPassiveEvent that of their last passive one, which can come while
+// they aren't there. Each is zero when they have none.
 type ProfileActivitySummary struct {
-	FirstSeen      time.Time
-	LastSeen       time.Time
-	TotalEvents    int64
-	Pageviews      int64
-	Sessions       int64
-	Browser        string
-	BrowserVersion string
-	OS             string
-	OSVersion      string
-	Device         string
-	Country        string
-	Region         string
-	City           string
-	Bot            bool
+	FirstSeen        time.Time
+	LastSeen         time.Time
+	LastPassiveEvent time.Time
+	TotalEvents      int64
+	Pageviews        int64
+	Sessions         int64
+	Browser          string
+	BrowserVersion   string
+	OS               string
+	OSVersion        string
+	Device           string
+	Country          string
+	Region           string
+	City             string
+	Bot              bool
 }
 
 // ListParams configures one page of List. After, when set, is the previous
@@ -171,6 +175,29 @@ func (s *Service) GetByID(ctx context.Context, projectID, id string, includeBots
 // the latest updated when several share it. It matches no other kind of id.
 func (s *Service) GetByExternalID(ctx context.Context, projectID, externalID string, includeBots bool) (Profile, error) {
 	return s.getPerson(ctx, projectID, externalID, includeBots, matchExternalID)
+}
+
+// HasPassiveEvents reports whether anybody in the project has a passive event.
+func (s *Service) HasPassiveEvents(ctx context.Context, projectID string, includeBots bool) (bool, error) {
+	sql, args, err := chq.NewQuery().
+		Select("1").
+		From("distinct_id_activity_states").
+		Where(
+			chq.Eq("project_id", projectID),
+			chq.BotFilter(includeBots, ""),
+			chq.RawCond("finalizeAggregation(last_passive_state) > toDateTime64(0, 3)"),
+		).
+		Limit(1).
+		Build()
+	if err != nil {
+		return false, err
+	}
+	has := false
+	err = s.eachRow(ctx, sql, args, func(driver.Rows) error {
+		has = true
+		return nil
+	})
+	return has, err
 }
 
 func (s *Service) List(ctx context.Context, params ListParams) ([]ListedProfile, error) {
@@ -381,8 +408,8 @@ SELECT external_id AS claimed_id FROM latest_profiles WHERE external_id != ''
 // is the merged first-seen. It is stable in the common case, but an
 // out-of-order backfill can shift it earlier and list the person twice in one
 // keyset pass (bounded; see docs/architecture/profiles.md). update_time is the
-// merged last-seen. The activity fields are named as profileActivitySummaryCTE's
-// output, so personsCTE reads the two the same way.
+// time of the last event, a passive one too. The activity fields are named as
+// profileActivitySummaryCTE's output, so personsCTE reads the two the same way.
 //
 // Cost posture: this is a streaming GROUP BY over the states table's own
 // primary key, and only the state columns a reference actually uses are read.
@@ -390,7 +417,7 @@ SELECT external_id AS claimed_id FROM latest_profiles WHERE external_id != ''
 // summary CTE, and every reference runs it again, so personsCTE is its only
 // reader. A dedicated first-seen-ordered person index is the documented escape
 // hatch if per-project cardinality outgrows it. That index cannot serve
-// ListSortLastSeen, which moves on every event.
+// ListSortLastSeen, which moves on every active event.
 func anonPersonsCTE(projectID string, includeBots bool) *chq.Query {
 	return chq.NewQuery().
 		Select(append([]string{"states.project_id AS project_id", "states.distinct_id AS id"}, activityMerges()...)...).
@@ -433,7 +460,7 @@ func personsCTE() *chq.Query {
 	return chq.NewQuery().
 		Select(
 			"create_time", "external_id", "id", "project_id", "properties", "update_time", "is_deleted",
-			"first_seen", "last_seen", "total_events", "pageviews", "sessions",
+			"first_seen", "last_seen", "last_passive", "total_events", "pageviews", "sessions",
 			"latest_browser", "latest_browser_version", "latest_os", "latest_os_version",
 			"latest_device", "latest_country", "latest_region", "latest_city", "bot",
 		).
@@ -448,6 +475,7 @@ SELECT
     lp.is_deleted AS is_deleted,
     ia.first_seen AS first_seen,
     ia.last_seen AS last_seen,
+    ia.last_passive AS last_passive,
     ia.total_events AS total_events,
     ia.pageviews AS pageviews,
     ia.sessions AS sessions,
@@ -469,10 +497,11 @@ SELECT
     id,
     project_id,
     CAST('{}', 'JSON(max_dynamic_paths = 1000)') AS properties,
-    last_seen   AS update_time,
+    greatest(last_seen, last_passive) AS update_time,
     toUInt8(0)  AS is_deleted,
     first_seen,
     last_seen,
+    last_passive,
     total_events,
     pageviews,
     sessions,
@@ -551,10 +580,11 @@ func profileActivitySummaryCTE(projectID string, includeBots bool) *chq.Query {
 func activityMerges() []string {
 	return []string{
 		"minMerge(states.first_seen_state) AS first_seen",
-		"maxMerge(states.last_seen_state) AS last_seen",
+		"maxMerge(states.last_active_state) AS last_seen",
+		"maxMerge(states.last_passive_state) AS last_passive",
 		"countMerge(states.total_events_state) AS total_events",
 		"sumMerge(states.pageviews_state) AS pageviews",
-		"uniqMerge(states.sessions_state) AS sessions",
+		"uniqMerge(states.active_sessions_state) AS sessions",
 		chq.LastBrowser.FromStates("states") + " AS latest_browser",
 		chq.LastBrowserVersion.FromStates("states") + " AS latest_browser_version",
 		chq.LastOS.FromStates("states") + " AS latest_os",
@@ -586,6 +616,7 @@ func scanProfile(ctx context.Context, rows driver.Rows, extra ...any) (Profile, 
 		&profile.UpdateTime,
 		&activity.FirstSeen,
 		&activity.LastSeen,
+		&activity.LastPassiveEvent,
 		&totalEvents,
 		&pageviews,
 		&sessions,
@@ -604,6 +635,8 @@ func scanProfile(ctx context.Context, rows driver.Rows, extra ...any) (Profile, 
 	}
 	profile.Properties = unwrapJSONProperties(ctx, &rawProperties)
 	if totalEvents > 0 {
+		activity.LastSeen = chq.LastTime(activity.LastSeen)
+		activity.LastPassiveEvent = chq.LastTime(activity.LastPassiveEvent)
 		activity.TotalEvents = int64(totalEvents)
 		activity.Pageviews = int64(pageviews)
 		activity.Sessions = int64(sessions)
@@ -742,6 +775,7 @@ func activityColumns(t string) []string {
 	return []string{
 		"coalesce(" + t + ".first_seen, toDateTime64(0, 3)) AS first_seen",
 		"coalesce(" + t + ".last_seen, toDateTime64(0, 3)) AS last_seen",
+		"coalesce(" + t + ".last_passive, toDateTime64(0, 3)) AS last_passive",
 		"toUInt64(coalesce(" + t + ".total_events, 0)) AS total_events",
 		"toUInt64(coalesce(" + t + ".pageviews, 0)) AS pageviews",
 		"toUInt64(coalesce(" + t + ".sessions, 0)) AS sessions",

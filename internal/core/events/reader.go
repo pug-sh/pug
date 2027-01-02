@@ -44,8 +44,10 @@ type Event struct {
 	InsertTime       time.Time
 	Kind             string
 	OccurTime        time.Time
-	ProjectID        string
-	SessionID        string
+	// Passive is whether the event can come while the person isn't there.
+	Passive   bool
+	ProjectID string
+	SessionID string
 }
 
 // eventColumns is the SELECT column list for the events table.
@@ -74,6 +76,7 @@ func scanEvent(ctx context.Context, rows driver.Rows) (Event, error) {
 	if err := rows.Scan(dest...); err != nil {
 		return Event{}, err
 	}
+	e.Passive = promoted.Passive
 	e.AutoProperties = promoted.MergeIntoAutoProperties(unwrapPropertyMap(ctx, rawAuto))
 	e.CustomProperties = unwrapCustomProperties(ctx, rawCustom)
 	return e, nil
@@ -477,6 +480,7 @@ type EventExplorerParams struct {
 	PageSize        int32
 	PageToken       *EventCursor
 	IncludeBots     bool
+	ExcludePassive  bool
 	Order           ExplorerOrder
 }
 
@@ -503,20 +507,18 @@ func applyCommonEventFilters(
 	// time_range itself is optional (no required annotation). When present,
 	// From/To within it are guaranteed non-nil by proto validation (required fields + validate interceptor).
 	// If called outside the RPC chain, callers must ensure From and To are set.
+	var dates []chq.Span
 	if timeRange != nil {
-		q.Where(
-			chq.Gte("occur_time", timeRange.GetFrom().AsTime()),
-			chq.Lt("occur_time", timeRange.GetTo().AsTime()),
-		)
+		from, to := timeRange.GetFrom().AsTime(), timeRange.GetTo().AsTime()
+		q.Where(chq.Gte("occur_time", from), chq.Lt("occur_time", to))
+		dates = append(dates, chq.Span{From: from, To: to})
 	}
 
-	for _, f := range propertyFilters {
-		cond, err := chq.PropertyCondition(f, projectID)
-		if err != nil {
-			return err
-		}
-		q.Where(cond)
+	filters, err := chq.EventFilters(propertyFilters, projectID, "", dates...)
+	if err != nil {
+		return err
 	}
+	q.Where(filters)
 
 	if pageToken != nil {
 		q.Where(afterCursor(pageToken))
@@ -569,6 +571,7 @@ func explorerQuery(params EventExplorerParams) (*chq.Query, error) {
 			chq.When(params.DistinctID != "", chq.Eq("distinct_id", params.DistinctID)),
 			eventCond,
 			chq.When(params.SessionID != "", chq.Eq("session_id", params.SessionID)),
+			chq.When(params.ExcludePassive, chq.Active("")),
 			chq.When(params.TimeRange == nil, chq.And(
 				chq.Gte("occur_time", minuteKeyFrom),
 				chq.Lt("occur_time", minuteKeyTo),
@@ -775,7 +778,7 @@ func (r *Reader) GetActivityFeed(ctx context.Context, params ActivityFeedParams)
 	return events, nextCursor, nil
 }
 
-// HeatmapDay holds the event count for a single calendar day.
+// HeatmapDay holds the count of active events for a single calendar day.
 type HeatmapDay struct {
 	Date  string // YYYY-MM-DD (UTC)
 	Count int64
@@ -803,7 +806,8 @@ func scanHeatmapDays(ctx context.Context, rows driver.Rows) ([]HeatmapDay, error
 }
 
 // queryHeatmap runs a per-day event count query for the given profile IDs and optional time range.
-// The time range is half-open: [from, to). Zero-value times omit that bound.
+// The time range is half-open: [from, to). Zero-value times omit that bound. Passive events
+// don't count, since they can come on days when the person wasn't there.
 func (r *Reader) queryHeatmap(
 	ctx context.Context, projectID string, ids []string, from, to time.Time, includeBots bool,
 ) ([]HeatmapDay, error) {
@@ -818,6 +822,7 @@ func (r *Reader) queryHeatmap(
 			chq.When(!from.IsZero(), chq.Gte("occur_time", from)),
 			chq.When(!to.IsZero(), chq.Lt("occur_time", to)),
 			chq.BotFilter(includeBots, ""),
+			chq.Active(""),
 		)
 
 	sql, args, err := q.GroupBy("day").OrderBy("day").Build()
@@ -886,7 +891,8 @@ func (r *Reader) GetActivityHeatmap(ctx context.Context, params ActivityHeatmapP
 }
 
 // ProfileStats holds aggregate event statistics, and the profile's last known
-// place and client (chq.LastKnown).
+// place and client (chq.LastKnown). LastSeen is the time of the last active event,
+// zero when every event is passive.
 type ProfileStats struct {
 	FirstSeen      time.Time
 	LastSeen       time.Time
@@ -909,7 +915,7 @@ func (r *Reader) queryProfileStats(
 	statSQL, statArgs, err := chq.NewQuery().
 		Select(
 			"min(occur_time) AS first_seen",
-			"max(occur_time) AS last_seen",
+			"maxIf(occur_time, NOT passive) AS last_seen",
 			"count() AS total_events",
 			chq.LastBrowser.FromEvents()+" AS latest_browser",
 			chq.LastBrowserVersion.FromEvents()+" AS latest_browser_version",
@@ -990,6 +996,7 @@ func (r *Reader) queryProfileStats(
 	if stats.TotalEvents == 0 {
 		return nil, nil
 	}
+	stats.LastSeen = chq.LastTime(stats.LastSeen)
 
 	stats.Browser = latestBrowser
 	stats.BrowserVersion = latestBrowserVersion

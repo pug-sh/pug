@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	"github.com/pug-sh/pug/internal/testutil"
+	"github.com/pug-sh/pug/internal/wellknown"
 	"github.com/pug-sh/pug/schema/clickhouse/migrations"
 )
 
@@ -301,6 +303,10 @@ func TestIntegration_Migration020(t *testing.T) {
 	}
 
 	down(t)
+	// Migration 025 adds it, and today's insert of an event names it.
+	if _, err := db.ExecContext(ctx, "ALTER TABLE events ADD COLUMN passive Bool"); err != nil {
+		t.Fatalf("add the passive column: %v", err)
+	}
 	insert(t, time.Date(2026, 1, 15, 0, 0, 0, 0, time.UTC))
 	insert(t, time.Date(2026, 2, 15, 0, 0, 0, 0, time.UTC))
 	up(t)
@@ -313,11 +319,10 @@ func TestIntegration_Migration020(t *testing.T) {
 	check(t)
 }
 
-// TestMigration022KeepsTheRestOfTheView compares the activity view of migration 022,
-// and the one its Down restores, with migration 013's. MODIFY QUERY states the whole
-// query again, and a line lost on the way leaves its column empty from then on, with
-// no error anywhere.
-func TestMigration022KeepsTheRestOfTheView(t *testing.T) {
+// TestMigrationsKeepTheRestOfTheActivityView compares the activity view of migrations 022 and 025, and the one that each
+// Down restores, with the one from before. MODIFY QUERY states the whole query again, and a line lost on the way leaves
+// its column empty from then on, with no error anywhere.
+func TestMigrationsKeepTheRestOfTheActivityView(t *testing.T) {
 	// view returns the query that half of a migration gives the view, on one line.
 	view := func(half string) string {
 		t.Helper()
@@ -340,18 +345,68 @@ func TestMigration022KeepsTheRestOfTheView(t *testing.T) {
 		}
 		return up, down
 	}
-	before, _ := halves("013_activity_states_bot.sql")
-	want := view(before)
-	up, down := halves("022_last_known_place_and_client.sql")
-	if got := view(down); got != want {
-		t.Errorf("Down restores\n  %s\nwant migration 013's\n  %s", got, want)
+	_, lastKnown := chq.LastKnownStates()
+	_, active := chq.ActiveStates()
+	for _, m := range []struct {
+		file, before string
+		added        []string
+	}{
+		{"022_last_known_place_and_client.sql", "013_activity_states_bot.sql", lastKnown},
+		{"025_passive_events.sql", "022_last_known_place_and_client.sql", active},
+	} {
+		before, _ := halves(m.before)
+		want := view(before)
+		up, down := halves(m.file)
+		if got := view(down); got != want {
+			t.Errorf("the Down of %s restores\n  %s\nwant %s's\n  %s", m.file, got, m.before, want)
+		}
+		got := view(up)
+		for _, column := range m.added {
+			got = strings.Replace(got, column+", ", "", 1)
+		}
+		if got != want {
+			t.Errorf("without its new columns, the view of %s is\n  %s\nwant %s's\n  %s", m.file, got, m.before, want)
+		}
 	}
-	got := view(up)
-	_, added := chq.LastKnownStates()
-	for _, column := range added {
-		got = strings.Replace(got, column+", ", "", 1)
+}
+
+// TestPassiveDefaultMatchesTheCatalog has ClickHouse say of every kind in pug's catalog whether events.passive is on by
+// default. An event from before the column has only that, and so has one from a worker of an older version. A kind that
+// gets or loses the option needs a migration that changes the default.
+func TestPassiveDefaultMatchesTheCatalog(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
 	}
-	if got != want {
-		t.Errorf("without its two new columns, the view is\n  %s\nwant migration 013's\n  %s", got, want)
+	ch := testutil.SetupClickHouse(t)
+	var passive string
+	if err := ch.Conn.QueryRow(t.Context(), "SELECT default_expression FROM system.columns WHERE database = currentDatabase() AND table = 'events' AND name = 'passive'").Scan(&passive); err != nil {
+		t.Fatalf("read the default: %v", err)
+	}
+	kinds := append(slices.Collect(maps.Keys(wellknown.Events())), "order_shipped")
+	rows, err := ch.Conn.Query(t.Context(), "SELECT kind, toBool("+passive+") FROM (SELECT arrayJoin(?) AS kind)", kinds)
+	if err != nil {
+		t.Fatalf("ask for the default of each kind: %v", err)
+	}
+	defer func() { _ = rows.Close() }()
+	asked, on := 0, 0
+	for rows.Next() {
+		var kind string
+		var got bool
+		if err := rows.Scan(&kind, &got); err != nil {
+			t.Fatalf("scan: %v", err)
+		}
+		if want := wellknown.Passive(kind); got != want {
+			t.Errorf("%s is passive by default: %t, want %t as in the catalog", kind, got, want)
+		}
+		asked++
+		if got {
+			on++
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("ask for the default of each kind: %v", err)
+	}
+	if asked != len(kinds) || on == 0 {
+		t.Errorf("asked for %d of %d kinds, %d passive", asked, len(kinds), on)
 	}
 }

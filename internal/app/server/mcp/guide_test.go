@@ -11,6 +11,7 @@ import (
 
 	pogrpc "github.com/pug-sh/pug/internal/app/server/rpc"
 	insightsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/insights"
+	"github.com/pug-sh/pug/internal/autoprop"
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	"github.com/pug-sh/pug/internal/core/insights/guide"
@@ -124,7 +125,7 @@ func newGuideNames() guideNames {
 			names.others[tool.curated] = true
 		}
 	}
-	for _, property := range chq.PromotedStringAutoProperties() {
+	for _, property := range append(chq.PromotedStringAutoProperties(), autoprop.PropPassive) {
 		names.others[property] = true
 	}
 	for kind, md := range wellknown.Events() {

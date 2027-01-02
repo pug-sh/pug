@@ -68,6 +68,41 @@ func TestState(t *testing.T) {
 		{"it leads to another Pug now", Endpoint{
 			AnswerTime: ago(time.Hour), Problem: ProblemOtherPug, ProblemTime: ago(2 * time.Minute), ProblemCount: 1,
 		}, Broken},
+
+		{"a name, nothing yet", Endpoint{Target: theTarget}, Waiting},
+		{"a name without a record", Endpoint{Target: theTarget, Problem: ProblemNoRecord, ProblemTime: ago(time.Hour), ProblemCount: 12}, Waiting},
+		{"a name with another target", Endpoint{Target: theTarget, Problem: ProblemOtherTarget, ProblemTime: ago(time.Hour), ProblemCount: 12}, Waiting},
+		{"a name behind Cloudflare's proxy", Endpoint{Target: theTarget, Problem: ProblemProxied, ProblemTime: ago(time.Hour), ProblemCount: 12}, Waiting},
+		{"a name that waits for its certificate", Endpoint{Target: theTarget, Problem: ProblemCertificate, ProblemTime: ago(time.Minute), ProblemCount: 1}, Securing},
+		{"a name that can't get one", Endpoint{Target: theTarget, Problem: ProblemCAA, ProblemTime: ago(time.Hour), ProblemCount: 12}, Securing},
+		{"a name that Cloudflare refuses", Endpoint{Target: theTarget, Problem: ProblemNameRefused, ProblemTime: ago(time.Hour), ProblemCount: 12}, Securing},
+		{"a name that has its certificate and doesn't answer yet", Endpoint{
+			Target: theTarget, Problem: ProblemInternal, ProblemTime: ago(time.Minute), ProblemCount: 1,
+		}, Securing},
+		{"a name that answers", Endpoint{Target: theTarget, AnswerTime: ago(time.Minute)}, Ready},
+		{"a name whose certificate is in trouble, and events come", Endpoint{
+			Target: theTarget, EventTime: ago(time.Minute), AnswerTime: ago(time.Hour), Problem: ProblemCertificate, ProblemTime: ago(50 * time.Minute), ProblemCount: 10,
+		}, Working},
+		// Visitors' devices remember a record for a while, and their events say nothing about the next visitor.
+		{"a name whose record is gone, and events still come", Endpoint{
+			Target: theTarget, EventTime: ago(time.Minute), AnswerTime: ago(time.Hour), Problem: ProblemNoRecord, ProblemTime: ago(50 * time.Minute), ProblemCount: 10,
+		}, Broken},
+		{"a name whose record was gone twice, and events come", Endpoint{
+			Target: theTarget, EventTime: ago(time.Minute), AnswerTime: ago(time.Hour), Problem: ProblemNoRecord, ProblemTime: ago(50 * time.Minute), ProblemCount: 2,
+		}, Working},
+		{"a name whose record leads elsewhere, and events come for more than a day", Endpoint{
+			Target: theTarget, EventTime: ago(time.Minute), AnswerTime: ago(26 * time.Hour), Problem: ProblemOtherTarget, ProblemTime: ago(25 * time.Hour), ProblemCount: 300,
+		}, Working},
+		// No call ever got through, and events did.
+		{"a name that only had events, and its record is gone", Endpoint{
+			Target: theTarget, EventTime: ago(time.Hour), Problem: ProblemNoRecord, ProblemTime: ago(50 * time.Minute), ProblemCount: 10,
+		}, Broken},
+		{"a name whose record leads to another org's target, and events come all the same", Endpoint{
+			Target: theTarget, EventTime: ago(time.Minute), Problem: ProblemOtherTarget, ProblemTime: ago(50 * time.Minute), ProblemCount: 10,
+		}, Working},
+		{"none for a day after those", Endpoint{
+			Target: theTarget, EventTime: ago(24 * time.Hour), Problem: ProblemOtherTarget, ProblemTime: ago(25 * time.Hour), ProblemCount: 300,
+		}, Broken},
 	} {
 		if got := tc.e.State(now); got != tc.want {
 			t.Errorf("%s: state = %d, want %d", tc.name, got, tc.want)

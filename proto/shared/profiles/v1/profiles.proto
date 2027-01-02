@@ -24,11 +24,18 @@ service ProfilesService {
   // linked to a user returns that user's profile. If an id matches more than
   // one profile, the pug profile id is used first, then the linked anonymous
   // id, then the external_id.
+  // In the activity summary, last_seen is when the person was last there. Events
+  // that can come while they aren't, such as a push that arrives or a renewed
+  // subscription, are passive: they don't move it, and last_passive_event_time
+  // is the time of the last one.
   // Traffic tagged as a bot at ingest is excluded from the activity summary
   // unless include_bots is true.
   rpc Get(GetRequest) returns (GetResponse) {}
   // GetByExternalId returns a single user profile looked up by the external_id your
   // application assigned to its end user, rather than by pug's internal profile id.
+  // In the activity summary, last_seen leaves out passive events, which can come
+  // while the person isn't there, and last_passive_event_time is the time of the
+  // last one.
   // Traffic tagged as a bot at ingest is excluded from the activity summary
   // unless include_bots is true.
   rpc GetByExternalId(GetByExternalIdRequest) returns (GetByExternalIdResponse) {}
@@ -148,8 +155,8 @@ export message FilterGroup {
 // ProfileListSort names the column List orders by. ListRequest.sort_direction
 // picks the direction, descending unless set, and the person id breaks ties in
 // the same direction. A person with no value in the column comes last in both
-// directions: no activity, for first or last seen, a property that is unset or
-// empty, or no number in the events a measure reads.
+// directions: no event of the kind that a time is about, a property that is
+// unset or empty, or no number in the events a measure reads.
 export enum ProfileListSort {
   // Defaults to PROFILE_LIST_SORT_CREATE_TIME.
   PROFILE_LIST_SORT_UNSPECIFIED = 0;
@@ -163,7 +170,7 @@ export enum ProfileListSort {
   // history leaves the profile. A person's first event moves them out of the
   // people with no value.
   PROFILE_LIST_SORT_FIRST_SEEN = 2;
-  // ProfileActivitySummary.last_seen. It moves later with every event, and
+  // ProfileActivitySummary.last_seen. It moves later with every active event, and
   // earlier when an anonymous id is identified as another user and its history
   // leaves the profile.
   PROFILE_LIST_SORT_LAST_SEEN = 3;
@@ -186,6 +193,11 @@ export enum ProfileListSort {
   // ProfileEventSummary.value when the condition has a measure, and
   // ProfileEventSummary.count when it has none.
   PROFILE_LIST_SORT_EVENT = 8;
+  // ProfileActivitySummary.last_passive_event_time.
+  PROFILE_LIST_SORT_LAST_PASSIVE_EVENT = 9;
+  // The later of ProfileActivitySummary.last_seen and last_passive_event_time:
+  // the person's last event, active or passive.
+  PROFILE_LIST_SORT_LAST_EVENT = 10;
 }
 
 // ProfileListSortDirection is the direction of List's order. The person id
@@ -271,6 +283,10 @@ export message ProfileListEventCondition {
   common.v1.TimeRange time_range = 2 [(buf.validate.field).required = true];
   // Optional. Adds ProfileEventSummary.value.
   ProfileListEventMeasure measure = 3;
+  // Optional. Filters that the event has to pass beside its own, as in a chart's filter_groups. Only
+  // here can one go by where the event's session began or ended (PROPERTY_SOURCE_SESSION_ENTRY and
+  // PROPERTY_SOURCE_SESSION_EXIT). A server from before this field ignores it.
+  repeated common.v1.PropertyFilter property_filters = 4 [(buf.validate.field).repeated.max_items = 50];
 }
 
 // ProfileListFunnelCondition keeps the people that a funnel in insights counts at some of its
@@ -489,6 +505,11 @@ export message ListResponse {
   ProfileListFunnelCounts funnel_counts = 3;
   // The same for a path_condition.
   ProfileListPathCounts path_counts = 4;
+  // Whether anybody in the project has a passive event, listed here or not.
+  // Without one, PROFILE_LIST_SORT_LAST_EVENT is the same order as
+  // PROFILE_LIST_SORT_LAST_SEEN. Set only in the first message for a request
+  // with no page_token.
+  bool has_passive_events = 5;
 }
 
 // ProfileListFunnelCounts is what a funnel counts at the steps of ListRequest.funnel_condition, and
@@ -520,9 +541,12 @@ export message ProfileListPathCounts {
 
 export message ProfileActivitySummary {
   google.protobuf.Timestamp first_seen = 1;
+  // When the person was last there: the time of their last active event. Unset
+  // when they have none, even if they have passive events.
   google.protobuf.Timestamp last_seen = 2;
   int64 total_events = 3;
   int64 pageviews = 4;
+  // Sessions with an active event.
   int64 sessions = 5;
   string browser = 6;
   string browser_version = 7;
@@ -536,6 +560,10 @@ export message ProfileActivitySummary {
   // ingest ($bot): a crawler, not a user with one tagged event. Only ever true
   // on a read that set include_bots, since bot traffic is otherwise excluded.
   bool bot = 14;
+  // The time of the person's last passive event: one that can come while they
+  // aren't there, such as a push that arrives or a renewed subscription. Unset
+  // when they have none.
+  google.protobuf.Timestamp last_passive_event_time = 15;
 }
 
 // ProfileEventSummary is what a person did of ListRequest.event_condition.

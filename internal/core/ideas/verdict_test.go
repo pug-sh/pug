@@ -63,6 +63,38 @@ func TestVerdicts(t *testing.T) {
 	}
 }
 
+// Of a few people all can have done something by chance.
+func TestAFewAreNotAlmostEverybody(t *testing.T) {
+	people := func(did, others int) crowd {
+		return crowd{rates: everybody(1)}.with(did, 20, "", click(0), click(minute, 0)).with(others, 20, "", click(0), click(minute))
+	}
+	for _, tt := range []struct {
+		did, others int
+		want        ideasv1.Verdict
+	}{
+		{3, 0, ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE},
+		{36, 4, ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE},
+		{400, 4, ideasv1.Verdict_VERDICT_ALMOST_EVERYBODY},
+		{40, 0, ideasv1.Verdict_VERDICT_ALMOST_EVERYBODY},
+	} {
+		if got := lookAt(people(tt.did, tt.others), 1, today).everybody; got.verdict != tt.want {
+			t.Errorf("%d did it and %d didn't: %v, want %v", tt.did, tt.others, got.verdict, tt.want)
+		}
+	}
+
+	// The first who comes after an idea was written down did it.
+	c := movedOnes()
+	for {
+		if _, did := c.arrivals[len(c.arrivals)-1].deed(0); did {
+			break
+		}
+		c.arrivals = c.arrivals[:len(c.arrivals)-1]
+	}
+	if got := settle(nil, lookAt(c, 1, c.arrivals[len(c.arrivals)-1].at), today); got.GetVerdict() != ideasv1.Verdict_VERDICT_HOLDS_UP {
+		t.Errorf("once one more came, the idea is %v, want that it still holds up", got.GetVerdict())
+	}
+}
+
 // People who take lessons come back because of that. Which lesson it was means nothing.
 func lessons(n int) made {
 	return made{n: n, marks: []mark{{often: 0.04, lift: 1.6}, {often: 0.2, of: 1}}}
@@ -157,10 +189,107 @@ func TestTheLastThingOfADay(t *testing.T) {
 	}
 }
 
-// Keen people do more in the same time, so over the whole day those who did anything at all are a little ahead. With enough
-// people that is clear, and it still means nothing.
-func TestAnythingAtAllInABigProject(t *testing.T) {
-	c := keenOnes()
+// One in ten do it as they leave, keen or not, and also who went no further than the page they landed on. It means nothing.
+// Keen people take more steps, but nobody leaves twice.
+func TestLeavingIsDoneOnce(t *testing.T) {
+	c := crowd{rates: everybody(1)}
+	for _, of := range []struct{ people, steps, back int }{{3_000, 0, 10}, {2_000, 1, 20}, {2_000, 7, 60}} {
+		day := append([]step{page(0)}, taken(of.steps, of.steps)...)
+		c = c.with(9*of.people/10, of.back, "iOS", day...).with(of.people/10, of.back, "iOS", append(day, click(minute, 0))...)
+	}
+	if got := lookAtIdea(c, 0).everybody; got.verdict != ideasv1.Verdict_VERDICT_NO_DIFFERENCE {
+		t.Errorf("%v, want that it makes no difference, by %v", got.verdict, got.comparison)
+	}
+}
+
+// Most people go no further than the page they land on, and they come back least. So whoever did anything at all looks good
+// beside them, also over the whole day.
+func TestMostOnlyLand(t *testing.T) {
+	c := crowd{rates: everybody(1)}.with(6_000, 10, "iOS", page(0)).with(3_600, 30, "iOS", page(0), click(second), click(2*second)).
+		with(200, 30, "iOS", page(0), click(second, 0), click(2*second)).with(200, 30, "iOS", page(0), click(second), click(2*second, 0))
+	if got := lookAtIdea(c, 0).everybody; got.verdict != ideasv1.Verdict_VERDICT_ONLY_KEEN {
+		t.Errorf("verdict = %v, want that it only shows who is keen, by %v", got.verdict, got.comparison)
+	}
+}
+
+// A push comes while people are away, so none of their steps is a chance for it. Of those who leave early fewer come back, and
+// they have more of the day left in which it can come.
+func TestWhatComesByItself(t *testing.T) {
+	const (
+		holds = ideasv1.Verdict_VERDICT_HOLDS_UP
+		same  = ideasv1.Verdict_VERDICT_NO_DIFFERENCE
+		keen  = ideasv1.Verdict_VERDICT_ONLY_KEEN
+		hour  = 60 * minute
+	)
+	// Who took so many steps and came back so often, and after how long a push came to 1 in 10 of them.
+	away := []struct{ people, steps, back int }{{6_000, 1, 10}, {3_000, 4, 30}, {3_000, 12, 50}}
+	comeBack := func(after uint32, lift float64) crowd {
+		c := crowd{rates: everybody(1)}
+		for _, of := range away {
+			day := append([]step{page(0)}, taken(of.steps, of.steps)...)
+			pushed := append(day, click(uint32(of.steps)*second+after, 0).passive())
+			c = c.with(9*of.people/10, of.back, "iOS", day...).with(of.people/10, int(lift*float64(of.back)), "iOS", pushed...)
+		}
+		return c
+	}
+	// Some order right away, some when they look in again after three hours, and most not at all. Half of those who are still
+	// away after two hours get a reminder, and so many of these 2,000 order.
+	order := func(reminded int) crowd {
+		cart, reminder := []step{page(0), click(minute)}, click(minute+2*hour, 0).passive()
+		return crowd{rates: everybody(1)}.until(3*minute, 3_000, 100, "iOS", append(cart, click(2*minute))...).
+			until(20*hour, 1_800, 0, "iOS", cart...).until(3*hour+minute, 200, 100, "iOS", append(cart, click(3*hour))...).
+			until(20*hour, 2_000-reminded, 0, "iOS", append(cart, reminder)...).
+			until(3*hour+minute, reminded, 100, "iOS", append(cart, reminder, click(3*hour))...)
+	}
+	// One push among others. Half of them get a welcome, and whoever hasn't ordered after five hours gets the news.
+	news := click(5 * hour).ofKind().passive()
+	welcome := crowd{narrowed: []uint64{1}, rates: everybody(1)}
+	for _, hello := range [][]step{nil, {click(minute, 0).ofKind().passive()}} {
+		day := append(append([]step{page(0), click(second)}, hello...), click(2*minute))
+		welcome = welcome.until(3*minute, 300, 100, "iOS", day...).until(20*hour, 2_700, 0, "iOS", append(day, news)...)
+	}
+	// Some of those who stay get a reminder, and everybody else the news.
+	stays := []step{page(0), click(minute), click(11 * minute), click(22 * minute)}
+	reminders := crowd{narrowed: []uint64{1}, rates: everybody(1)}.with(4_000, 10, "iOS", page(0), click(minute), news).
+		with(2_000, 50, "iOS", append(stays, news)...).with(2_000, 50, "iOS", append(stays, click(5*hour, 0).ofKind().passive())...)
+	tests := []struct {
+		name      string
+		crowd     crowd
+		comesBack bool
+		want      []ideasv1.Verdict
+	}{
+		{"a push hours later means nothing", comeBack(5*hour, 1), true, []ideasv1.Verdict{same, keen}},
+		{"it brings them back", comeBack(5*hour, 1.5), true, []ideasv1.Verdict{holds}},
+		{"a reminder means nothing for an order", order(200), false, []ideasv1.Verdict{same, keen}},
+		{"it leads to one", order(320), false, []ideasv1.Verdict{holds}},
+		{"a welcome means nothing for an order", welcome, false, []ideasv1.Verdict{same}},
+		{"a reminder to those who stay means nothing", reminders, true, []ideasv1.Verdict{keen}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := look(tt.crowd, asked{tries: 1, comesBack: tt.comesBack, written: today}, today).everybody
+			if !slices.Contains(tt.want, got.verdict) {
+				t.Errorf("verdict = %v, want one of %v, by %v", got.verdict, tt.want, got.comparison)
+			}
+			if got.comparison.GetOthersSameKind() {
+				t.Errorf("the others are those who got another push: %v", got.comparison)
+			}
+		})
+	}
+}
+
+// What people mostly do late in a visit is done by those who stay. So over the whole day they are a little ahead, also beside
+// others who count for each step. With enough people that is clear, and it still means nothing.
+func TestWhatIsDoneLate(t *testing.T) {
+	c := crowd{rates: everybody(1)}
+	for _, of := range []struct{ steps, back int }{{3, 20}, {12, 60}} {
+		rest := 10_000
+		for i := 1; i < of.steps; i++ {
+			c = c.with(20*i, of.back, "iOS", taken(of.steps, i)...)
+			rest -= 20 * i
+		}
+		c = c.with(rest, of.back, "iOS", taken(of.steps, of.steps)...)
+	}
 	if day := c.compare(0, asActiveAllDay).sides(width(1), nil).signs(); !day.ahead || day.far {
 		t.Errorf("over the whole day they aren't clearly ahead by a little: %+v. These people prove nothing", day)
 	}
@@ -173,9 +302,16 @@ func TestTogether(t *testing.T) {
 	// each is so many hundreds who did it and as many others, with how many in 100 of either reached the outcome.
 	each := func(hundreds, did, others float64) cells {
 		part := func(share float64) side { return side{hundreds * share, hundreds * (100 - share)} }
-		return cells{of: []cell{{did: part(did), others: part(others), sure: enoughOthers}}, did: side{all, all}, others: side{all, all}}
+		one := cell{did: part(did), others: part(others), squares: part(others), people: part(others), sure: enoughOthers}
+		return cells{of: []cell{one}, did: side{all, all}, others: side{all, all}}
 	}
 	view := func(did, others float64) cells { return each(100, did, others) }
+	// The others are so many in 100 when each counts for every step, and once when each counts once.
+	apart := func(did, others, once float64) cells {
+		out := view(did, others)
+		out.of[0].people = view(did, once).of[0].people
+		return out
+	}
 	tests := []struct {
 		name  string
 		views []cells // at that moment, and over the whole day
@@ -191,6 +327,9 @@ func TestTogether(t *testing.T) {
 		{"only the moment does", []cells{view(42, 27), view(42, 41)}, signs{enough: true, ruledOut: true}},
 		{"the moment shows a small one, and the whole day isn't clear", []cells{view(42, 37), each(1, 42, 38)}, signs{enough: true}},
 		{"both show that they are behind", []cells{view(30, 41), view(30, 42)}, signs{enough: true, behind: true, ruledOut: true}},
+		{"they do, but not where each of the others counts once", []cells{view(30, 41), apart(30, 42, 31)}, signs{enough: true, ruledOut: true}},
+		{"they do, but only where each of the others counts once", []cells{view(30, 41), apart(30, 31, 42)}, signs{enough: true, ruledOut: true}},
+		{"only the whole day shows that", []cells{view(42, 41), view(30, 42)}, signs{enough: true, ruledOut: true}},
 		{"there is no whole day", []cells{view(42, 41)}, signs{enough: true, ruledOut: true}},
 	}
 	for _, tt := range tests {
@@ -336,7 +475,8 @@ func TestTakes(t *testing.T) {
 	// 10 in 100 of both reached it. The range is 0.0391 wide, and would have to be 0.025.
 	plenty := side{all * all, all * all}
 	one := func(did side) cells {
-		return cells{of: []cell{{did: side{100, 900}, others: side{1_000, 9_000}, sure: enoughOthers}}, did: did, others: plenty}
+		others := side{1_000, 9_000}
+		return cells{of: []cell{{did: side{100, 900}, others: others, squares: others, sure: enoughOthers}}, did: did, others: plenty}
 	}
 	tests := []struct {
 		name  string
@@ -369,7 +509,8 @@ func TestEveryIdeaCanGetAnAnswer(t *testing.T) {
 			for as, others := range map[activity]side{asActiveUntilThen: n.came, asManyOfItsKind: n.ofKind[0]} {
 				at := c.othersAt(0, as)
 				// Only an eighth of the others had been as active.
-				late := cells{of: []cell{{did: n.did[0], others: others.read(at).by(side{0.125, 0.125}), sure: enoughOthers}}, did: c.didAt(0), others: at}
+				few := others.read(at).by(side{0.125, 0.125})
+				late := cells{of: []cell{{did: n.did[0], others: few, squares: few, sure: enoughOthers}}, did: c.didAt(0), others: at}
 				if takes(z, late) == 0 {
 					t.Errorf("the idea number %d for something that %v of all reach never gets an answer beside others who are %v", tries, share, as)
 				}
@@ -808,6 +949,10 @@ func TestSettle(t *testing.T) {
 		{"they have decided, and say it again", same, true, holds, same, holds, same, later, earlier, false},
 		{"they have decided, and everybody has no say any more", same, true, holds, more, holds, same, old, oldEarlier, true},
 		{"they have decided, and those from before are out of sight", same, true, same, same, 0, same, later, oldEarlier, false},
+
+		{"almost everybody did it, and doesn't any more", everyone, false, holds, more, holds, holds, everybody, 0, true},
+		{"almost everybody did it, and too few do now", everyone, false, more, more, more, more, everybody, 0, true},
+		{"almost all who came since did it, and don't any more", everyone, true, holds, more, holds, holds, everybody, 0, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

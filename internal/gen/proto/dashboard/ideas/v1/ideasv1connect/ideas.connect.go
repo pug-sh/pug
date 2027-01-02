@@ -41,8 +41,20 @@ const (
 	IdeasServiceUpdateProcedure = "/dashboard.ideas.v1.IdeasService/Update"
 	// IdeasServiceDeleteProcedure is the fully-qualified name of the IdeasService's Delete RPC.
 	IdeasServiceDeleteProcedure = "/dashboard.ideas.v1.IdeasService/Delete"
+	// IdeasServiceListSearchesProcedure is the fully-qualified name of the IdeasService's ListSearches
+	// RPC.
+	IdeasServiceListSearchesProcedure = "/dashboard.ideas.v1.IdeasService/ListSearches"
+	// IdeasServiceGetProcedure is the fully-qualified name of the IdeasService's Get RPC.
+	IdeasServiceGetProcedure = "/dashboard.ideas.v1.IdeasService/Get"
 	// IdeasServiceTestProcedure is the fully-qualified name of the IdeasService's Test RPC.
 	IdeasServiceTestProcedure = "/dashboard.ideas.v1.IdeasService/Test"
+	// IdeasServiceStartTryProcedure is the fully-qualified name of the IdeasService's StartTry RPC.
+	IdeasServiceStartTryProcedure = "/dashboard.ideas.v1.IdeasService/StartTry"
+	// IdeasServiceStopTryProcedure is the fully-qualified name of the IdeasService's StopTry RPC.
+	IdeasServiceStopTryProcedure = "/dashboard.ideas.v1.IdeasService/StopTry"
+	// IdeasServiceListJourneysProcedure is the fully-qualified name of the IdeasService's ListJourneys
+	// RPC.
+	IdeasServiceListJourneysProcedure = "/dashboard.ideas.v1.IdeasService/ListJourneys"
 )
 
 // IdeasServiceClient is a client for the dashboard.ideas.v1.IdeasService service.
@@ -50,9 +62,9 @@ type IdeasServiceClient interface {
 	// List returns the project's ideas, newest first, each with its last test.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.Response[v1.ListResponse], error)
 	// Create writes an idea down, and doesn't test it. When the project has one with the same event and outcome, it
-	// returns that one. A deleted one comes back with its date and its last test, but without its name. It gets
-	// IDEA_LIMIT_REACHED in a project with 50 ideas, and IDEA_EVENT_INVALID for an event that can't be stored or is the
-	// outcome's too.
+	// returns that one. A deleted one comes back with its date and its last test, but without its name, and so does one
+	// that pug has tried by itself. It gets IDEA_LIMIT_REACHED in a project with 50 ideas, and IDEA_EVENT_INVALID for an
+	// event that can't be stored or is the outcome's too.
 	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error)
 	// Update renames an idea. What an idea says can't change, or one could bend it until it holds up.
 	Update(context.Context, *connect.Request[v1.UpdateRequest]) (*connect.Response[v1.UpdateResponse], error)
@@ -60,9 +72,32 @@ type IdeasServiceClient interface {
 	// still counts as tried: the more ideas a project has tried for an outcome, the more it takes for the next one to hold
 	// up. Pug knows it by a hash when somebody writes it down again.
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)
+	// ListSearches returns what pug tried by itself, without anybody writing it down: one search for coming back and one for
+	// each of the project's goals, each with everything it tried, also what it ruled out and what it can't say yet.
+	ListSearches(context.Context, *connect.Request[v1.ListSearchesRequest]) (*connect.Response[v1.ListSearchesResponse], error)
+	// Get returns one of the project's ideas, or something that pug tried, with everything that its test says.
+	Get(context.Context, *connect.Request[v1.GetRequest]) (*connect.Response[v1.GetResponse], error)
 	// Test tests an idea now and stores what it found. It can take most of a minute, and fails with the reasons of an
 	// insight query, such as QUERY_TOO_SLOW. The idea then keeps the test it had, and can be tested again.
 	Test(context.Context, *connect.Request[v1.TestRequest]) (*connect.Response[v1.TestResponse], error)
+	// StartTry notes that the project tries to get more people to do what an idea says, from now on, such as with a hint on the
+	// first page. Something that pug tried by itself becomes the project's own idea by that, as with Create, and it gets
+	// IDEA_LIMIT_REACHED like Create. While the idea is being tried already, nothing changes. Otherwise the try that runs for the
+	// same outcome ends, and replaced_try_id has to name it: when another one runs, StartTry gets ABORTED with IDEA_TRY_RUNNING. It
+	// counts who did it lately, so it can take most of a minute, and fails with the reasons of an insight query. When it fails,
+	// nothing has begun and nothing has ended.
+	StartTry(context.Context, *connect.Request[v1.StartTryRequest]) (*connect.Response[v1.StartTryResponse], error)
+	// StopTry ends a try of an idea. What it said so far stays with the idea. When that one has ended already, nothing changes, also
+	// when somebody has begun another one since.
+	StopTry(context.Context, *connect.Request[v1.StopTryRequest]) (*connect.Response[v1.StopTryResponse], error)
+	// ListJourneys returns a few people who got to an outcome, each with what they did on the way there, for a project that
+	// has too few people for a test. Whoever got there last comes first, so the team itself, a young project's first
+	// visitors, comes at the end. Those who did nothing worth telling come after everybody else. When the outcome is coming
+	// back, those who came back in the second week come before those who did on any other day after their first. It looks at
+	// the last 90 days and stores nothing. It names people, so it takes the right to read profiles as well, and it leaves
+	// out visitors without cookies, whom nobody is to single out. It fails with the reasons of an insight query, and with
+	// IDEA_EVENT_INVALID for an outcome with more than 8 KiB of filters.
+	ListJourneys(context.Context, *connect.Request[v1.ListJourneysRequest]) (*connect.Response[v1.ListJourneysResponse], error)
 }
 
 // NewIdeasServiceClient constructs a client for the dashboard.ideas.v1.IdeasService service. By
@@ -100,10 +135,40 @@ func NewIdeasServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(ideasServiceMethods.ByName("Delete")),
 			connect.WithClientOptions(opts...),
 		),
+		listSearches: connect.NewClient[v1.ListSearchesRequest, v1.ListSearchesResponse](
+			httpClient,
+			baseURL+IdeasServiceListSearchesProcedure,
+			connect.WithSchema(ideasServiceMethods.ByName("ListSearches")),
+			connect.WithClientOptions(opts...),
+		),
+		get: connect.NewClient[v1.GetRequest, v1.GetResponse](
+			httpClient,
+			baseURL+IdeasServiceGetProcedure,
+			connect.WithSchema(ideasServiceMethods.ByName("Get")),
+			connect.WithClientOptions(opts...),
+		),
 		test: connect.NewClient[v1.TestRequest, v1.TestResponse](
 			httpClient,
 			baseURL+IdeasServiceTestProcedure,
 			connect.WithSchema(ideasServiceMethods.ByName("Test")),
+			connect.WithClientOptions(opts...),
+		),
+		startTry: connect.NewClient[v1.StartTryRequest, v1.StartTryResponse](
+			httpClient,
+			baseURL+IdeasServiceStartTryProcedure,
+			connect.WithSchema(ideasServiceMethods.ByName("StartTry")),
+			connect.WithClientOptions(opts...),
+		),
+		stopTry: connect.NewClient[v1.StopTryRequest, v1.StopTryResponse](
+			httpClient,
+			baseURL+IdeasServiceStopTryProcedure,
+			connect.WithSchema(ideasServiceMethods.ByName("StopTry")),
+			connect.WithClientOptions(opts...),
+		),
+		listJourneys: connect.NewClient[v1.ListJourneysRequest, v1.ListJourneysResponse](
+			httpClient,
+			baseURL+IdeasServiceListJourneysProcedure,
+			connect.WithSchema(ideasServiceMethods.ByName("ListJourneys")),
 			connect.WithClientOptions(opts...),
 		),
 	}
@@ -111,11 +176,16 @@ func NewIdeasServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 
 // ideasServiceClient implements IdeasServiceClient.
 type ideasServiceClient struct {
-	list   *connect.Client[v1.ListRequest, v1.ListResponse]
-	create *connect.Client[v1.CreateRequest, v1.CreateResponse]
-	update *connect.Client[v1.UpdateRequest, v1.UpdateResponse]
-	delete *connect.Client[v1.DeleteRequest, v1.DeleteResponse]
-	test   *connect.Client[v1.TestRequest, v1.TestResponse]
+	list         *connect.Client[v1.ListRequest, v1.ListResponse]
+	create       *connect.Client[v1.CreateRequest, v1.CreateResponse]
+	update       *connect.Client[v1.UpdateRequest, v1.UpdateResponse]
+	delete       *connect.Client[v1.DeleteRequest, v1.DeleteResponse]
+	listSearches *connect.Client[v1.ListSearchesRequest, v1.ListSearchesResponse]
+	get          *connect.Client[v1.GetRequest, v1.GetResponse]
+	test         *connect.Client[v1.TestRequest, v1.TestResponse]
+	startTry     *connect.Client[v1.StartTryRequest, v1.StartTryResponse]
+	stopTry      *connect.Client[v1.StopTryRequest, v1.StopTryResponse]
+	listJourneys *connect.Client[v1.ListJourneysRequest, v1.ListJourneysResponse]
 }
 
 // List calls dashboard.ideas.v1.IdeasService.List.
@@ -138,9 +208,34 @@ func (c *ideasServiceClient) Delete(ctx context.Context, req *connect.Request[v1
 	return c.delete.CallUnary(ctx, req)
 }
 
+// ListSearches calls dashboard.ideas.v1.IdeasService.ListSearches.
+func (c *ideasServiceClient) ListSearches(ctx context.Context, req *connect.Request[v1.ListSearchesRequest]) (*connect.Response[v1.ListSearchesResponse], error) {
+	return c.listSearches.CallUnary(ctx, req)
+}
+
+// Get calls dashboard.ideas.v1.IdeasService.Get.
+func (c *ideasServiceClient) Get(ctx context.Context, req *connect.Request[v1.GetRequest]) (*connect.Response[v1.GetResponse], error) {
+	return c.get.CallUnary(ctx, req)
+}
+
 // Test calls dashboard.ideas.v1.IdeasService.Test.
 func (c *ideasServiceClient) Test(ctx context.Context, req *connect.Request[v1.TestRequest]) (*connect.Response[v1.TestResponse], error) {
 	return c.test.CallUnary(ctx, req)
+}
+
+// StartTry calls dashboard.ideas.v1.IdeasService.StartTry.
+func (c *ideasServiceClient) StartTry(ctx context.Context, req *connect.Request[v1.StartTryRequest]) (*connect.Response[v1.StartTryResponse], error) {
+	return c.startTry.CallUnary(ctx, req)
+}
+
+// StopTry calls dashboard.ideas.v1.IdeasService.StopTry.
+func (c *ideasServiceClient) StopTry(ctx context.Context, req *connect.Request[v1.StopTryRequest]) (*connect.Response[v1.StopTryResponse], error) {
+	return c.stopTry.CallUnary(ctx, req)
+}
+
+// ListJourneys calls dashboard.ideas.v1.IdeasService.ListJourneys.
+func (c *ideasServiceClient) ListJourneys(ctx context.Context, req *connect.Request[v1.ListJourneysRequest]) (*connect.Response[v1.ListJourneysResponse], error) {
+	return c.listJourneys.CallUnary(ctx, req)
 }
 
 // IdeasServiceHandler is an implementation of the dashboard.ideas.v1.IdeasService service.
@@ -148,9 +243,9 @@ type IdeasServiceHandler interface {
 	// List returns the project's ideas, newest first, each with its last test.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.Response[v1.ListResponse], error)
 	// Create writes an idea down, and doesn't test it. When the project has one with the same event and outcome, it
-	// returns that one. A deleted one comes back with its date and its last test, but without its name. It gets
-	// IDEA_LIMIT_REACHED in a project with 50 ideas, and IDEA_EVENT_INVALID for an event that can't be stored or is the
-	// outcome's too.
+	// returns that one. A deleted one comes back with its date and its last test, but without its name, and so does one
+	// that pug has tried by itself. It gets IDEA_LIMIT_REACHED in a project with 50 ideas, and IDEA_EVENT_INVALID for an
+	// event that can't be stored or is the outcome's too.
 	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error)
 	// Update renames an idea. What an idea says can't change, or one could bend it until it holds up.
 	Update(context.Context, *connect.Request[v1.UpdateRequest]) (*connect.Response[v1.UpdateResponse], error)
@@ -158,9 +253,32 @@ type IdeasServiceHandler interface {
 	// still counts as tried: the more ideas a project has tried for an outcome, the more it takes for the next one to hold
 	// up. Pug knows it by a hash when somebody writes it down again.
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)
+	// ListSearches returns what pug tried by itself, without anybody writing it down: one search for coming back and one for
+	// each of the project's goals, each with everything it tried, also what it ruled out and what it can't say yet.
+	ListSearches(context.Context, *connect.Request[v1.ListSearchesRequest]) (*connect.Response[v1.ListSearchesResponse], error)
+	// Get returns one of the project's ideas, or something that pug tried, with everything that its test says.
+	Get(context.Context, *connect.Request[v1.GetRequest]) (*connect.Response[v1.GetResponse], error)
 	// Test tests an idea now and stores what it found. It can take most of a minute, and fails with the reasons of an
 	// insight query, such as QUERY_TOO_SLOW. The idea then keeps the test it had, and can be tested again.
 	Test(context.Context, *connect.Request[v1.TestRequest]) (*connect.Response[v1.TestResponse], error)
+	// StartTry notes that the project tries to get more people to do what an idea says, from now on, such as with a hint on the
+	// first page. Something that pug tried by itself becomes the project's own idea by that, as with Create, and it gets
+	// IDEA_LIMIT_REACHED like Create. While the idea is being tried already, nothing changes. Otherwise the try that runs for the
+	// same outcome ends, and replaced_try_id has to name it: when another one runs, StartTry gets ABORTED with IDEA_TRY_RUNNING. It
+	// counts who did it lately, so it can take most of a minute, and fails with the reasons of an insight query. When it fails,
+	// nothing has begun and nothing has ended.
+	StartTry(context.Context, *connect.Request[v1.StartTryRequest]) (*connect.Response[v1.StartTryResponse], error)
+	// StopTry ends a try of an idea. What it said so far stays with the idea. When that one has ended already, nothing changes, also
+	// when somebody has begun another one since.
+	StopTry(context.Context, *connect.Request[v1.StopTryRequest]) (*connect.Response[v1.StopTryResponse], error)
+	// ListJourneys returns a few people who got to an outcome, each with what they did on the way there, for a project that
+	// has too few people for a test. Whoever got there last comes first, so the team itself, a young project's first
+	// visitors, comes at the end. Those who did nothing worth telling come after everybody else. When the outcome is coming
+	// back, those who came back in the second week come before those who did on any other day after their first. It looks at
+	// the last 90 days and stores nothing. It names people, so it takes the right to read profiles as well, and it leaves
+	// out visitors without cookies, whom nobody is to single out. It fails with the reasons of an insight query, and with
+	// IDEA_EVENT_INVALID for an outcome with more than 8 KiB of filters.
+	ListJourneys(context.Context, *connect.Request[v1.ListJourneysRequest]) (*connect.Response[v1.ListJourneysResponse], error)
 }
 
 // NewIdeasServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -194,10 +312,40 @@ func NewIdeasServiceHandler(svc IdeasServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(ideasServiceMethods.ByName("Delete")),
 		connect.WithHandlerOptions(opts...),
 	)
+	ideasServiceListSearchesHandler := connect.NewUnaryHandler(
+		IdeasServiceListSearchesProcedure,
+		svc.ListSearches,
+		connect.WithSchema(ideasServiceMethods.ByName("ListSearches")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ideasServiceGetHandler := connect.NewUnaryHandler(
+		IdeasServiceGetProcedure,
+		svc.Get,
+		connect.WithSchema(ideasServiceMethods.ByName("Get")),
+		connect.WithHandlerOptions(opts...),
+	)
 	ideasServiceTestHandler := connect.NewUnaryHandler(
 		IdeasServiceTestProcedure,
 		svc.Test,
 		connect.WithSchema(ideasServiceMethods.ByName("Test")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ideasServiceStartTryHandler := connect.NewUnaryHandler(
+		IdeasServiceStartTryProcedure,
+		svc.StartTry,
+		connect.WithSchema(ideasServiceMethods.ByName("StartTry")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ideasServiceStopTryHandler := connect.NewUnaryHandler(
+		IdeasServiceStopTryProcedure,
+		svc.StopTry,
+		connect.WithSchema(ideasServiceMethods.ByName("StopTry")),
+		connect.WithHandlerOptions(opts...),
+	)
+	ideasServiceListJourneysHandler := connect.NewUnaryHandler(
+		IdeasServiceListJourneysProcedure,
+		svc.ListJourneys,
+		connect.WithSchema(ideasServiceMethods.ByName("ListJourneys")),
 		connect.WithHandlerOptions(opts...),
 	)
 	return "/dashboard.ideas.v1.IdeasService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -210,8 +358,18 @@ func NewIdeasServiceHandler(svc IdeasServiceHandler, opts ...connect.HandlerOpti
 			ideasServiceUpdateHandler.ServeHTTP(w, r)
 		case IdeasServiceDeleteProcedure:
 			ideasServiceDeleteHandler.ServeHTTP(w, r)
+		case IdeasServiceListSearchesProcedure:
+			ideasServiceListSearchesHandler.ServeHTTP(w, r)
+		case IdeasServiceGetProcedure:
+			ideasServiceGetHandler.ServeHTTP(w, r)
 		case IdeasServiceTestProcedure:
 			ideasServiceTestHandler.ServeHTTP(w, r)
+		case IdeasServiceStartTryProcedure:
+			ideasServiceStartTryHandler.ServeHTTP(w, r)
+		case IdeasServiceStopTryProcedure:
+			ideasServiceStopTryHandler.ServeHTTP(w, r)
+		case IdeasServiceListJourneysProcedure:
+			ideasServiceListJourneysHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -237,6 +395,26 @@ func (UnimplementedIdeasServiceHandler) Delete(context.Context, *connect.Request
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dashboard.ideas.v1.IdeasService.Delete is not implemented"))
 }
 
+func (UnimplementedIdeasServiceHandler) ListSearches(context.Context, *connect.Request[v1.ListSearchesRequest]) (*connect.Response[v1.ListSearchesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dashboard.ideas.v1.IdeasService.ListSearches is not implemented"))
+}
+
+func (UnimplementedIdeasServiceHandler) Get(context.Context, *connect.Request[v1.GetRequest]) (*connect.Response[v1.GetResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dashboard.ideas.v1.IdeasService.Get is not implemented"))
+}
+
 func (UnimplementedIdeasServiceHandler) Test(context.Context, *connect.Request[v1.TestRequest]) (*connect.Response[v1.TestResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dashboard.ideas.v1.IdeasService.Test is not implemented"))
+}
+
+func (UnimplementedIdeasServiceHandler) StartTry(context.Context, *connect.Request[v1.StartTryRequest]) (*connect.Response[v1.StartTryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dashboard.ideas.v1.IdeasService.StartTry is not implemented"))
+}
+
+func (UnimplementedIdeasServiceHandler) StopTry(context.Context, *connect.Request[v1.StopTryRequest]) (*connect.Response[v1.StopTryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dashboard.ideas.v1.IdeasService.StopTry is not implemented"))
+}
+
+func (UnimplementedIdeasServiceHandler) ListJourneys(context.Context, *connect.Request[v1.ListJourneysRequest]) (*connect.Response[v1.ListJourneysResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dashboard.ideas.v1.IdeasService.ListJourneys is not implemented"))
 }

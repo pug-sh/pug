@@ -219,6 +219,37 @@ func TestAuthorizeRoleGated(t *testing.T) {
 			spec:   authzspec.ProjGated(authz.ResourceProfile, authz.ActionDelete),
 		},
 		{
+			name:   "member may do what takes two permissions they have",
+			ctx:    jwtProjectCtx(),
+			lookup: fakeRoleLookup{role: coreorgs.RoleMember},
+			req:    emptyReq(),
+			spec:   authzspec.ProjGatedByBoth(authz.ResourceIdea, authz.ActionRead, authz.ResourceProfile, authz.ActionDelete),
+		},
+		{
+			name:     "viewer is denied what takes a second permission they lack",
+			ctx:      jwtProjectCtx(),
+			lookup:   fakeRoleLookup{role: coreorgs.RoleViewer},
+			req:      emptyReq(),
+			spec:     authzspec.ProjGatedByBoth(authz.ResourceIdea, authz.ActionRead, authz.ResourceProfile, authz.ActionDelete),
+			wantCode: connect.CodePermissionDenied, wantReason: apperr.ReasonOrgRoleForbidden,
+		},
+		{
+			name:     "viewer is denied what takes a first permission they lack",
+			ctx:      jwtProjectCtx(),
+			lookup:   fakeRoleLookup{role: coreorgs.RoleViewer},
+			req:      emptyReq(),
+			spec:     authzspec.ProjGatedByBoth(authz.ResourceProfile, authz.ActionDelete, authz.ResourceIdea, authz.ActionRead),
+			wantCode: connect.CodePermissionDenied, wantReason: apperr.ReasonOrgRoleForbidden,
+		},
+		{
+			name:     "member's app on the first approval is refused a change that is the second permission",
+			ctx:      connectionCtx(false),
+			lookup:   fakeRoleLookup{role: coreorgs.RoleMember},
+			req:      emptyReq(),
+			spec:     authzspec.ProjGatedByBoth(authz.ResourceIdea, authz.ActionRead, authz.ResourceProfile, authz.ActionDelete),
+			wantCode: connect.CodePermissionDenied, wantReason: apperr.ReasonMCPApprovalOutdated,
+		},
+		{
 			name:     "non-member is denied (authzspec.OrgFromProject)",
 			ctx:      jwtProjectCtx(),
 			lookup:   fakeRoleLookup{err: coreorgs.ErrMemberNotFound},
@@ -433,6 +464,14 @@ func TestAuthzInterceptorRegistryEntriesEnforced(t *testing.T) {
 	}
 }
 
+// Journeys name people, so whoever lists them has to be allowed to read profiles, should a role ever not be.
+func TestJourneysTakeTheRightToReadProfiles(t *testing.T) {
+	spec := permissionRegistry["/dashboard.ideas.v1.IdeasService/ListJourneys"]
+	if resource, action, ok := spec.Also(); !ok || resource != authz.ResourceProfile || action != authz.ActionRead {
+		t.Errorf("beside ideas they take (%q, %q, %v), want to read profiles", resource, action, ok)
+	}
+}
+
 // TestRoleGatedAdminOnlyRPCs pins the admin-only control-plane RPCs: a member is
 // denied and an admin allowed. adminOnly is an INDEPENDENT oracle (separate from
 // the policy), so a (resource, action) drift that downgrades one of these to
@@ -551,11 +590,16 @@ func TestRoleGatedRPCsAreGated(t *testing.T) {
 		"/shared.profiles.v1.ProfilesService/Delete":                  true,
 		"/shared.profiles.v1.ProfilesService/DeleteDataSubject":       true,
 
-		"/dashboard.ideas.v1.IdeasService/List":   true,
-		"/dashboard.ideas.v1.IdeasService/Create": true,
-		"/dashboard.ideas.v1.IdeasService/Update": true,
-		"/dashboard.ideas.v1.IdeasService/Delete": true,
-		"/dashboard.ideas.v1.IdeasService/Test":   true,
+		"/dashboard.ideas.v1.IdeasService/List":         true,
+		"/dashboard.ideas.v1.IdeasService/Create":       true,
+		"/dashboard.ideas.v1.IdeasService/Update":       true,
+		"/dashboard.ideas.v1.IdeasService/Delete":       true,
+		"/dashboard.ideas.v1.IdeasService/Test":         true,
+		"/dashboard.ideas.v1.IdeasService/StartTry":     true,
+		"/dashboard.ideas.v1.IdeasService/StopTry":      true,
+		"/dashboard.ideas.v1.IdeasService/ListJourneys": true,
+		"/dashboard.ideas.v1.IdeasService/ListSearches": true,
+		"/dashboard.ideas.v1.IdeasService/Get":          true,
 
 		"/dashboard.endpoints.v1.EndpointsService/List":   true,
 		"/dashboard.endpoints.v1.EndpointsService/Create": true,

@@ -50,8 +50,6 @@ func hide(reason string) toolDisposition { return toolDisposition{reason: reason
 
 func (d toolDisposition) exposed() bool { return d.curated != "" }
 
-const noSavedEvents = "the app can't show a saved event yet, so nobody could see or undo what an assistant made"
-
 // toolPolicy is the single source of truth for the MCP tool surface: one row per
 // generated tool, either naming it or explaining why it is withheld. Naming and
 // exclusion used to live in two separate structures (a rename table plus per-
@@ -97,11 +95,11 @@ var toolPolicy = map[string]toolDisposition{
 	goalsv1mcp.GoalsService_DeleteTool.Name:  exposeWrite("delete_goal", "Remove a goal"),
 
 	// saved events
-	savedeventsv1mcp.SavedEventsService_ListTool.Name:    hide(noSavedEvents),
-	savedeventsv1mcp.SavedEventsService_PreviewTool.Name: hide(noSavedEvents),
-	savedeventsv1mcp.SavedEventsService_CreateTool.Name:  hide(noSavedEvents),
-	savedeventsv1mcp.SavedEventsService_UpdateTool.Name:  hide(noSavedEvents),
-	savedeventsv1mcp.SavedEventsService_DeleteTool.Name:  hide(noSavedEvents),
+	savedeventsv1mcp.SavedEventsService_ListTool.Name:    expose("list_saved_events", "List saved events"),
+	savedeventsv1mcp.SavedEventsService_PreviewTool.Name: expose("preview_saved_event", "Count a possible saved event"),
+	savedeventsv1mcp.SavedEventsService_CreateTool.Name:  exposeWrite("create_saved_event", "Create a saved event"),
+	savedeventsv1mcp.SavedEventsService_UpdateTool.Name:  exposeWrite("update_saved_event", "Change a saved event"),
+	savedeventsv1mcp.SavedEventsService_DeleteTool.Name:  exposeWrite("delete_saved_event", "Remove a saved event"),
 
 	// ideas
 	sharedideasv1mcp.IdeasService_ListTool.Name: expose("list_ideas", "List ideas"),

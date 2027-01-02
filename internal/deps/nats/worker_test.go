@@ -348,20 +348,33 @@ func TestHandleMessageRoutesPermanentErrorToDLQWithoutRetry(t *testing.T) {
 	}
 }
 
-// When the DLQ publish itself fails the message is still terminated — data is
-// lost (and counted as outcome=dropped) but the message must not loop forever.
+// When the DLQ publish itself fails the message is still terminated (and counted as
+// outcome=dropped), so that it can't loop forever. Only its own stream has it then, so
+// the log must say under which number.
 func TestHandleMessageTermsWhenDLQPublishFails(t *testing.T) {
-	m := &fakeMsg{subject: "s.sub", meta: &jetstream.MsgMetadata{NumDelivered: 3}}
-	js := &fakeJetStream{publishErr: errors.New("dlq stream down")}
-	w := newTestWorker(failProc, js)
+	for name, err := range map[string]error{"last try": errors.New("boom"), "permanent": NewPermanentError(errors.New("poison"))} {
+		t.Run(name, func(t *testing.T) {
+			var logs bytes.Buffer
+			before := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+			t.Cleanup(func() { slog.SetDefault(before) })
 
-	w.handleMessage(context.Background(), m)
+			m := &fakeMsg{subject: "s.sub", meta: &jetstream.MsgMetadata{NumDelivered: 3, Sequence: jetstream.SequencePair{Stream: 42}}}
+			js := &fakeJetStream{publishErr: errors.New("dlq stream down")}
+			w := newTestWorker(func(context.Context, jetstream.Msg) error { return err }, js)
 
-	if len(js.published) != 1 {
-		t.Fatalf("DLQ publish attempts = %d, want 1", len(js.published))
-	}
-	if m.termCalls != 1 {
-		t.Fatalf("termCalls = %d, want 1 (must still Term on DLQ-publish failure)", m.termCalls)
+			w.handleMessage(context.Background(), m)
+
+			if len(js.published) != 1 {
+				t.Fatalf("DLQ publish attempts = %d, want 1", len(js.published))
+			}
+			if m.termCalls != 1 {
+				t.Fatalf("termCalls = %d, want 1 (must still Term on DLQ-publish failure)", m.termCalls)
+			}
+			if n := strings.Count(logs.String(), "stream_sequence=42"); n != 3 {
+				t.Errorf("%d log lines name the message's number, want 3:\n%s", n, logs.String())
+			}
+		})
 	}
 }
 

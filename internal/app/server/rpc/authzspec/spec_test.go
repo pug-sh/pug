@@ -37,6 +37,22 @@ func TestGatedBuildersSetFullTriple(t *testing.T) {
 		if s.Resource() != authz.ResourceDashboard || s.Action() != authz.ActionDelete {
 			t.Errorf("triple = (%q, %q), want (dashboard, delete)", s.Resource(), s.Action())
 		}
+		if resource, action, ok := s.Also(); ok {
+			t.Errorf("ProjGated also takes (%q, %q), want one permission", resource, action)
+		}
+	})
+
+	t.Run("ProjGatedByBoth takes two permissions", func(t *testing.T) {
+		s := ProjGatedByBoth(authz.ResourceIdea, authz.ActionRead, authz.ResourceProfile, authz.ActionDelete, "note")
+		if !s.IsRoleGated() || s.OrgSource() != OrgFromProject || s.Note() != "note" {
+			t.Errorf("gated=%v src=%v note=%q, want role-gated by the project, with its note", s.IsRoleGated(), s.OrgSource(), s.Note())
+		}
+		if s.Resource() != authz.ResourceIdea || s.Action() != authz.ActionRead {
+			t.Errorf("the first is (%q, %q), want (idea, read)", s.Resource(), s.Action())
+		}
+		if resource, action, ok := s.Also(); !ok || resource != authz.ResourceProfile || action != authz.ActionDelete {
+			t.Errorf("the second is (%q, %q, %v), want (profile, delete)", resource, action, ok)
+		}
 	})
 }
 

@@ -35,7 +35,7 @@ func (r report) build(customerID string) (kind string, content []byte, err error
 		}
 	}
 	maps.Copy(properties, r.extra)
-	e, err := newEvent(eventID(kind, r.key), customerID, kind, r.at, properties)
+	e, err := newEvent(eventID(kind, r.key), customerID, sessionID(customerID, r.at), kind, r.at, properties)
 	if err != nil {
 		return "", nil, err
 	}
@@ -111,7 +111,7 @@ func (s *Service) send(ctx context.Context) (sent int, err error) {
 			marks.Kinds = append(marks.Kinds, row.Kind)
 			marks.Keys = append(marks.Keys, row.Key)
 		}
-		if err := s.publisher.Publish(ctx, s.projectID, events); err != nil { // which has logged it
+		if _, err := s.publisher.Publish(ctx, s.projectID, events); err != nil { // which has logged it
 			return sent, err
 		}
 		if err := s.writes.MarkSelfAnalyticsEventsSent(ctx, marks); err != nil {

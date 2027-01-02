@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"slices"
 	"sync/atomic"
@@ -109,6 +110,10 @@ func New(ctx context.Context) (*NATSClient, error) {
 	}
 
 	conn, err := nats.Connect(cfg.NATSUrl, opts...)
+	if _, ok := errors.AsType[*url.Error](err); ok {
+		// It quotes the address, and so the password.
+		return nil, errors.New("NATS_URL is not a valid address. Its user and password must be URL-encoded")
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to NATS: %w", err)
 	}
@@ -155,6 +160,16 @@ func (nc *NATSClient) ClusterName() string {
 		return ""
 	}
 	return nc.conn.ConnectedClusterName()
+}
+
+// Address returns the connected server's host and port, without the user, password or token
+// that its URL can hold, or "" with no connection.
+func (nc *NATSClient) Address() string {
+	u, err := url.Parse(nc.conn.ConnectedUrl())
+	if err != nil {
+		return ""
+	}
+	return u.Host
 }
 
 // Close closes the NATS connection

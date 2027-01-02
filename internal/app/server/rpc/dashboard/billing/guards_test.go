@@ -20,16 +20,25 @@ import (
 
 // Every handler would nil-panic on the first call; failing here names it.
 func TestNewServerRejectsANilService(t *testing.T) {
-	defer func() {
-		v := recover()
-		if v == nil {
-			t.Fatal("NewServer returned a server; every RPC on it would panic")
-		}
-		if msg, _ := v.(string); !strings.Contains(msg, "subscription service is nil") {
-			t.Errorf("panic = %v, want it to name the subscription service", v)
-		}
-	}()
-	NewServer(nil, meter.NewReader(nil), nil)
+	entitlements, err := entitlement.NewService(nil, nil, corebilling.Config{})
+	if err != nil {
+		t.Fatalf("new entitlement service: %v", err)
+	}
+	subscriptions, meters := subscription.NewService(nil, nil, nil, entitlements), meter.NewReader(nil)
+	for want, start := range map[string]func(){
+		"subscription service is nil": func() { NewServer(nil, meters, &fakeNames{}, nil) },
+		"meter reader is nil":         func() { NewServer(subscriptions, nil, &fakeNames{}, nil) },
+		"names are nil":               func() { NewServer(subscriptions, meters, nil, nil) },
+	} {
+		func() {
+			defer func() {
+				if msg, _ := recover().(string); !strings.Contains(msg, want) {
+					t.Errorf("panic = %q, want it to say that the %s: every RPC on that server would panic", msg, want)
+				}
+			}()
+			start()
+		}()
+	}
 }
 
 // The status read and the buy button must answer to one billing switch, so the
@@ -40,7 +49,7 @@ func TestNewServerReadsEntitlementsOffTheSubscriptionService(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new entitlement service: %v", err)
 	}
-	if got := NewServer(subscription.NewService(nil, nil, nil, entitlements), meter.NewReader(nil), nil).entitlements; got != entitlements {
+	if got := NewServer(subscription.NewService(nil, nil, nil, entitlements), meter.NewReader(nil), &fakeNames{}, nil).entitlements; got != entitlements {
 		t.Error("the handler holds an entitlement service the subscription service was not built over")
 	}
 }

@@ -44,9 +44,9 @@ option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/events/v1;c
 // kind; it does not restrict the wire format. SDKs SHOULD expose an API
 // that lets the caller attach extra custom_properties entries alongside
 // the typed ones, e.g. track("page_view", PageViewProperties{...}, {extra}).
-// The server never rejects an event for carrying additional keys, except
-// one starting with '$', which is reserved for auto-properties: the event
-// is dropped as invalid.
+// The server never rejects an event for carrying additional keys. It leaves
+// out one starting with '$', which is reserved for auto-properties, except
+// `$passive` (see the passive option).
 //
 // Naming conventions for new well-known events.
 //
@@ -153,4 +153,24 @@ export enum Platform {
 //   }
 extend google.protobuf.MessageOptions {
   repeated Platform platforms = 50002;
+}
+
+// passive is true for an event that can come while the person isn't there, such
+// as a push that arrives or a subscription that renews itself. The server keeps
+// it, but it doesn't say when somebody was last active.
+//
+// An event that nobody causes, but that only comes while the person is there,
+// isn't passive: scroll, ad_impression and app_crashed aren't.
+//
+// The sender of an event can say otherwise, whatever its kind, with the property
+// `$passive`: true or false, and SDKs send it in Event.auto_properties.
+//
+// Example:
+//   message NotificationReceivedProperties {
+//     option (common.events.v1.kind) = "notification_received";
+//     option (common.events.v1.passive) = true;
+//     // ...
+//   }
+extend google.protobuf.MessageOptions {
+  bool passive = 50003;
 }

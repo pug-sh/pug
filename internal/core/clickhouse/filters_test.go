@@ -390,6 +390,75 @@ func TestPropertyCondition_Unsupported(t *testing.T) {
 	}
 }
 
+// bySession is a filter on $pathname that goes by where an event's session began or ended.
+func bySession(source commonv1.PropertySource) *commonv1.PropertyFilter {
+	return commonv1.PropertyFilter_builder{
+		Property: proto.String("$pathname"),
+		Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
+		Value:    proto.String("/pricing"),
+		Source:   source.Enum(),
+	}.Build()
+}
+
+// Of one event alone, a filter by its session can't be told. What doesn't look the sessions up has to say so: the event's
+// own page would be another question, and nobody would notice.
+func TestConditionsOfAnEvent_RefuseItsSession(t *testing.T) {
+	for _, source := range []commonv1.PropertySource{
+		commonv1.PropertySource_PROPERTY_SOURCE_SESSION_ENTRY, commonv1.PropertySource_PROPERTY_SOURCE_SESSION_EXIT,
+	} {
+		f := bySession(source)
+		own := []*commonv1.EventFilter{commonv1.EventFilter_builder{Kind: proto.String("purchase"), Filters: []*commonv1.PropertyFilter{f}}.Build()}
+		for name, build := range map[string]func() (clickhouse.Condition, error){
+			"PropertyCondition":               func() (clickhouse.Condition, error) { return clickhouse.PropertyCondition(f, "proj1") },
+			"PropertyConditionAliased":        func() (clickhouse.Condition, error) { return clickhouse.PropertyConditionAliased(f, "proj1", "e") },
+			"EventCondition":                  func() (clickhouse.Condition, error) { return clickhouse.EventCondition(own, "proj1") },
+			"EventConditionAliased":           func() (clickhouse.Condition, error) { return clickhouse.EventConditionAliased(own, "proj1", "e") },
+			"ProfilePropertyCondition":        func() (clickhouse.Condition, error) { return clickhouse.ProfilePropertyCondition(f) },
+			"AutoPropertyConditionForMap":     func() (clickhouse.Condition, error) { return clickhouse.AutoPropertyConditionForMap(f, "m") },
+			"AutoPropertyConditionForColumns": func() (clickhouse.Condition, error) { return clickhouse.AutoPropertyConditionForColumns(f, "c", "") },
+		} {
+			t.Run(name+"/"+source.String(), func(t *testing.T) {
+				if cond, err := build(); err == nil {
+					t.Errorf("got the condition %s, want an error", cond.SQL())
+				}
+			})
+		}
+	}
+}
+
+func TestNeverBoth(t *testing.T) {
+	const (
+		auto    = commonv1.PropertySource_PROPERTY_SOURCE_AUTO
+		profile = commonv1.PropertySource_PROPERTY_SOURCE_PROFILE
+		entry   = commonv1.PropertySource_PROPERTY_SOURCE_SESSION_ENTRY
+		exit    = commonv1.PropertySource_PROPERTY_SOURCE_SESSION_EXIT
+	)
+	onPage := func(path string, source commonv1.PropertySource) *commonv1.PropertyFilter {
+		f := bySession(source)
+		f.SetValue(path)
+		return f
+	}
+	for _, tc := range []struct {
+		name string
+		f, g *commonv1.PropertyFilter
+		want bool
+	}{
+		{"two pages of one event", onPage("/pricing", auto), onPage("/docs", auto), true},
+		{"one page", onPage("/pricing", auto), onPage("/pricing", auto), false},
+		{"of an event and of a person", onPage("/pricing", auto), onPage("/docs", profile), false},
+		// A session that began on one page goes on to the other.
+		{"of an event and of its session's first page", onPage("/pricing", auto), onPage("/docs", entry), false},
+		{"of its session's last page and of an event", onPage("/pricing", exit), onPage("/docs", auto), false},
+		{"of its session's two ends", onPage("/pricing", entry), onPage("/docs", exit), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := clickhouse.NeverBoth(tc.f, tc.g); got != tc.want {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestPropertyCondition_ProfileSource_Equals(t *testing.T) {
 	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("plan"),

@@ -2,7 +2,7 @@ package endpoints
 
 import "time"
 
-// News is what people have yet to hear from pug about a proxy, "" for nothing.
+// News is what people have yet to hear from pug about an endpoint, "" for nothing.
 type News string
 
 const (
@@ -11,27 +11,30 @@ const (
 	NewsWorksAgain News = "works_again" // after they heard that it had stopped
 )
 
-// What people last heard about a proxy, by email or in Settings. It is "" before the first time.
+// What people last heard about an endpoint, by email or in Settings. It is "" before the first time.
 const (
 	toldWorks   = "works"
 	toldStopped = "stopped"
 )
 
 const (
-	// usedWithin is how long before a proxy stopped somebody has to have used it for its end to be news. It outlasts a
+	// usedWithin is how long before an endpoint stopped somebody has to have used it for its end to be news. It outlasts a
 	// weekend, on which a site for work has no visitors.
 	usedWithin = 7 * 24 * time.Hour
-	// stopsApart keeps a proxy that comes and goes from sending emails all day.
+	// stopsApart keeps an endpoint that comes and goes from sending emails all day.
 	stopsApart = 24 * time.Hour
 )
 
-// News goes by the proxy as it is now and by what people last heard. So what couldn't be sent stays news, and what is over
+// News goes by the endpoint as it is now and by what people last heard. So what couldn't be sent stays news, and what is over
 // before anybody heard of it never becomes any. While only some may have heard it, all of them are told again, or told what has
-// become of the proxy since.
+// become of the endpoint since. What only pug can do anything about is no news.
 func (e Endpoint) News(now time.Time) News {
 	switch e.State(now) {
-	case Waiting:
+	case Waiting, Securing:
 	case Broken:
+		if e.Problem.ours() {
+			return ""
+		}
 		if e.Told == toldStopped && e.Telling {
 			return NewsStopped
 		}
@@ -52,8 +55,8 @@ func (e Endpoint) News(now time.Time) News {
 	return ""
 }
 
-// unused is how long nobody had used a proxy when its calls began to fail. If events went on after that, it is how long nobody
-// has used it until now.
+// unused is how long nobody had used an endpoint when its checks began to fail. If events went on after that, it is how long
+// nobody has used it until now.
 func (e Endpoint) unused(now time.Time) time.Duration {
 	until := e.ProblemTime
 	if e.EventTime.After(until) {

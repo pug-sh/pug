@@ -19,7 +19,7 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
-// newAndLostReq asks who was new and who was lost among those who did kind in the five weeks from Sunday, 1 March 2026.
+// newAndLostReq asks who was new and who was lost among those who did kind in the five weeks from Monday, 2 March 2026.
 func newAndLostReq(kind string) *insightsv1.QueryRequest {
 	return insightsv1.QueryRequest_builder{
 		Spec: insightsv1.InsightQuerySpec_builder{
@@ -28,7 +28,7 @@ func newAndLostReq(kind string) *insightsv1.QueryRequest {
 				Event: commonv1.EventFilter_builder{Kind: proto.String(kind)}.Build(),
 			}.Build()},
 		}.Build(),
-		TimeRange:   statsRange(utc(3, 1, 0, 0), utc(4, 5, 0, 0)),
+		TimeRange:   statsRange(utc(3, 2, 0, 0), utc(4, 6, 0, 0)),
 		Granularity: insightsv1.Granularity_GRANULARITY_WEEK.Enum(),
 		Timezone:    proto.String("UTC"),
 	}.Build()
@@ -134,10 +134,10 @@ func TestIntegration_NewAndLost(t *testing.T) {
 		opened("eve", noon(3, 30)),
 		opened("fay", noon(3, 28), noon(3, 31)),
 	)
-	const shopWeeks = "1 Mar: 1 new, 0 back, 1 stayed, 1 lost\n" +
-		"8 Mar: 0 new, 1 back, 1 stayed, 1 lost\n" +
-		"15 Mar: 0 new, 0 back, 0 stayed, 2 lost\n" +
-		"22 Mar: 1 new, 1 back, 0 stayed, 0 lost\n"
+	const shopWeeks = "2 Mar: 1 new, 0 back, 1 stayed, 1 lost\n" +
+		"9 Mar: 0 new, 1 back, 1 stayed, 1 lost\n" +
+		"16 Mar: 0 new, 0 back, 0 stayed, 2 lost\n" +
+		"23 Mar: 1 new, 1 back, 0 stayed, 0 lost\n"
 	const shopSince = "\nsince 14 Jan 2026 12:00"
 
 	// Each case is a project of its own.
@@ -149,24 +149,24 @@ func TestIntegration_NewAndLost(t *testing.T) {
 		want   string
 	}{
 		// ann didn't come yet in the last week, and may still.
-		{"who is new, back, stayed and lost", shop, nil, noon(4, 1), shopWeeks + "29 Mar: 1 new, 0 back, 1 stayed" + shopSince},
-		{"a week that is over in a millisecond", shop, nil, utc(4, 5, 0, 0).Add(-time.Millisecond), shopWeeks + "29 Mar: 1 new, 0 back, 1 stayed" + shopSince},
-		{"a week that is just over", shop, nil, utc(4, 5, 0, 0), shopWeeks + "29 Mar: 1 new, 0 back, 1 stayed, 1 lost" + shopSince},
-		{"an end after now", shop, []ask{from(utc(3, 22, 0, 0), utc(5, 1, 0, 0))}, noon(4, 1),
-			"22 Mar: 1 new, 1 back, 0 stayed, 0 lost\n29 Mar: 1 new, 0 back, 1 stayed" + shopSince},
+		{"who is new, back, stayed and lost", shop, nil, noon(4, 1), shopWeeks + "30 Mar: 1 new, 0 back, 1 stayed" + shopSince},
+		{"a week that is over in a millisecond", shop, nil, utc(4, 6, 0, 0).Add(-time.Millisecond), shopWeeks + "30 Mar: 1 new, 0 back, 1 stayed" + shopSince},
+		{"a week that is just over", shop, nil, utc(4, 6, 0, 0), shopWeeks + "30 Mar: 1 new, 0 back, 1 stayed, 1 lost" + shopSince},
+		{"an end after now", shop, []ask{from(utc(3, 23, 0, 0), utc(5, 1, 0, 0))}, noon(4, 1),
+			"23 Mar: 1 new, 1 back, 0 stayed, 0 lost\n30 Mar: 1 new, 0 back, 1 stayed" + shopSince},
 		{"dates to come", shop, []ask{from(utc(4, 6, 0, 0), utc(4, 20, 0, 0))}, noon(4, 1), ""},
 		// ann is new two days before the range begins, and gus the day after it ends.
 		{"dates in the middle of a week", slices.Concat(shop, opened("gus", noon(3, 19))), []ask{from(noon(3, 5), noon(3, 18))}, noon(4, 1),
-			"1 Mar: 1 new, 0 back, 1 stayed, 1 lost\n8 Mar: 0 new, 1 back, 1 stayed, 1 lost\n15 Mar: 1 new, 0 back, 0 stayed, 2 lost" + shopSince},
+			"2 Mar: 1 new, 0 back, 1 stayed, 1 lost\n9 Mar: 0 new, 1 back, 1 stayed, 1 lost\n16 Mar: 1 new, 0 back, 0 stayed, 2 lost" + shopSince},
 
 		{"weeks without anybody", opened("ann", noon(3, 3)), nil, noon(4, 1),
-			"1 Mar: 1 new, 0 back, 0 stayed, 0 lost\n8 Mar: 0 new, 0 back, 0 stayed, 1 lost\n15 Mar: 0 new, 0 back, 0 stayed, 0 lost\n" +
-				"22 Mar: 0 new, 0 back, 0 stayed, 0 lost\n29 Mar: 0 new, 0 back, 0 stayed\nsince 3 Mar 2026 12:00"},
-		{"nobody at all", nil, []ask{from(utc(3, 1, 0, 0), utc(3, 15, 0, 0))}, noon(4, 1),
-			"1 Mar: 0 new, 0 back, 0 stayed, 0 lost\n8 Mar: 0 new, 0 back, 0 stayed, 0 lost"},
+			"2 Mar: 1 new, 0 back, 0 stayed, 0 lost\n9 Mar: 0 new, 0 back, 0 stayed, 1 lost\n16 Mar: 0 new, 0 back, 0 stayed, 0 lost\n" +
+				"23 Mar: 0 new, 0 back, 0 stayed, 0 lost\n30 Mar: 0 new, 0 back, 0 stayed\nsince 3 Mar 2026 12:00"},
+		{"nobody at all", nil, []ask{from(utc(3, 2, 0, 0), utc(3, 16, 0, 0))}, noon(4, 1),
+			"2 Mar: 0 new, 0 back, 0 stayed, 0 lost\n9 Mar: 0 new, 0 back, 0 stayed, 0 lost"},
 		{"the first and the last moment of a week", slices.Concat(
-			opened("ann", utc(3, 8, 0, 0)), opened("bob", utc(3, 15, 0, 0).Add(-time.Millisecond)), opened("cat", utc(3, 15, 0, 0))),
-			[]ask{from(utc(3, 8, 0, 0), utc(3, 15, 0, 0))}, noon(4, 1), "8 Mar: 2 new, 0 back, 0 stayed, 0 lost\nsince 8 Mar 2026 00:00"},
+			opened("ann", utc(3, 9, 0, 0)), opened("bob", utc(3, 16, 0, 0).Add(-time.Millisecond)), opened("cat", utc(3, 16, 0, 0))),
+			[]ask{from(utc(3, 9, 0, 0), utc(3, 16, 0, 0))}, noon(4, 1), "9 Mar: 2 new, 0 back, 0 stayed, 0 lost\nsince 9 Mar 2026 00:00"},
 
 		{"by day", slices.Concat(opened("ann", noon(3, 1), noon(3, 2), noon(3, 4)), opened("bob", noon(3, 3), noon(3, 4))),
 			[]ask{by(day), from(utc(3, 1, 0, 0), utc(3, 5, 0, 0))}, noon(3, 4),
@@ -175,10 +175,10 @@ func TestIntegration_NewAndLost(t *testing.T) {
 			opened("ann", noon(1, 1).AddDate(0, 0, -1), noon(1, 31), noon(3, 1)), opened("bob", noon(1, 1).AddDate(0, 0, -40), noon(1, 1), noon(2, 28))),
 			[]ask{by(month), from(utc(1, 1, 0, 0).AddDate(0, 0, -5), noon(3, 2))}, noon(3, 2),
 			"1 Dec: 1 new, 0 back, 0 stayed, 1 lost\n1 Jan: 0 new, 1 back, 1 stayed, 0 lost\n1 Feb: 0 new, 0 back, 1 stayed, 1 lost\n1 Mar: 0 new, 1 back, 0 stayed\nsince 22 Nov 2025 12:00"},
-		// Saturday, 19:00 in London is Sunday in Kolkata.
-		{"weeks in Kolkata", opened("ann", utc(3, 7, 19, 0), utc(3, 14, 18, 0)),
-			[]ask{in("Asia/Kolkata"), from(time.Date(2026, 3, 1, 0, 0, 0, 0, kolkata), time.Date(2026, 3, 22, 0, 0, 0, 0, kolkata))}, noon(4, 1),
-			"1 Mar: 0 new, 0 back, 0 stayed, 0 lost\n8 Mar: 1 new, 0 back, 0 stayed, 0 lost\n15 Mar: 0 new, 0 back, 0 stayed, 1 lost\nsince 8 Mar 2026 00:30"},
+		// Sunday, 19:00 in London is Monday in Kolkata.
+		{"weeks in Kolkata", opened("ann", utc(3, 8, 19, 0), utc(3, 15, 18, 0)),
+			[]ask{in("Asia/Kolkata"), from(time.Date(2026, 3, 2, 0, 0, 0, 0, kolkata), time.Date(2026, 3, 23, 0, 0, 0, 0, kolkata))}, noon(4, 1),
+			"2 Mar: 0 new, 0 back, 0 stayed, 0 lost\n9 Mar: 1 new, 0 back, 0 stayed, 0 lost\n16 Mar: 0 new, 0 back, 0 stayed, 1 lost\nsince 9 Mar 2026 00:30"},
 		{"days in New York, whose 8 March has 23 hours", opened("ann",
 			time.Date(2026, 3, 7, 23, 30, 0, 0, newYork), time.Date(2026, 3, 8, 23, 30, 0, 0, newYork), time.Date(2026, 3, 9, 0, 30, 0, 0, newYork)),
 			[]ask{by(day), in("America/New_York"), from(time.Date(2026, 3, 7, 0, 0, 0, 0, newYork), time.Date(2026, 3, 10, 0, 0, 0, 0, newYork))}, noon(4, 1),
@@ -186,46 +186,46 @@ func TestIntegration_NewAndLost(t *testing.T) {
 
 		// ann read before she ever opened.
 		{"one event", slices.Concat([]action{{kind: "read", user: "ann", at: noon(2, 10)}}, opened("ann", noon(3, 10))),
-			[]ask{from(utc(3, 1, 0, 0), utc(3, 15, 0, 0))}, noon(4, 1),
-			"1 Mar: 0 new, 0 back, 0 stayed, 0 lost\n8 Mar: 1 new, 0 back, 0 stayed, 0 lost\nsince 10 Mar 2026 12:00"},
+			[]ask{from(utc(3, 2, 0, 0), utc(3, 16, 0, 0))}, noon(4, 1),
+			"2 Mar: 0 new, 0 back, 0 stayed, 0 lost\n9 Mar: 1 new, 0 back, 0 stayed, 0 lost\nsince 10 Mar 2026 12:00"},
 		{"any event", slices.Concat([]action{{kind: "read", user: "ann", at: noon(2, 10)}}, opened("ann", noon(3, 10))),
-			[]ask{anyEvent, from(utc(3, 1, 0, 0), utc(3, 15, 0, 0))}, noon(4, 1),
-			"1 Mar: 0 new, 0 back, 0 stayed, 0 lost\n8 Mar: 0 new, 1 back, 0 stayed, 0 lost\nsince 10 Feb 2026 12:00"},
+			[]ask{anyEvent, from(utc(3, 2, 0, 0), utc(3, 16, 0, 0))}, noon(4, 1),
+			"2 Mar: 0 new, 0 back, 0 stayed, 0 lost\n9 Mar: 0 new, 1 back, 0 stayed, 0 lost\nsince 10 Feb 2026 12:00"},
 		// ann first pays by card in the second week, and bob did so before the first.
 		{"the event's filter is part of it", slices.Concat(
 			with(opened("ann", noon(3, 3)), "paid_by", "cash"), with(opened("ann", noon(3, 10)), "paid_by", "card"),
 			with(opened("bob", noon(2, 3)), "paid_by", "card"), with(opened("bob", noon(3, 3)), "paid_by", "cash"), with(opened("bob", noon(3, 10)), "paid_by", "card")),
-			[]ask{paidBy("card"), from(utc(3, 1, 0, 0), utc(3, 15, 0, 0))}, noon(4, 1),
-			"1 Mar: 0 new, 0 back, 0 stayed, 0 lost\n8 Mar: 1 new, 1 back, 0 stayed, 0 lost\nsince 3 Feb 2026 12:00"},
+			[]ask{paidBy("card"), from(utc(3, 2, 0, 0), utc(3, 16, 0, 0))}, noon(4, 1),
+			"2 Mar: 0 new, 0 back, 0 stayed, 0 lost\n9 Mar: 1 new, 1 back, 0 stayed, 0 lost\nsince 3 Feb 2026 12:00"},
 		{"any event with a filter", slices.Concat(
 			with(opened("ann", noon(3, 3)), "paid_by", "cash"), with([]action{{kind: "order", user: "ann", at: noon(3, 10)}}, "paid_by", "card"),
 			with([]action{{kind: "order", user: "bob", at: noon(2, 3)}}, "paid_by", "card"), with(opened("bob", noon(3, 10)), "paid_by", "card")),
-			[]ask{anyEvent, paidBy("card"), from(utc(3, 1, 0, 0), utc(3, 15, 0, 0))}, noon(4, 1),
-			"1 Mar: 0 new, 0 back, 0 stayed, 0 lost\n8 Mar: 1 new, 1 back, 0 stayed, 0 lost\nsince 3 Feb 2026 12:00"},
+			[]ask{anyEvent, paidBy("card"), from(utc(3, 2, 0, 0), utc(3, 16, 0, 0))}, noon(4, 1),
+			"2 Mar: 0 new, 0 back, 0 stayed, 0 lost\n9 Mar: 1 new, 1 back, 0 stayed, 0 lost\nsince 3 Feb 2026 12:00"},
 		// ann first came from India, two weeks before she came from the US. bob did both in one week.
 		{"the report's filter makes nobody new", slices.Concat(
 			with(opened("ann", noon(3, 3)), "$country", "IN"), with(opened("ann", noon(3, 17), noon(3, 24)), "$country", "US"),
 			with(opened("bob", noon(3, 16)), "$country", "IN"), with(opened("bob", noon(3, 18)), "$country", "US")),
-			[]ask{fromUS, from(utc(3, 1, 0, 0), utc(3, 29, 0, 0))}, noon(4, 1),
-			"1 Mar: 0 new, 0 back, 0 stayed, 0 lost\n8 Mar: 0 new, 0 back, 0 stayed, 0 lost\n15 Mar: 1 new, 1 back, 0 stayed, 0 lost\n22 Mar: 0 new, 0 back, 1 stayed, 1 lost\nsince 3 Mar 2026 12:00"},
+			[]ask{fromUS, from(utc(3, 2, 0, 0), utc(3, 30, 0, 0))}, noon(4, 1),
+			"2 Mar: 0 new, 0 back, 0 stayed, 0 lost\n9 Mar: 0 new, 0 back, 0 stayed, 0 lost\n16 Mar: 1 new, 1 back, 0 stayed, 0 lost\n23 Mar: 0 new, 0 back, 1 stayed, 1 lost\nsince 3 Mar 2026 12:00"},
 		{"the report's filter, with any event", slices.Concat(
 			with([]action{{kind: "read", user: "ann", at: noon(2, 3)}}, "$country", "IN"), with(opened("ann", noon(3, 3)), "$country", "US"),
 			with(opened("bob", noon(3, 3)), "$country", "US"), with(opened("cat", noon(3, 3)), "$country", "IN")),
-			[]ask{anyEvent, fromUS, from(utc(3, 1, 0, 0), utc(3, 8, 0, 0))}, noon(4, 1), "1 Mar: 1 new, 1 back, 0 stayed, 0 lost\nsince 3 Feb 2026 12:00"},
+			[]ask{anyEvent, fromUS, from(utc(3, 2, 0, 0), utc(3, 9, 0, 0))}, noon(4, 1), "2 Mar: 1 new, 1 back, 0 stayed, 0 lost\nsince 3 Feb 2026 12:00"},
 
 		// ann's phone was once taken for a robot.
 		{"without bots", slices.Concat(with(opened("ann", noon(2, 3)), "$bot", "true"), opened("ann", noon(3, 3)), with(opened("crawler", noon(3, 3)), "$bot", "true")),
-			[]ask{from(utc(3, 1, 0, 0), utc(3, 8, 0, 0))}, noon(4, 1), "1 Mar: 1 new, 0 back, 0 stayed, 0 lost\nsince 3 Mar 2026 12:00"},
+			[]ask{from(utc(3, 2, 0, 0), utc(3, 9, 0, 0))}, noon(4, 1), "2 Mar: 1 new, 0 back, 0 stayed, 0 lost\nsince 3 Mar 2026 12:00"},
 		{"any event without bots", slices.Concat(with(opened("ann", noon(2, 3)), "$bot", "true"), opened("ann", noon(3, 3)), with(opened("crawler", noon(3, 3)), "$bot", "true")),
-			[]ask{anyEvent, from(utc(3, 1, 0, 0), utc(3, 8, 0, 0))}, noon(4, 1), "1 Mar: 1 new, 0 back, 0 stayed, 0 lost\nsince 3 Mar 2026 12:00"},
+			[]ask{anyEvent, from(utc(3, 2, 0, 0), utc(3, 9, 0, 0))}, noon(4, 1), "2 Mar: 1 new, 0 back, 0 stayed, 0 lost\nsince 3 Mar 2026 12:00"},
 		{"with bots", slices.Concat(with(opened("ann", noon(2, 3)), "$bot", "true"), opened("ann", noon(3, 3)), with(opened("crawler", noon(3, 3)), "$bot", "true")),
-			[]ask{withBots, from(utc(3, 1, 0, 0), utc(3, 8, 0, 0))}, noon(4, 1), "1 Mar: 1 new, 1 back, 0 stayed, 0 lost\nsince 3 Feb 2026 12:00"},
+			[]ask{withBots, from(utc(3, 2, 0, 0), utc(3, 9, 0, 0))}, noon(4, 1), "2 Mar: 1 new, 1 back, 0 stayed, 0 lost\nsince 3 Feb 2026 12:00"},
 		{"any event with bots", slices.Concat(with(opened("ann", noon(2, 3)), "$bot", "true"), opened("ann", noon(3, 3)), with(opened("crawler", noon(3, 3)), "$bot", "true")),
-			[]ask{anyEvent, withBots, from(utc(3, 1, 0, 0), utc(3, 8, 0, 0))}, noon(4, 1), "1 Mar: 1 new, 1 back, 0 stayed, 0 lost\nsince 3 Feb 2026 12:00"},
+			[]ask{anyEvent, withBots, from(utc(3, 2, 0, 0), utc(3, 9, 0, 0))}, noon(4, 1), "2 Mar: 1 new, 1 back, 0 stayed, 0 lost\nsince 3 Feb 2026 12:00"},
 		{"never cookieless visitors", slices.Concat(opened("cookieless-1", noon(2, 25), noon(3, 3)), opened("ann", noon(3, 3))),
-			[]ask{from(utc(3, 1, 0, 0), utc(3, 8, 0, 0))}, noon(4, 1), "1 Mar: 1 new, 0 back, 0 stayed, 0 lost\nsince 3 Mar 2026 12:00"},
+			[]ask{from(utc(3, 2, 0, 0), utc(3, 9, 0, 0))}, noon(4, 1), "2 Mar: 1 new, 0 back, 0 stayed, 0 lost\nsince 3 Mar 2026 12:00"},
 		{"any event, never cookieless visitors", slices.Concat(opened("cookieless-1", noon(2, 25), noon(3, 3)), opened("ann", noon(3, 3))),
-			[]ask{anyEvent, from(utc(3, 1, 0, 0), utc(3, 8, 0, 0))}, noon(4, 1), "1 Mar: 1 new, 0 back, 0 stayed, 0 lost\nsince 3 Mar 2026 12:00"},
+			[]ask{anyEvent, from(utc(3, 2, 0, 0), utc(3, 9, 0, 0))}, noon(4, 1), "2 Mar: 1 new, 0 back, 0 stayed, 0 lost\nsince 3 Mar 2026 12:00"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if len(c.events) > 0 {
@@ -280,13 +280,13 @@ func TestIntegration_NewAndLostOnSeveralDevices(t *testing.T) {
 
 	e, withNulls := insights.NewExecutor(ch.Conn), insights.NewExecutor(nullsConn{ch.Conn})
 	for _, c := range []struct{ project, want string }{
-		{strangers, "1 Mar: 1 new, 0 back, 0 stayed, 0 lost\n8 Mar: 1 new, 0 back, 0 stayed, 1 lost\n15 Mar: 2 new, 0 back, 0 stayed, 1 lost"},
-		{known, "1 Mar: 1 new, 0 back, 0 stayed, 0 lost\n8 Mar: 0 new, 0 back, 1 stayed, 0 lost\n15 Mar: 0 new, 1 back, 1 stayed, 0 lost"},
+		{strangers, "2 Mar: 1 new, 0 back, 0 stayed, 0 lost\n9 Mar: 1 new, 0 back, 0 stayed, 1 lost\n16 Mar: 2 new, 0 back, 0 stayed, 1 lost"},
+		{known, "2 Mar: 1 new, 0 back, 0 stayed, 0 lost\n9 Mar: 0 new, 0 back, 1 stayed, 0 lost\n16 Mar: 0 new, 1 back, 1 stayed, 0 lost"},
 	} {
 		// The first time ever of any event comes from another table.
 		for _, kind := range []string{"open", ""} {
 			req := newAndLostReq(kind)
-			req.SetTimeRange(statsRange(utc(3, 1, 0, 0), utc(3, 22, 0, 0)))
+			req.SetTimeRange(statsRange(utc(3, 2, 0, 0), utc(3, 23, 0, 0)))
 			want := c.want + "\nsince 5 Jan 2026 12:00"
 			if got := newAndLost(t, e, c.project, req, utc(4, 1, 12, 0)); got != want {
 				t.Errorf("%s, event %q: got\n%s\nwant\n%s", c.project, kind, got, want)
@@ -359,13 +359,13 @@ func TestIntegration_NewAndLostReadsTheNewestCopy(t *testing.T) {
 	}{
 		{"the event's filter", func(s *insightsv1.InsightQuerySpec) {
 			s.GetEvents()[0].GetEvent().SetFilters([]*commonv1.PropertyFilter{equals("paid_by", "card")})
-		}, "1 Mar: 1 new, 0 back, 0 stayed, 0 lost\n8 Mar: 0 new, 0 back, 0 stayed, 1 lost\n15 Mar: 1 new, 0 back, 0 stayed, 0 lost\nsince 3 Mar 2026 12:00"},
+		}, "2 Mar: 1 new, 0 back, 0 stayed, 0 lost\n9 Mar: 0 new, 0 back, 0 stayed, 1 lost\n16 Mar: 1 new, 0 back, 0 stayed, 0 lost\nsince 3 Mar 2026 12:00"},
 		{"the report's filter", func(s *insightsv1.InsightQuerySpec) { s.SetFilterGroups([]*insightsv1.FilterGroup{countryIsUS()}) },
-			"1 Mar: 1 new, 0 back, 0 stayed, 0 lost\n8 Mar: 0 new, 0 back, 0 stayed, 1 lost\n15 Mar: 0 new, 1 back, 0 stayed, 0 lost\nsince 10 Feb 2026 12:00"},
+			"2 Mar: 1 new, 0 back, 0 stayed, 0 lost\n9 Mar: 0 new, 0 back, 0 stayed, 1 lost\n16 Mar: 0 new, 1 back, 0 stayed, 0 lost\nsince 10 Feb 2026 12:00"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			req := newAndLostReq("open")
-			req.SetTimeRange(statsRange(utc(3, 1, 0, 0), utc(3, 22, 0, 0)))
+			req.SetTimeRange(statsRange(utc(3, 2, 0, 0), utc(3, 23, 0, 0)))
 			c.ask(req.GetSpec())
 			if got := newAndLost(t, e, "acme", req, utc(4, 1, 12, 0)); got != c.want {
 				t.Errorf("got\n%s\nwant\n%s", got, c.want)
@@ -467,7 +467,7 @@ func TestIntegration_NewAndLostMatchesACount(t *testing.T) {
 					y, m, d := at.In(loc).Date()
 					date := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 					if c.by == week {
-						return date.AddDate(0, 0, -int(date.Weekday()))
+						return date.AddDate(0, 0, -(int(date.Weekday())+6)%7)
 					}
 					if c.by == month {
 						return date.AddDate(0, 0, 1-d)

@@ -25,7 +25,7 @@ const (
 	// ahead is by how much those who did it have to be ahead, of the others' share: less isn't worth a goal.
 	ahead = 0.1
 	// wellAhead is what a no rules out. In between are ideas that need more people. It is also how far ahead over the whole
-	// day contradicts such a no, since keen people do more in the same time, and so nearly everything is a little ahead then.
+	// day contradicts such a no, since what people mostly do late in a visit is a little ahead then, whatever it is.
 	wellAhead = 0.25
 	// nearlyAll is a part so big that what is left of the people is nobody to compare with, and that makes something a
 	// step on the way to an outcome.
@@ -45,23 +45,30 @@ const (
 type asked struct {
 	idea      int  // its bit
 	tries     int  // how many ideas there were for the outcome when it was written down, itself included
-	again     bool // it has been tested before
+	again     bool // it has been tested before, or pug tries it by itself, as it does every week
 	comesBack bool // the outcome is coming back, so people can be compared over the whole day too
 	ofItsKind bool // the others are those who did something else of its kind, which look finds out
+	byItself  bool // it comes while people are away, which look finds out too
 	written   time.Time
 }
 
 // then and allDay are the comparisons at the moment when somebody did it and over their whole day.
 func (q asked) then() activity {
-	if q.ofItsKind {
+	switch {
+	case q.ofItsKind:
 		return asManyOfItsKind
+	case q.byItself:
+		return asLongAway
 	}
 	return asActiveUntilThen
 }
 
 func (q asked) allDay() activity {
-	if q.ofItsKind {
+	switch {
+	case q.ofItsKind:
 		return itsKindAllDay
+	case q.byItself:
+		return onceAllDay
 	}
 	return asActiveAllDay
 }
@@ -86,6 +93,24 @@ type found struct {
 type finding struct {
 	verdict    ideasv1.Verdict
 	comparison *ideasv1.Comparison
+	views      []cells // what it goes by
+	did        float64 // how many did it
+	enough     bool    // who did it, and others like them, for the views to say anything
+	pace       pace
+	tries      int
+}
+
+// takes is how many have to do it until a range of so many standard errors to either side is narrow enough for an answer. It is
+// 0 while too few reached the outcome to say, and when no number is enough.
+func (f finding) takes(z float64) float64 {
+	switch {
+	case !f.pace.tells():
+		return 0
+	case f.enough:
+		return f.did * takes(z, f.views...)
+	}
+	n := max(1, f.did)
+	return n * takes(z, f.pace.likely(n, mostWhoDid(f.tries)))
 }
 
 // look tests an idea on a crowd that came until then.
@@ -94,7 +119,8 @@ func look(c crowd, q asked, until time.Time) found {
 	if first := slices.IndexFunc(c.arrivals, func(a arrival) bool { _, did := a.deed(q.idea); return did }); first >= 0 {
 		c = c.between(midnight(c.arrivals[first].at, 0), until)
 	}
-	q.ofItsKind = c.leavesOthers(q.idea)
+	q.byItself = c.comesByItself(q.idea)
+	q.ofItsKind = !q.byItself && c.leavesOthers(q.idea) // whoever presses a button is keen, but not whoever gets a push
 	z := q.width()
 	sight := c.compare(q.idea, howeverActive)
 	p := c.pace(sight.sides(z, nil).did, until)
@@ -162,7 +188,7 @@ func (c crowd) find(q asked, p pace) finding {
 	verdict := ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE
 	switch {
 	case !s.enough:
-		if atFirstSight.did > nearlyAll*(atFirstSight.did+atFirstSight.rest) {
+		if atFirstSight.almostAllDid(z) {
 			verdict = ideasv1.Verdict_VERDICT_ALMOST_EVERYBODY
 		}
 	case s.behind:
@@ -179,17 +205,11 @@ func (c crowd) find(q asked, p pace) finding {
 	case s.ruledOut:
 		verdict = ideasv1.Verdict_VERDICT_NO_DIFFERENCE
 	}
-	if verdict == ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE && p.came.whole(p.rates).reached >= fewestReached {
-		n := atFirstSight.did
-		next := wider * width(q.tries) // the answer will come from a later test
-		switch {
-		case s.ahead && poorest > 0: // it only lacks people in a third
-			n *= fewestInPart / poorest
-		case s.enough:
-			n *= takes(next, views...)
-		default: // too few for a range
-			n = max(1, n)
-			n *= takes(next, p.likely(n, mostWhoDid(q.tries)))
+	f := finding{verdict: verdict, comparison: out, views: views, did: atFirstSight.did, enough: s.enough, pace: p, tries: q.tries}
+	if verdict == ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE && p.tells() {
+		n := f.takes(wider * width(q.tries)) // the answer will come from a later test
+		if s.ahead && poorest > 0 {          // it only lacks people in a third
+			n = f.did * (fewestInPart / poorest)
 		}
 		if needed := roundUp(n); needed > out.GetDidCount() {
 			out.SetNeededCount(needed)
@@ -198,7 +218,13 @@ func (c crowd) find(q asked, p pace) finding {
 			}
 		}
 	}
-	return finding{verdict: verdict, comparison: out}
+	return f
+}
+
+// almostAllDid is that clearly more than nearlyAll did it. Of a few people all can have by chance.
+func (s sides) almostAllDid(z float64) bool {
+	n := s.did + s.rest
+	return s.did-nearlyAll*n > z*math.Sqrt(nearlyAll*(1-nearlyAll)*n)
 }
 
 // signs are what a range says.
@@ -236,7 +262,8 @@ func (s signs) saysNo() bool { return s.ruledOut && !s.ahead }
 // ahead or behind, those who did it have to be so in both, and one is enough for a no. Only a no of the moment doesn't stand
 // while they are a quarter ahead over the whole day: whoever does something as they leave looks worse than the others at
 // that moment, and whoever leaves because of it looks better than those whose day was as short. Once that lead is clear, more
-// people won't tell the two apart.
+// people won't tell the two apart. And to be behind, they have to be so over the whole day also where each of the others
+// counts once: nobody leaves twice, so beside others who count for every step, what people do as they leave looks bad.
 func together(views []cells, z float64, in func(group int) bool) signs {
 	moment := views[0].sides(z, in).signs()
 	if len(views) == 1 {
@@ -247,7 +274,7 @@ func together(views []cells, z float64, in func(group int) bool) signs {
 	return signs{
 		enough:   moment.enough && day.enough,
 		ahead:    moment.ahead && day.ahead,
-		behind:   moment.behind && day.behind,
+		behind:   moment.behind && day.behind && views[1].onceEach().sides(z, in).signs().behind,
 		ruledOut: !doubted && (moment.saysNo() || day.saysNo()),
 		torn:     doubted && day.ahead,
 	}
@@ -374,13 +401,16 @@ func (c crowd) pace(did float64, until time.Time) pace {
 	return p
 }
 
+// tells is whether enough people reached the outcome to say how many an answer takes.
+func (p pace) tells() bool { return p.came.whole(p.rates).reached >= fewestReached }
+
 // likely is what n who did an idea and the others would say if they reached the outcome as often as everybody. At most so
 // many are read of those who did it and reached it, and as many of those who didn't.
 func (p pace) likely(n, most float64) cells {
-	share, _ := p.came.share(p.rates)
+	share, _ := p.came.share(side{1, 1}, p.rates)
 	did := side{n * share, n * (1 - share)}
 	return cells{
-		of:     []cell{{did: side{min(most, did.reached), min(most, did.not)}, others: p.came, sure: enoughOthers}},
+		of:     []cell{{did: side{min(most, did.reached), min(most, did.not)}, others: p.came, squares: p.came, sure: enoughOthers}},
 		did:    side{all * most / did.reached, all * most / did.not},
 		others: p.rates,
 	}
@@ -459,6 +489,8 @@ func settle(before *ideasv1.IdeaTest, f found, at time.Time) *ideasv1.IdeaTest {
 	was := before.GetVerdict()
 	out := ideasv1.IdeaTest_builder{TestTime: timestamppb.New(at), UsualStep: &f.usualStep}.Build()
 	heldUp := before.GetHeldUp()
+	// That almost everybody did it says nothing of what it does. Once that isn't so any more, it's all open again.
+	open := was == ideasv1.Verdict_VERDICT_ALMOST_EVERYBODY
 	switch {
 	case answers(was, f.later.verdict):
 		// Nobody can have looked at them before, so from now on only they count.
@@ -466,7 +498,7 @@ func settle(before *ideasv1.IdeaTest, f found, at time.Time) *ideasv1.IdeaTest {
 		out.SetEarlierComparison(cmp.Or(f.earlier.comparison, before.GetEarlierComparison(), ideasv1.Comparison_builder{DidCount: proto.Int64(0)}.Build()))
 		heldUp = heldUp || !answered(was) && f.earlier.verdict == ideasv1.Verdict_VERDICT_HOLDS_UP
 		out.SetVerdict(stopped(heldUp, f.later.verdict))
-	case !before.HasEarlierComparison() && (answers(was, f.everybody.verdict) || !answered(was)):
+	case open || !before.HasEarlierComparison() && (answers(was, f.everybody.verdict) || !answered(was)):
 		out.SetComparison(f.everybody.comparison)
 		out.SetVerdict(stopped(heldUp, f.everybody.verdict))
 	default:

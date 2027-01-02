@@ -9,6 +9,7 @@ package ideasv1
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	v1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	v11 "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -100,6 +101,59 @@ func (x Verdict) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
+// What came of a try.
+type TryResult int32
+
+const (
+	TryResult_TRY_RESULT_UNSPECIFIED TryResult = 0
+	// More people do it, and those who do reach the outcome more often than others like them. A try in which no more people do it
+	// doesn't end that way, since nobody was brought to it.
+	TryResult_TRY_RESULT_WORKS TryResult = 1
+	// Those who do it don't reach the outcome more often than others like them, and pug has said so for two weeks.
+	TryResult_TRY_RESULT_DID_NOT_HELP TryResult = 2
+	// Pug can't tell, and more people won't help: for two weeks it has said VERDICT_CANNOT_TELL, or VERDICT_ALMOST_EVERYBODY,
+	// which leaves nobody to compare with. Or a year is over.
+	TryResult_TRY_RESULT_CANNOT_TELL TryResult = 3
+)
+
+// Enum value maps for TryResult.
+var (
+	TryResult_name = map[int32]string{
+		0: "TRY_RESULT_UNSPECIFIED",
+		1: "TRY_RESULT_WORKS",
+		2: "TRY_RESULT_DID_NOT_HELP",
+		3: "TRY_RESULT_CANNOT_TELL",
+	}
+	TryResult_value = map[string]int32{
+		"TRY_RESULT_UNSPECIFIED":  0,
+		"TRY_RESULT_WORKS":        1,
+		"TRY_RESULT_DID_NOT_HELP": 2,
+		"TRY_RESULT_CANNOT_TELL":  3,
+	}
+)
+
+func (x TryResult) Enum() *TryResult {
+	p := new(TryResult)
+	*p = x
+	return p
+}
+
+func (x TryResult) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (TryResult) Descriptor() protoreflect.EnumDescriptor {
+	return file_dashboard_ideas_v1_ideas_proto_enumTypes[1].Descriptor()
+}
+
+func (TryResult) Type() protoreflect.EnumType {
+	return &file_dashboard_ideas_v1_ideas_proto_enumTypes[1]
+}
+
+func (x TryResult) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
 type ListRequest struct {
 	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -147,6 +201,9 @@ type ListResponse struct {
 	state                      protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Ideas           *[]*Idea               `protobuf:"bytes,1,rep,name=ideas"`
 	xxx_hidden_NightlyTestTime *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=nightly_test_time,json=nightlyTestTime"`
+	xxx_hidden_SupportsTries   bool                   `protobuf:"varint,3,opt,name=supports_tries,json=supportsTries"`
+	XXX_raceDetectHookData     protoimpl.RaceDetectHookData
+	XXX_presence               [1]uint32
 	unknownFields              protoimpl.UnknownFields
 	sizeCache                  protoimpl.SizeCache
 }
@@ -192,12 +249,24 @@ func (x *ListResponse) GetNightlyTestTime() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *ListResponse) GetSupportsTries() bool {
+	if x != nil {
+		return x.xxx_hidden_SupportsTries
+	}
+	return false
+}
+
 func (x *ListResponse) SetIdeas(v []*Idea) {
 	x.xxx_hidden_Ideas = &v
 }
 
 func (x *ListResponse) SetNightlyTestTime(v *timestamppb.Timestamp) {
 	x.xxx_hidden_NightlyTestTime = v
+}
+
+func (x *ListResponse) SetSupportsTries(v bool) {
+	x.xxx_hidden_SupportsTries = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
 }
 
 func (x *ListResponse) HasNightlyTestTime() bool {
@@ -207,8 +276,20 @@ func (x *ListResponse) HasNightlyTestTime() bool {
 	return x.xxx_hidden_NightlyTestTime != nil
 }
 
+func (x *ListResponse) HasSupportsTries() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
 func (x *ListResponse) ClearNightlyTestTime() {
 	x.xxx_hidden_NightlyTestTime = nil
+}
+
+func (x *ListResponse) ClearSupportsTries() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_SupportsTries = false
 }
 
 type ListResponse_builder struct {
@@ -220,6 +301,9 @@ type ListResponse_builder struct {
 	// count, so this is unset or days old when nobody runs the job, and also when every run fails. Ideas are then tested only
 	// when somebody asks.
 	NightlyTestTime *timestamppb.Timestamp
+	// Whether this server knows StartTry and StopTry. An older one leaves it out, and the app then shows no button for them. It says
+	// nothing about what the caller may do.
+	SupportsTries *bool
 }
 
 func (b0 ListResponse_builder) Build() *ListResponse {
@@ -228,6 +312,10 @@ func (b0 ListResponse_builder) Build() *ListResponse {
 	_, _ = b, x
 	x.xxx_hidden_Ideas = &b.Ideas
 	x.xxx_hidden_NightlyTestTime = b.NightlyTestTime
+	if b.SupportsTries != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_SupportsTries = *b.SupportsTries
+	}
 	return m0
 }
 
@@ -841,26 +929,1817 @@ func (b0 TestResponse_builder) Build() *TestResponse {
 	return m0
 }
 
-// An idea says that people who do something reach an outcome more often than others like them.
-type Idea struct {
+type StartTryRequest struct {
 	state                    protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Id            *string                `protobuf:"bytes,1,opt,name=id"`
-	xxx_hidden_DisplayName   *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName"`
-	xxx_hidden_Event         *v1.EventFilter        `protobuf:"bytes,3,opt,name=event"`
-	xxx_hidden_Outcome       *Outcome               `protobuf:"bytes,4,opt,name=outcome"`
-	xxx_hidden_CreateTime    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=create_time,json=createTime"`
-	xxx_hidden_GoalId        *string                `protobuf:"bytes,6,opt,name=goal_id,json=goalId"`
-	xxx_hidden_OutcomeGoalId *string                `protobuf:"bytes,7,opt,name=outcome_goal_id,json=outcomeGoalId"`
-	xxx_hidden_Test          *IdeaTest              `protobuf:"bytes,8,opt,name=test"`
+	xxx_hidden_ReplacedTryId *string                `protobuf:"bytes,2,opt,name=replaced_try_id,json=replacedTryId"`
 	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
 	XXX_presence             [1]uint32
 	unknownFields            protoimpl.UnknownFields
 	sizeCache                protoimpl.SizeCache
 }
 
+func (x *StartTryRequest) Reset() {
+	*x = StartTryRequest{}
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartTryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartTryRequest) ProtoMessage() {}
+
+func (x *StartTryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *StartTryRequest) GetId() string {
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *StartTryRequest) GetReplacedTryId() string {
+	if x != nil {
+		if x.xxx_hidden_ReplacedTryId != nil {
+			return *x.xxx_hidden_ReplacedTryId
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *StartTryRequest) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *StartTryRequest) SetReplacedTryId(v string) {
+	x.xxx_hidden_ReplacedTryId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *StartTryRequest) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *StartTryRequest) HasReplacedTryId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *StartTryRequest) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *StartTryRequest) ClearReplacedTryId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ReplacedTryId = nil
+}
+
+type StartTryRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id *string
+	// The Try.id of what the caller has seen running for the same outcome with another idea, which ends with this. Empty when
+	// nothing was. When it has ended by now and nothing else runs, the new one begins all the same.
+	ReplacedTryId *string
+}
+
+func (b0 StartTryRequest_builder) Build() *StartTryRequest {
+	m0 := &StartTryRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.ReplacedTryId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_ReplacedTryId = b.ReplacedTryId
+	}
+	return m0
+}
+
+type StartTryResponse struct {
+	state           protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Idea *Idea                  `protobuf:"bytes,1,opt,name=idea"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *StartTryResponse) Reset() {
+	*x = StartTryResponse{}
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartTryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartTryResponse) ProtoMessage() {}
+
+func (x *StartTryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *StartTryResponse) GetIdea() *Idea {
+	if x != nil {
+		return x.xxx_hidden_Idea
+	}
+	return nil
+}
+
+func (x *StartTryResponse) SetIdea(v *Idea) {
+	x.xxx_hidden_Idea = v
+}
+
+func (x *StartTryResponse) HasIdea() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Idea != nil
+}
+
+func (x *StartTryResponse) ClearIdea() {
+	x.xxx_hidden_Idea = nil
+}
+
+type StartTryResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The idea with its new try.
+	Idea *Idea
+}
+
+func (b0 StartTryResponse_builder) Build() *StartTryResponse {
+	m0 := &StartTryResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Idea = b.Idea
+	return m0
+}
+
+type StopTryRequest struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_TryId       *string                `protobuf:"bytes,2,opt,name=try_id,json=tryId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *StopTryRequest) Reset() {
+	*x = StopTryRequest{}
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StopTryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StopTryRequest) ProtoMessage() {}
+
+func (x *StopTryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *StopTryRequest) GetId() string {
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *StopTryRequest) GetTryId() string {
+	if x != nil {
+		if x.xxx_hidden_TryId != nil {
+			return *x.xxx_hidden_TryId
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *StopTryRequest) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *StopTryRequest) SetTryId(v string) {
+	x.xxx_hidden_TryId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *StopTryRequest) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *StopTryRequest) HasTryId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *StopTryRequest) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *StopTryRequest) ClearTryId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_TryId = nil
+}
+
+type StopTryRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id *string
+	// The try to end: its Try.id.
+	TryId *string
+}
+
+func (b0 StopTryRequest_builder) Build() *StopTryRequest {
+	m0 := &StopTryRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.TryId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_TryId = b.TryId
+	}
+	return m0
+}
+
+type StopTryResponse struct {
+	state           protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Idea *Idea                  `protobuf:"bytes,1,opt,name=idea"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *StopTryResponse) Reset() {
+	*x = StopTryResponse{}
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StopTryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StopTryResponse) ProtoMessage() {}
+
+func (x *StopTryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *StopTryResponse) GetIdea() *Idea {
+	if x != nil {
+		return x.xxx_hidden_Idea
+	}
+	return nil
+}
+
+func (x *StopTryResponse) SetIdea(v *Idea) {
+	x.xxx_hidden_Idea = v
+}
+
+func (x *StopTryResponse) HasIdea() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Idea != nil
+}
+
+func (x *StopTryResponse) ClearIdea() {
+	x.xxx_hidden_Idea = nil
+}
+
+type StopTryResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The idea with all its tries.
+	Idea *Idea
+}
+
+func (b0 StopTryResponse_builder) Build() *StopTryResponse {
+	m0 := &StopTryResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Idea = b.Idea
+	return m0
+}
+
+type ListSearchesRequest struct {
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSearchesRequest) Reset() {
+	*x = ListSearchesRequest{}
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSearchesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSearchesRequest) ProtoMessage() {}
+
+func (x *ListSearchesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+type ListSearchesRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 ListSearchesRequest_builder) Build() *ListSearchesRequest {
+	m0 := &ListSearchesRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
+}
+
+type ListSearchesResponse struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Searches    *[]*Search             `protobuf:"bytes,1,rep,name=searches"`
+	xxx_hidden_Searching   bool                   `protobuf:"varint,2,opt,name=searching"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *ListSearchesResponse) Reset() {
+	*x = ListSearchesResponse{}
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSearchesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSearchesResponse) ProtoMessage() {}
+
+func (x *ListSearchesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *ListSearchesResponse) GetSearches() []*Search {
+	if x != nil {
+		if x.xxx_hidden_Searches != nil {
+			return *x.xxx_hidden_Searches
+		}
+	}
+	return nil
+}
+
+func (x *ListSearchesResponse) GetSearching() bool {
+	if x != nil {
+		return x.xxx_hidden_Searching
+	}
+	return false
+}
+
+func (x *ListSearchesResponse) SetSearches(v []*Search) {
+	x.xxx_hidden_Searches = &v
+}
+
+func (x *ListSearchesResponse) SetSearching(v bool) {
+	x.xxx_hidden_Searching = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *ListSearchesResponse) HasSearching() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ListSearchesResponse) ClearSearching() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Searching = false
+}
+
+type ListSearchesResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Coming back first, then the goals in the order they were added. An outcome that hasn't had its first search yet, such as
+	// a goal that somebody set a minute ago, has none.
+	Searches []*Search
+	// Whether pug looks by itself here: the nightly job has searched, or had nothing to search, within the last two days. An
+	// outcome without a search then has its first one in the next hours.
+	Searching *bool
+}
+
+func (b0 ListSearchesResponse_builder) Build() *ListSearchesResponse {
+	m0 := &ListSearchesResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Searches = &b.Searches
+	if b.Searching != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Searching = *b.Searching
+	}
+	return m0
+}
+
+type GetRequest struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *GetRequest) Reset() {
+	*x = GetRequest{}
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetRequest) ProtoMessage() {}
+
+func (x *GetRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *GetRequest) GetId() string {
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *GetRequest) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *GetRequest) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GetRequest) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+type GetRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id *string
+}
+
+func (b0 GetRequest_builder) Build() *GetRequest {
+	m0 := &GetRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Id = b.Id
+	}
+	return m0
+}
+
+type GetResponse struct {
+	state           protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Idea *Idea                  `protobuf:"bytes,1,opt,name=idea"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *GetResponse) Reset() {
+	*x = GetResponse{}
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetResponse) ProtoMessage() {}
+
+func (x *GetResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *GetResponse) GetIdea() *Idea {
+	if x != nil {
+		return x.xxx_hidden_Idea
+	}
+	return nil
+}
+
+func (x *GetResponse) SetIdea(v *Idea) {
+	x.xxx_hidden_Idea = v
+}
+
+func (x *GetResponse) HasIdea() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Idea != nil
+}
+
+func (x *GetResponse) ClearIdea() {
+	x.xxx_hidden_Idea = nil
+}
+
+type GetResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Idea *Idea
+}
+
+func (b0 GetResponse_builder) Build() *GetResponse {
+	m0 := &GetResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Idea = b.Idea
+	return m0
+}
+
+// Search is what pug tried by itself for an outcome, once a week: the events of a kind, the pages and the buttons that 100
+// people or more did within a year, in at most 8 in 10 arrivals, if somebody still did in the last 30 days that count. It tries
+// nothing that people can't be asked to do: what a site or an app sends by itself, signing in, a dialog's or a cookie banner's
+// buttons, and what went wrong or was undone.
+type Search struct {
+	state                         protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Outcome            *Outcome               `protobuf:"bytes,1,opt,name=outcome"`
+	xxx_hidden_OutcomeGoalId      *string                `protobuf:"bytes,2,opt,name=outcome_goal_id,json=outcomeGoalId"`
+	xxx_hidden_SearchTime         *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=search_time,json=searchTime"`
+	xxx_hidden_Finds              *[]*Idea               `protobuf:"bytes,4,rep,name=finds"`
+	xxx_hidden_TriedCount         int64                  `protobuf:"varint,5,opt,name=tried_count,json=triedCount"`
+	xxx_hidden_ArrivalCount       int64                  `protobuf:"varint,6,opt,name=arrival_count,json=arrivalCount"`
+	xxx_hidden_NeededArrivalCount int64                  `protobuf:"varint,7,opt,name=needed_arrival_count,json=neededArrivalCount"`
+	xxx_hidden_ExpectedTime       *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=expected_time,json=expectedTime"`
+	xxx_hidden_CountingStartTime  *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=counting_start_time,json=countingStartTime"`
+	xxx_hidden_CookielessCount    int64                  `protobuf:"varint,10,opt,name=cookieless_count,json=cookielessCount"`
+	XXX_raceDetectHookData        protoimpl.RaceDetectHookData
+	XXX_presence                  [1]uint32
+	unknownFields                 protoimpl.UnknownFields
+	sizeCache                     protoimpl.SizeCache
+}
+
+func (x *Search) Reset() {
+	*x = Search{}
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Search) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Search) ProtoMessage() {}
+
+func (x *Search) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *Search) GetOutcome() *Outcome {
+	if x != nil {
+		return x.xxx_hidden_Outcome
+	}
+	return nil
+}
+
+func (x *Search) GetOutcomeGoalId() string {
+	if x != nil {
+		if x.xxx_hidden_OutcomeGoalId != nil {
+			return *x.xxx_hidden_OutcomeGoalId
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *Search) GetSearchTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_SearchTime
+	}
+	return nil
+}
+
+func (x *Search) GetFinds() []*Idea {
+	if x != nil {
+		if x.xxx_hidden_Finds != nil {
+			return *x.xxx_hidden_Finds
+		}
+	}
+	return nil
+}
+
+func (x *Search) GetTriedCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_TriedCount
+	}
+	return 0
+}
+
+func (x *Search) GetArrivalCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_ArrivalCount
+	}
+	return 0
+}
+
+func (x *Search) GetNeededArrivalCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_NeededArrivalCount
+	}
+	return 0
+}
+
+func (x *Search) GetExpectedTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_ExpectedTime
+	}
+	return nil
+}
+
+func (x *Search) GetCountingStartTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_CountingStartTime
+	}
+	return nil
+}
+
+func (x *Search) GetCookielessCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_CookielessCount
+	}
+	return 0
+}
+
+func (x *Search) SetOutcome(v *Outcome) {
+	x.xxx_hidden_Outcome = v
+}
+
+func (x *Search) SetOutcomeGoalId(v string) {
+	x.xxx_hidden_OutcomeGoalId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 10)
+}
+
+func (x *Search) SetSearchTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_SearchTime = v
+}
+
+func (x *Search) SetFinds(v []*Idea) {
+	x.xxx_hidden_Finds = &v
+}
+
+func (x *Search) SetTriedCount(v int64) {
+	x.xxx_hidden_TriedCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 10)
+}
+
+func (x *Search) SetArrivalCount(v int64) {
+	x.xxx_hidden_ArrivalCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 10)
+}
+
+func (x *Search) SetNeededArrivalCount(v int64) {
+	x.xxx_hidden_NeededArrivalCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 10)
+}
+
+func (x *Search) SetExpectedTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_ExpectedTime = v
+}
+
+func (x *Search) SetCountingStartTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_CountingStartTime = v
+}
+
+func (x *Search) SetCookielessCount(v int64) {
+	x.xxx_hidden_CookielessCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 10)
+}
+
+func (x *Search) HasOutcome() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Outcome != nil
+}
+
+func (x *Search) HasOutcomeGoalId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *Search) HasSearchTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_SearchTime != nil
+}
+
+func (x *Search) HasTriedCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *Search) HasArrivalCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *Search) HasNeededArrivalCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *Search) HasExpectedTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_ExpectedTime != nil
+}
+
+func (x *Search) HasCountingStartTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_CountingStartTime != nil
+}
+
+func (x *Search) HasCookielessCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 9)
+}
+
+func (x *Search) ClearOutcome() {
+	x.xxx_hidden_Outcome = nil
+}
+
+func (x *Search) ClearOutcomeGoalId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_OutcomeGoalId = nil
+}
+
+func (x *Search) ClearSearchTime() {
+	x.xxx_hidden_SearchTime = nil
+}
+
+func (x *Search) ClearTriedCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_TriedCount = 0
+}
+
+func (x *Search) ClearArrivalCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_ArrivalCount = 0
+}
+
+func (x *Search) ClearNeededArrivalCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_NeededArrivalCount = 0
+}
+
+func (x *Search) ClearExpectedTime() {
+	x.xxx_hidden_ExpectedTime = nil
+}
+
+func (x *Search) ClearCountingStartTime() {
+	x.xxx_hidden_CountingStartTime = nil
+}
+
+func (x *Search) ClearCookielessCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 9)
+	x.xxx_hidden_CookielessCount = 0
+}
+
+type Search_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Outcome *Outcome
+	// The project's goal with this outcome's event. Empty when it is coming back.
+	OutcomeGoalId *string
+	// When it last ran.
+	SearchTime *timestamppb.Timestamp
+	// What it tried, the most done first and at most 60, each with its test. It leaves out what the project has as an idea of
+	// its own for this outcome, and another name for something that is here or there: what 9 in 10 of the same people did. Their
+	// comparisons come without months, thirds and systems, which Get returns.
+	Finds []*Idea
+	// How many things were tried in all, the project's own ideas for this outcome included.
+	TriedCount *int64
+	// Who came within a year and counts: new people when the outcome is coming back, and visits when it is an event, as in
+	// IdeaTest.arrival_count.
+	ArrivalCount *int64
+	// With how many the first of these things has an answer at the latest, whatever it is. Rounded up to two digits and always
+	// more than arrival_count. Unset once one has an answer, and while pug can't say: when fewer than ten reached the outcome, or
+	// when it would take more than come in a year. An answer can come all the same.
+	NeededArrivalCount *int64
+	// When that many will have come, at the present pace. Set whenever needed_arrival_count is.
+	ExpectedTime *timestamppb.Timestamp
+	// As in IdeaTest.
+	CountingStartTime *timestamppb.Timestamp
+	// As in IdeaTest.
+	CookielessCount *int64
+}
+
+func (b0 Search_builder) Build() *Search {
+	m0 := &Search{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Outcome = b.Outcome
+	if b.OutcomeGoalId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 10)
+		x.xxx_hidden_OutcomeGoalId = b.OutcomeGoalId
+	}
+	x.xxx_hidden_SearchTime = b.SearchTime
+	x.xxx_hidden_Finds = &b.Finds
+	if b.TriedCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 10)
+		x.xxx_hidden_TriedCount = *b.TriedCount
+	}
+	if b.ArrivalCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 10)
+		x.xxx_hidden_ArrivalCount = *b.ArrivalCount
+	}
+	if b.NeededArrivalCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 10)
+		x.xxx_hidden_NeededArrivalCount = *b.NeededArrivalCount
+	}
+	x.xxx_hidden_ExpectedTime = b.ExpectedTime
+	x.xxx_hidden_CountingStartTime = b.CountingStartTime
+	if b.CookielessCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 10)
+		x.xxx_hidden_CookielessCount = *b.CookielessCount
+	}
+	return m0
+}
+
+type ListJourneysRequest struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Outcome     *Outcome               `protobuf:"bytes,1,opt,name=outcome"`
+	xxx_hidden_PageSize    int32                  `protobuf:"varint,2,opt,name=page_size,json=pageSize"`
+	xxx_hidden_PageToken   *string                `protobuf:"bytes,3,opt,name=page_token,json=pageToken"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *ListJourneysRequest) Reset() {
+	*x = ListJourneysRequest{}
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListJourneysRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListJourneysRequest) ProtoMessage() {}
+
+func (x *ListJourneysRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *ListJourneysRequest) GetOutcome() *Outcome {
+	if x != nil {
+		return x.xxx_hidden_Outcome
+	}
+	return nil
+}
+
+func (x *ListJourneysRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.xxx_hidden_PageSize
+	}
+	return 0
+}
+
+func (x *ListJourneysRequest) GetPageToken() string {
+	if x != nil {
+		if x.xxx_hidden_PageToken != nil {
+			return *x.xxx_hidden_PageToken
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *ListJourneysRequest) SetOutcome(v *Outcome) {
+	x.xxx_hidden_Outcome = v
+}
+
+func (x *ListJourneysRequest) SetPageSize(v int32) {
+	x.xxx_hidden_PageSize = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *ListJourneysRequest) SetPageToken(v string) {
+	x.xxx_hidden_PageToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *ListJourneysRequest) HasOutcome() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Outcome != nil
+}
+
+func (x *ListJourneysRequest) HasPageSize() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ListJourneysRequest) HasPageToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ListJourneysRequest) ClearOutcome() {
+	x.xxx_hidden_Outcome = nil
+}
+
+func (x *ListJourneysRequest) ClearPageSize() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_PageSize = 0
+}
+
+func (x *ListJourneysRequest) ClearPageToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_PageToken = nil
+}
+
+type ListJourneysRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Outcome *Outcome
+	// At most 20. 0 means 4.
+	PageSize *int32
+	// Opaque: the previous response's next_page_token, sent with the same outcome.
+	PageToken *string
+}
+
+func (b0 ListJourneysRequest_builder) Build() *ListJourneysRequest {
+	m0 := &ListJourneysRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Outcome = b.Outcome
+	if b.PageSize != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_PageSize = *b.PageSize
+	}
+	if b.PageToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_PageToken = b.PageToken
+	}
+	return m0
+}
+
+type ListJourneysResponse struct {
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Journeys      *[]*Journey            `protobuf:"bytes,1,rep,name=journeys"`
+	xxx_hidden_NextPageToken *string                `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
+}
+
+func (x *ListJourneysResponse) Reset() {
+	*x = ListJourneysResponse{}
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListJourneysResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListJourneysResponse) ProtoMessage() {}
+
+func (x *ListJourneysResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *ListJourneysResponse) GetJourneys() []*Journey {
+	if x != nil {
+		if x.xxx_hidden_Journeys != nil {
+			return *x.xxx_hidden_Journeys
+		}
+	}
+	return nil
+}
+
+func (x *ListJourneysResponse) GetNextPageToken() string {
+	if x != nil {
+		if x.xxx_hidden_NextPageToken != nil {
+			return *x.xxx_hidden_NextPageToken
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *ListJourneysResponse) SetJourneys(v []*Journey) {
+	x.xxx_hidden_Journeys = &v
+}
+
+func (x *ListJourneysResponse) SetNextPageToken(v string) {
+	x.xxx_hidden_NextPageToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *ListJourneysResponse) HasNextPageToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ListJourneysResponse) ClearNextPageToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_NextPageToken = nil
+}
+
+type ListJourneysResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Empty when nobody got there, or only visitors without cookies.
+	Journeys []*Journey
+	// Empty when there is nobody else. All pages together have at most 40 people.
+	NextPageToken *string
+}
+
+func (b0 ListJourneysResponse_builder) Build() *ListJourneysResponse {
+	m0 := &ListJourneysResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Journeys = &b.Journeys
+	if b.NextPageToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_NextPageToken = b.NextPageToken
+	}
+	return m0
+}
+
+// Journey is how somebody got to an outcome, told by one visit: the first when it is coming back, and when it is an event the
+// one on which they did it, until then. When it isn't known which visit that was, as when a server sent their page views, it
+// is their first 24 hours, or that day until then.
+type Journey struct {
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Profile        *v11.Profile           `protobuf:"bytes,1,opt,name=profile"`
+	xxx_hidden_SessionId      *string                `protobuf:"bytes,2,opt,name=session_id,json=sessionId"`
+	xxx_hidden_StartTime      *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=start_time,json=startTime"`
+	xxx_hidden_ReturnDayCount int32                  `protobuf:"varint,4,opt,name=return_day_count,json=returnDayCount"`
+	xxx_hidden_OutcomeTime    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=outcome_time,json=outcomeTime"`
+	xxx_hidden_Arrival        *Arrival               `protobuf:"bytes,6,opt,name=arrival"`
+	xxx_hidden_Steps          *[]*Step               `protobuf:"bytes,7,rep,name=steps"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
+}
+
+func (x *Journey) Reset() {
+	*x = Journey{}
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Journey) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Journey) ProtoMessage() {}
+
+func (x *Journey) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *Journey) GetProfile() *v11.Profile {
+	if x != nil {
+		return x.xxx_hidden_Profile
+	}
+	return nil
+}
+
+func (x *Journey) GetSessionId() string {
+	if x != nil {
+		if x.xxx_hidden_SessionId != nil {
+			return *x.xxx_hidden_SessionId
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *Journey) GetStartTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_StartTime
+	}
+	return nil
+}
+
+func (x *Journey) GetReturnDayCount() int32 {
+	if x != nil {
+		return x.xxx_hidden_ReturnDayCount
+	}
+	return 0
+}
+
+func (x *Journey) GetOutcomeTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_OutcomeTime
+	}
+	return nil
+}
+
+func (x *Journey) GetArrival() *Arrival {
+	if x != nil {
+		return x.xxx_hidden_Arrival
+	}
+	return nil
+}
+
+func (x *Journey) GetSteps() []*Step {
+	if x != nil {
+		if x.xxx_hidden_Steps != nil {
+			return *x.xxx_hidden_Steps
+		}
+	}
+	return nil
+}
+
+func (x *Journey) SetProfile(v *v11.Profile) {
+	x.xxx_hidden_Profile = v
+}
+
+func (x *Journey) SetSessionId(v string) {
+	x.xxx_hidden_SessionId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
+}
+
+func (x *Journey) SetStartTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_StartTime = v
+}
+
+func (x *Journey) SetReturnDayCount(v int32) {
+	x.xxx_hidden_ReturnDayCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
+}
+
+func (x *Journey) SetOutcomeTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_OutcomeTime = v
+}
+
+func (x *Journey) SetArrival(v *Arrival) {
+	x.xxx_hidden_Arrival = v
+}
+
+func (x *Journey) SetSteps(v []*Step) {
+	x.xxx_hidden_Steps = &v
+}
+
+func (x *Journey) HasProfile() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Profile != nil
+}
+
+func (x *Journey) HasSessionId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *Journey) HasStartTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_StartTime != nil
+}
+
+func (x *Journey) HasReturnDayCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *Journey) HasOutcomeTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_OutcomeTime != nil
+}
+
+func (x *Journey) HasArrival() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Arrival != nil
+}
+
+func (x *Journey) ClearProfile() {
+	x.xxx_hidden_Profile = nil
+}
+
+func (x *Journey) ClearSessionId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_SessionId = nil
+}
+
+func (x *Journey) ClearStartTime() {
+	x.xxx_hidden_StartTime = nil
+}
+
+func (x *Journey) ClearReturnDayCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_ReturnDayCount = 0
+}
+
+func (x *Journey) ClearOutcomeTime() {
+	x.xxx_hidden_OutcomeTime = nil
+}
+
+func (x *Journey) ClearArrival() {
+	x.xxx_hidden_Arrival = nil
+}
+
+type Journey_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Profile *v11.Profile
+	// The session of that visit. Empty when it isn't known.
+	SessionId *string
+	// When that visit began.
+	StartTime *timestamppb.Timestamp
+	// On how many days they came again, in the project's reporting time zone, from 24 hours after start_time on. 0 when the
+	// outcome is an event.
+	ReturnDayCount *int32
+	// When they did the event, for the first time ever. Unset when the outcome is coming back.
+	OutcomeTime *timestamppb.Timestamp
+	Arrival     *Arrival
+	// What they did on that visit, at most 4 things, in the order they first did them: those that tell them from other
+	// visitors, events of the project's own before buttons, pages and screens. Empty when they did nothing worth telling. A
+	// button that an event came with is left out, and so is a page that an event or a pressed button came with. What a server
+	// sent during the visit counts too, or after it and before an event that a server sent as well, though it isn't among that
+	// session's events.
+	Steps []*Step
+}
+
+func (b0 Journey_builder) Build() *Journey {
+	m0 := &Journey{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Profile = b.Profile
+	if b.SessionId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
+		x.xxx_hidden_SessionId = b.SessionId
+	}
+	x.xxx_hidden_StartTime = b.StartTime
+	if b.ReturnDayCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
+		x.xxx_hidden_ReturnDayCount = *b.ReturnDayCount
+	}
+	x.xxx_hidden_OutcomeTime = b.OutcomeTime
+	x.xxx_hidden_Arrival = b.Arrival
+	x.xxx_hidden_Steps = &b.Steps
+	return m0
+}
+
+// Arrival is how somebody came.
+type Arrival struct {
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Channel        *string                `protobuf:"bytes,1,opt,name=channel"`
+	xxx_hidden_ReferrerDomain *string                `protobuf:"bytes,2,opt,name=referrer_domain,json=referrerDomain"`
+	xxx_hidden_UtmSource      *string                `protobuf:"bytes,3,opt,name=utm_source,json=utmSource"`
+	xxx_hidden_UtmCampaign    *string                `protobuf:"bytes,4,opt,name=utm_campaign,json=utmCampaign"`
+	xxx_hidden_Landing        *v1.EventFilter        `protobuf:"bytes,5,opt,name=landing"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
+}
+
+func (x *Arrival) Reset() {
+	*x = Arrival{}
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Arrival) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Arrival) ProtoMessage() {}
+
+func (x *Arrival) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *Arrival) GetChannel() string {
+	if x != nil {
+		if x.xxx_hidden_Channel != nil {
+			return *x.xxx_hidden_Channel
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *Arrival) GetReferrerDomain() string {
+	if x != nil {
+		if x.xxx_hidden_ReferrerDomain != nil {
+			return *x.xxx_hidden_ReferrerDomain
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *Arrival) GetUtmSource() string {
+	if x != nil {
+		if x.xxx_hidden_UtmSource != nil {
+			return *x.xxx_hidden_UtmSource
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *Arrival) GetUtmCampaign() string {
+	if x != nil {
+		if x.xxx_hidden_UtmCampaign != nil {
+			return *x.xxx_hidden_UtmCampaign
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *Arrival) GetLanding() *v1.EventFilter {
+	if x != nil {
+		return x.xxx_hidden_Landing
+	}
+	return nil
+}
+
+func (x *Arrival) SetChannel(v string) {
+	x.xxx_hidden_Channel = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+}
+
+func (x *Arrival) SetReferrerDomain(v string) {
+	x.xxx_hidden_ReferrerDomain = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+}
+
+func (x *Arrival) SetUtmSource(v string) {
+	x.xxx_hidden_UtmSource = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+}
+
+func (x *Arrival) SetUtmCampaign(v string) {
+	x.xxx_hidden_UtmCampaign = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *Arrival) SetLanding(v *v1.EventFilter) {
+	x.xxx_hidden_Landing = v
+}
+
+func (x *Arrival) HasChannel() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *Arrival) HasReferrerDomain() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *Arrival) HasUtmSource() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *Arrival) HasUtmCampaign() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *Arrival) HasLanding() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Landing != nil
+}
+
+func (x *Arrival) ClearChannel() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Channel = nil
+}
+
+func (x *Arrival) ClearReferrerDomain() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ReferrerDomain = nil
+}
+
+func (x *Arrival) ClearUtmSource() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_UtmSource = nil
+}
+
+func (x *Arrival) ClearUtmCampaign() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_UtmCampaign = nil
+}
+
+func (x *Arrival) ClearLanding() {
+	x.xxx_hidden_Landing = nil
+}
+
+type Arrival_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The properties $channel, $referrerDomain, $utmSource and $utmCampaign of the event they came with. Mostly empty in an
+	// app.
+	Channel        *string
+	ReferrerDomain *string
+	UtmSource      *string
+	UtmCampaign    *string
+	// The page or screen they landed on, in the form of Step.event. It is none of the steps. Unset when they only opened an
+	// app, and when it has no name or one with an email address in it.
+	Landing *v1.EventFilter
+}
+
+func (b0 Arrival_builder) Build() *Arrival {
+	m0 := &Arrival{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Channel != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		x.xxx_hidden_Channel = b.Channel
+	}
+	if b.ReferrerDomain != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		x.xxx_hidden_ReferrerDomain = b.ReferrerDomain
+	}
+	if b.UtmSource != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		x.xxx_hidden_UtmSource = b.UtmSource
+	}
+	if b.UtmCampaign != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		x.xxx_hidden_UtmCampaign = b.UtmCampaign
+	}
+	x.xxx_hidden_Landing = b.Landing
+	return m0
+}
+
+// Step is something that somebody did, once or several times.
+type Step struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Event       *v1.EventFilter        `protobuf:"bytes,1,opt,name=event"`
+	xxx_hidden_Count       int32                  `protobuf:"varint,2,opt,name=count"`
+	xxx_hidden_FirstTime   *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=first_time,json=firstTime"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *Step) Reset() {
+	*x = Step{}
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Step) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Step) ProtoMessage() {}
+
+func (x *Step) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *Step) GetEvent() *v1.EventFilter {
+	if x != nil {
+		return x.xxx_hidden_Event
+	}
+	return nil
+}
+
+func (x *Step) GetCount() int32 {
+	if x != nil {
+		return x.xxx_hidden_Count
+	}
+	return 0
+}
+
+func (x *Step) GetFirstTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_FirstTime
+	}
+	return nil
+}
+
+func (x *Step) SetEvent(v *v1.EventFilter) {
+	x.xxx_hidden_Event = v
+}
+
+func (x *Step) SetCount(v int32) {
+	x.xxx_hidden_Count = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *Step) SetFirstTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_FirstTime = v
+}
+
+func (x *Step) HasEvent() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Event != nil
+}
+
+func (x *Step) HasCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *Step) HasFirstTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_FirstTime != nil
+}
+
+func (x *Step) ClearEvent() {
+	x.xxx_hidden_Event = nil
+}
+
+func (x *Step) ClearCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Count = 0
+}
+
+func (x *Step) ClearFirstTime() {
+	x.xxx_hidden_FirstTime = nil
+}
+
+type Step_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// What it was, as Goals suggests it, so that it can be a goal's event or an idea's: a page by its $pathname, a button by
+	// its text, a screen by its name, and anything else by its kind alone. A search also has its query when they searched for
+	// one thing only.
+	Event *v1.EventFilter
+	// How many times they did it, between the same two moments as all steps.
+	Count *int32
+	// When they first did it.
+	FirstTime *timestamppb.Timestamp
+}
+
+func (b0 Step_builder) Build() *Step {
+	m0 := &Step{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Event = b.Event
+	if b.Count != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_Count = *b.Count
+	}
+	x.xxx_hidden_FirstTime = b.FirstTime
+	return m0
+}
+
+// An idea says that people who do something reach an outcome more often than others like them. Somebody in the project wrote
+// it down, or pug tried it by itself. Pug's are only in ListSearches and Get. Create makes one the project's own, with its id,
+// its date and its test.
+type Idea struct {
+	state                                 protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id                         *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_DisplayName                *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName"`
+	xxx_hidden_Event                      *v1.EventFilter        `protobuf:"bytes,3,opt,name=event"`
+	xxx_hidden_Outcome                    *Outcome               `protobuf:"bytes,4,opt,name=outcome"`
+	xxx_hidden_CreateTime                 *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=create_time,json=createTime"`
+	xxx_hidden_GoalId                     *string                `protobuf:"bytes,6,opt,name=goal_id,json=goalId"`
+	xxx_hidden_OutcomeGoalId              *string                `protobuf:"bytes,7,opt,name=outcome_goal_id,json=outcomeGoalId"`
+	xxx_hidden_Test                       *IdeaTest              `protobuf:"bytes,8,opt,name=test"`
+	xxx_hidden_Tries                      *[]*Try                `protobuf:"bytes,9,rep,name=tries"`
+	xxx_hidden_StepToGoalIds              []string               `protobuf:"bytes,10,rep,name=step_to_goal_ids,json=stepToGoalIds"`
+	xxx_hidden_HoldsUpForSecondWeekReturn bool                   `protobuf:"varint,11,opt,name=holds_up_for_second_week_return,json=holdsUpForSecondWeekReturn"`
+	xxx_hidden_HoldsUpForGoalIds          []string               `protobuf:"bytes,12,rep,name=holds_up_for_goal_ids,json=holdsUpForGoalIds"`
+	XXX_raceDetectHookData                protoimpl.RaceDetectHookData
+	XXX_presence                          [1]uint32
+	unknownFields                         protoimpl.UnknownFields
+	sizeCache                             protoimpl.SizeCache
+}
+
 func (x *Idea) Reset() {
 	*x = Idea{}
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[10]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -872,7 +2751,7 @@ func (x *Idea) String() string {
 func (*Idea) ProtoMessage() {}
 
 func (x *Idea) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[10]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -951,14 +2830,44 @@ func (x *Idea) GetTest() *IdeaTest {
 	return nil
 }
 
+func (x *Idea) GetTries() []*Try {
+	if x != nil {
+		if x.xxx_hidden_Tries != nil {
+			return *x.xxx_hidden_Tries
+		}
+	}
+	return nil
+}
+
+func (x *Idea) GetStepToGoalIds() []string {
+	if x != nil {
+		return x.xxx_hidden_StepToGoalIds
+	}
+	return nil
+}
+
+func (x *Idea) GetHoldsUpForSecondWeekReturn() bool {
+	if x != nil {
+		return x.xxx_hidden_HoldsUpForSecondWeekReturn
+	}
+	return false
+}
+
+func (x *Idea) GetHoldsUpForGoalIds() []string {
+	if x != nil {
+		return x.xxx_hidden_HoldsUpForGoalIds
+	}
+	return nil
+}
+
 func (x *Idea) SetId(v string) {
 	x.xxx_hidden_Id = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 12)
 }
 
 func (x *Idea) SetDisplayName(v string) {
 	x.xxx_hidden_DisplayName = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 12)
 }
 
 func (x *Idea) SetEvent(v *v1.EventFilter) {
@@ -975,16 +2884,33 @@ func (x *Idea) SetCreateTime(v *timestamppb.Timestamp) {
 
 func (x *Idea) SetGoalId(v string) {
 	x.xxx_hidden_GoalId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 12)
 }
 
 func (x *Idea) SetOutcomeGoalId(v string) {
 	x.xxx_hidden_OutcomeGoalId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 12)
 }
 
 func (x *Idea) SetTest(v *IdeaTest) {
 	x.xxx_hidden_Test = v
+}
+
+func (x *Idea) SetTries(v []*Try) {
+	x.xxx_hidden_Tries = &v
+}
+
+func (x *Idea) SetStepToGoalIds(v []string) {
+	x.xxx_hidden_StepToGoalIds = v
+}
+
+func (x *Idea) SetHoldsUpForSecondWeekReturn(v bool) {
+	x.xxx_hidden_HoldsUpForSecondWeekReturn = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 12)
+}
+
+func (x *Idea) SetHoldsUpForGoalIds(v []string) {
+	x.xxx_hidden_HoldsUpForGoalIds = v
 }
 
 func (x *Idea) HasId() bool {
@@ -1043,6 +2969,13 @@ func (x *Idea) HasTest() bool {
 	return x.xxx_hidden_Test != nil
 }
 
+func (x *Idea) HasHoldsUpForSecondWeekReturn() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 10)
+}
+
 func (x *Idea) ClearId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Id = nil
@@ -1079,6 +3012,11 @@ func (x *Idea) ClearTest() {
 	x.xxx_hidden_Test = nil
 }
 
+func (x *Idea) ClearHoldsUpForSecondWeekReturn() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 10)
+	x.xxx_hidden_HoldsUpForSecondWeekReturn = false
+}
+
 type Idea_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -1090,7 +3028,7 @@ type Idea_builder struct {
 	Event *v1.EventFilter
 	// Ideas about the same outcome have equal ones, whatever order their filters were sent in.
 	Outcome *Outcome
-	// When it was first written down, also for one that was deleted and then written again.
+	// When it was first written down, also for one that was deleted and then written again, or when pug first tried it.
 	CreateTime *timestamppb.Timestamp
 	// The project's goal with this event, so the idea is a goal already. Empty when there is none.
 	GoalId *string
@@ -1098,6 +3036,17 @@ type Idea_builder struct {
 	OutcomeGoalId *string
 	// Its last test. Unset until one has run.
 	Test *IdeaTest
+	// The project's tries to get more people to do it, the newest first. The one that runs has no end_time. At most one runs for
+	// an outcome.
+	Tries []*Try
+	// The project's goals that half or more of those who reached them had done this before, as opening a product before buying
+	// one. A goal needs that, whatever it says of this outcome. It comes from the goals' searches, so a new goal is missing until
+	// it has had its first one.
+	StepToGoalIds []string
+	// Whether it holds up for coming back, when this outcome is another.
+	HoldsUpForSecondWeekReturn *bool
+	// The project's goals for which it holds up, without this outcome's.
+	HoldsUpForGoalIds []string
 }
 
 func (b0 Idea_builder) Build() *Idea {
@@ -1105,25 +3054,32 @@ func (b0 Idea_builder) Build() *Idea {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Id != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 12)
 		x.xxx_hidden_Id = b.Id
 	}
 	if b.DisplayName != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 12)
 		x.xxx_hidden_DisplayName = b.DisplayName
 	}
 	x.xxx_hidden_Event = b.Event
 	x.xxx_hidden_Outcome = b.Outcome
 	x.xxx_hidden_CreateTime = b.CreateTime
 	if b.GoalId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 12)
 		x.xxx_hidden_GoalId = b.GoalId
 	}
 	if b.OutcomeGoalId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 12)
 		x.xxx_hidden_OutcomeGoalId = b.OutcomeGoalId
 	}
 	x.xxx_hidden_Test = b.Test
+	x.xxx_hidden_Tries = &b.Tries
+	x.xxx_hidden_StepToGoalIds = b.StepToGoalIds
+	if b.HoldsUpForSecondWeekReturn != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 12)
+		x.xxx_hidden_HoldsUpForSecondWeekReturn = *b.HoldsUpForSecondWeekReturn
+	}
+	x.xxx_hidden_HoldsUpForGoalIds = b.HoldsUpForGoalIds
 	return m0
 }
 
@@ -1137,7 +3093,7 @@ type Outcome struct {
 
 func (x *Outcome) Reset() {
 	*x = Outcome{}
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[11]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1149,7 +3105,7 @@ func (x *Outcome) String() string {
 func (*Outcome) ProtoMessage() {}
 
 func (x *Outcome) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[11]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1278,7 +3234,7 @@ func (b0 Outcome_builder) Build() *Outcome {
 type case_Outcome_Kind protoreflect.FieldNumber
 
 func (x case_Outcome_Kind) String() string {
-	md := file_dashboard_ideas_v1_ideas_proto_msgTypes[11].Descriptor()
+	md := file_dashboard_ideas_v1_ideas_proto_msgTypes[25].Descriptor()
 	if x == 0 {
 		return "not set"
 	}
@@ -1314,7 +3270,7 @@ type SecondWeekReturn struct {
 
 func (x *SecondWeekReturn) Reset() {
 	*x = SecondWeekReturn{}
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[12]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1326,7 +3282,7 @@ func (x *SecondWeekReturn) String() string {
 func (*SecondWeekReturn) ProtoMessage() {}
 
 func (x *SecondWeekReturn) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[12]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1361,7 +3317,7 @@ type SameDayEvent struct {
 
 func (x *SameDayEvent) Reset() {
 	*x = SameDayEvent{}
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[13]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1373,7 +3329,7 @@ func (x *SameDayEvent) String() string {
 func (*SameDayEvent) ProtoMessage() {}
 
 func (x *SameDayEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[13]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1438,6 +3394,7 @@ type IdeaTest struct {
 	xxx_hidden_CookielessCount   int64                  `protobuf:"varint,11,opt,name=cookieless_count,json=cookielessCount"`
 	xxx_hidden_UsualStep         bool                   `protobuf:"varint,12,opt,name=usual_step,json=usualStep"`
 	xxx_hidden_HeldUp            bool                   `protobuf:"varint,13,opt,name=held_up,json=heldUp"`
+	xxx_hidden_DidCount          int64                  `protobuf:"varint,14,opt,name=did_count,json=didCount"`
 	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
 	XXX_presence                 [1]uint32
 	unknownFields                protoimpl.UnknownFields
@@ -1446,7 +3403,7 @@ type IdeaTest struct {
 
 func (x *IdeaTest) Reset() {
 	*x = IdeaTest{}
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[14]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1458,7 +3415,7 @@ func (x *IdeaTest) String() string {
 func (*IdeaTest) ProtoMessage() {}
 
 func (x *IdeaTest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[14]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1562,13 +3519,20 @@ func (x *IdeaTest) GetHeldUp() bool {
 	return false
 }
 
+func (x *IdeaTest) GetDidCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_DidCount
+	}
+	return 0
+}
+
 func (x *IdeaTest) SetTestTime(v *timestamppb.Timestamp) {
 	x.xxx_hidden_TestTime = v
 }
 
 func (x *IdeaTest) SetVerdict(v Verdict) {
 	x.xxx_hidden_Verdict = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 13)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 14)
 }
 
 func (x *IdeaTest) SetComparison(v *Comparison) {
@@ -1589,12 +3553,12 @@ func (x *IdeaTest) SetEarlierComparison(v *Comparison) {
 
 func (x *IdeaTest) SetArrivalCount(v int64) {
 	x.xxx_hidden_ArrivalCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 13)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 14)
 }
 
 func (x *IdeaTest) SetReachedCount(v int64) {
 	x.xxx_hidden_ReachedCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 13)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 14)
 }
 
 func (x *IdeaTest) SetFirstArrivalTime(v *timestamppb.Timestamp) {
@@ -1607,17 +3571,22 @@ func (x *IdeaTest) SetCountingStartTime(v *timestamppb.Timestamp) {
 
 func (x *IdeaTest) SetCookielessCount(v int64) {
 	x.xxx_hidden_CookielessCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 13)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 14)
 }
 
 func (x *IdeaTest) SetUsualStep(v bool) {
 	x.xxx_hidden_UsualStep = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 13)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 14)
 }
 
 func (x *IdeaTest) SetHeldUp(v bool) {
 	x.xxx_hidden_HeldUp = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 12, 13)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 12, 14)
+}
+
+func (x *IdeaTest) SetDidCount(v int64) {
+	x.xxx_hidden_DidCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 13, 14)
 }
 
 func (x *IdeaTest) HasTestTime() bool {
@@ -1711,6 +3680,13 @@ func (x *IdeaTest) HasHeldUp() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 12)
 }
 
+func (x *IdeaTest) HasDidCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 13)
+}
+
 func (x *IdeaTest) ClearTestTime() {
 	x.xxx_hidden_TestTime = nil
 }
@@ -1769,6 +3745,11 @@ func (x *IdeaTest) ClearHeldUp() {
 	x.xxx_hidden_HeldUp = false
 }
 
+func (x *IdeaTest) ClearDidCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 13)
+	x.xxx_hidden_DidCount = 0
+}
+
 type IdeaTest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -1809,6 +3790,9 @@ type IdeaTest_builder struct {
 	UsualStep *bool
 	// It held up in this test or in an earlier one, whatever the verdict is now. Somebody may have made a goal of it then.
 	HeldUp *bool
+	// How many of arrival_count did it, just as exactly. A comparison can be about fewer people, or from an earlier test.
+	// Unset in a test from before pug stored this.
+	DidCount *int64
 }
 
 func (b0 IdeaTest_builder) Build() *IdeaTest {
@@ -1817,7 +3801,7 @@ func (b0 IdeaTest_builder) Build() *IdeaTest {
 	_, _ = b, x
 	x.xxx_hidden_TestTime = b.TestTime
 	if b.Verdict != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 13)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 14)
 		x.xxx_hidden_Verdict = *b.Verdict
 	}
 	x.xxx_hidden_Comparison = b.Comparison
@@ -1825,26 +3809,30 @@ func (b0 IdeaTest_builder) Build() *IdeaTest {
 	x.xxx_hidden_LaterComparison = b.LaterComparison
 	x.xxx_hidden_EarlierComparison = b.EarlierComparison
 	if b.ArrivalCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 13)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 14)
 		x.xxx_hidden_ArrivalCount = *b.ArrivalCount
 	}
 	if b.ReachedCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 13)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 14)
 		x.xxx_hidden_ReachedCount = *b.ReachedCount
 	}
 	x.xxx_hidden_FirstArrivalTime = b.FirstArrivalTime
 	x.xxx_hidden_CountingStartTime = b.CountingStartTime
 	if b.CookielessCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 13)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 14)
 		x.xxx_hidden_CookielessCount = *b.CookielessCount
 	}
 	if b.UsualStep != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 13)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 14)
 		x.xxx_hidden_UsualStep = *b.UsualStep
 	}
 	if b.HeldUp != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 12, 13)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 12, 14)
 		x.xxx_hidden_HeldUp = *b.HeldUp
+	}
+	if b.DidCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 13, 14)
+		x.xxx_hidden_DidCount = *b.DidCount
 	}
 	return m0
 }
@@ -1875,7 +3863,7 @@ type Comparison struct {
 
 func (x *Comparison) Reset() {
 	*x = Comparison{}
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[15]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1887,7 +3875,7 @@ func (x *Comparison) String() string {
 func (*Comparison) ProtoMessage() {}
 
 func (x *Comparison) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[15]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2157,7 +4145,8 @@ type Comparison_builder struct {
 	Systems []*SystemComparison
 	// The others are those who had done as many other things of the same kind by then, such as open another page or start
 	// another lesson, instead of those who had been as active in any way. It is so for an event with filters, unless they
-	// leave hardly anybody who did something else of its kind. Unset while the shares are.
+	// leave hardly anybody who did something else of its kind, or it is one that comes by itself, such as a push. Unset
+	// while the shares are.
 	OthersSameKind *bool
 	// How many of all who did it reached the outcome afterwards, also of those who have no others like them.
 	DidReachedShare *float64
@@ -2216,7 +4205,7 @@ type MonthComparison struct {
 
 func (x *MonthComparison) Reset() {
 	*x = MonthComparison{}
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[16]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2228,7 +4217,7 @@ func (x *MonthComparison) String() string {
 func (*MonthComparison) ProtoMessage() {}
 
 func (x *MonthComparison) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[16]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2359,7 +4348,7 @@ type ThirdComparison struct {
 
 func (x *ThirdComparison) Reset() {
 	*x = ThirdComparison{}
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[17]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2371,7 +4360,7 @@ func (x *ThirdComparison) String() string {
 func (*ThirdComparison) ProtoMessage() {}
 
 func (x *ThirdComparison) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[17]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2516,7 +4505,7 @@ type SystemComparison struct {
 
 func (x *SystemComparison) Reset() {
 	*x = SystemComparison{}
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[18]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2528,7 +4517,7 @@ func (x *SystemComparison) String() string {
 func (*SystemComparison) ProtoMessage() {}
 
 func (x *SystemComparison) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[18]
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2617,15 +4606,436 @@ func (b0 SystemComparison_builder) Build() *SystemComparison {
 	return m0
 }
 
+// A try to get more people to do what an idea says. Pug looks at it every night until it has a result, or somebody ends it.
+type Try struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_StartTime   *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=start_time,json=startTime"`
+	xxx_hidden_EndTime     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=end_time,json=endTime"`
+	xxx_hidden_Before      *TryCount              `protobuf:"bytes,4,opt,name=before"`
+	xxx_hidden_Since       *TryCount              `protobuf:"bytes,5,opt,name=since"`
+	xxx_hidden_MoreDoIt    bool                   `protobuf:"varint,6,opt,name=more_do_it,json=moreDoIt"`
+	xxx_hidden_Verdict     Verdict                `protobuf:"varint,7,opt,name=verdict,enum=dashboard.ideas.v1.Verdict"`
+	xxx_hidden_Comparison  *Comparison            `protobuf:"bytes,8,opt,name=comparison"`
+	xxx_hidden_Result      TryResult              `protobuf:"varint,9,opt,name=result,enum=dashboard.ideas.v1.TryResult"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *Try) Reset() {
+	*x = Try{}
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Try) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Try) ProtoMessage() {}
+
+func (x *Try) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *Try) GetId() string {
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *Try) GetStartTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_StartTime
+	}
+	return nil
+}
+
+func (x *Try) GetEndTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_EndTime
+	}
+	return nil
+}
+
+func (x *Try) GetBefore() *TryCount {
+	if x != nil {
+		return x.xxx_hidden_Before
+	}
+	return nil
+}
+
+func (x *Try) GetSince() *TryCount {
+	if x != nil {
+		return x.xxx_hidden_Since
+	}
+	return nil
+}
+
+func (x *Try) GetMoreDoIt() bool {
+	if x != nil {
+		return x.xxx_hidden_MoreDoIt
+	}
+	return false
+}
+
+func (x *Try) GetVerdict() Verdict {
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 6) {
+			return x.xxx_hidden_Verdict
+		}
+	}
+	return Verdict_VERDICT_UNSPECIFIED
+}
+
+func (x *Try) GetComparison() *Comparison {
+	if x != nil {
+		return x.xxx_hidden_Comparison
+	}
+	return nil
+}
+
+func (x *Try) GetResult() TryResult {
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 8) {
+			return x.xxx_hidden_Result
+		}
+	}
+	return TryResult_TRY_RESULT_UNSPECIFIED
+}
+
+func (x *Try) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 9)
+}
+
+func (x *Try) SetStartTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_StartTime = v
+}
+
+func (x *Try) SetEndTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_EndTime = v
+}
+
+func (x *Try) SetBefore(v *TryCount) {
+	x.xxx_hidden_Before = v
+}
+
+func (x *Try) SetSince(v *TryCount) {
+	x.xxx_hidden_Since = v
+}
+
+func (x *Try) SetMoreDoIt(v bool) {
+	x.xxx_hidden_MoreDoIt = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 9)
+}
+
+func (x *Try) SetVerdict(v Verdict) {
+	x.xxx_hidden_Verdict = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 9)
+}
+
+func (x *Try) SetComparison(v *Comparison) {
+	x.xxx_hidden_Comparison = v
+}
+
+func (x *Try) SetResult(v TryResult) {
+	x.xxx_hidden_Result = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 9)
+}
+
+func (x *Try) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *Try) HasStartTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_StartTime != nil
+}
+
+func (x *Try) HasEndTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_EndTime != nil
+}
+
+func (x *Try) HasBefore() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Before != nil
+}
+
+func (x *Try) HasSince() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Since != nil
+}
+
+func (x *Try) HasMoreDoIt() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *Try) HasVerdict() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *Try) HasComparison() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Comparison != nil
+}
+
+func (x *Try) HasResult() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
+}
+
+func (x *Try) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *Try) ClearStartTime() {
+	x.xxx_hidden_StartTime = nil
+}
+
+func (x *Try) ClearEndTime() {
+	x.xxx_hidden_EndTime = nil
+}
+
+func (x *Try) ClearBefore() {
+	x.xxx_hidden_Before = nil
+}
+
+func (x *Try) ClearSince() {
+	x.xxx_hidden_Since = nil
+}
+
+func (x *Try) ClearMoreDoIt() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_MoreDoIt = false
+}
+
+func (x *Try) ClearVerdict() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_Verdict = Verdict_VERDICT_UNSPECIFIED
+}
+
+func (x *Try) ClearComparison() {
+	x.xxx_hidden_Comparison = nil
+}
+
+func (x *Try) ClearResult() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
+	x.xxx_hidden_Result = TryResult_TRY_RESULT_UNSPECIFIED
+}
+
+type Try_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id        *string
+	StartTime *timestamppb.Timestamp
+	// When somebody ended it or began another one for the same outcome. Unset while it runs.
+	EndTime *timestamppb.Timestamp
+	// Who came in the four weeks before the day on which it began. When what people do was new in them, such as a page, they begin
+	// with it, unless it came on the last of those days.
+	Before *TryCount
+	// Who came since it began.
+	Since *TryCount
+	// More people do it than before: clearly so and by a quarter or more, beside people on the same system and from the same
+	// source. It takes a week and ten people at least. Then it stays until no more of them do it than before.
+	MoreDoIt *bool
+	// What a test says of those who came since it began, of them alone. It is worked out anew every night.
+	// VERDICT_NEEDS_MORE_PEOPLE at first.
+	Verdict *Verdict
+	// The numbers behind the verdict, without months, thirds and systems. While the verdict is VERDICT_NEEDS_MORE_PEOPLE,
+	// needed_count is how many have to do it until an answer is about as likely as not, and expected_time is about when they will
+	// have, as soon as the try begins. needed_count is unset when pug can't say, and expected_time also when that is more than a
+	// year after the start. While the verdict would end the try but hasn't been there on 14 nights in a row yet, expected_time is
+	// when it will have been, and needed_count is unset. A night on which pug can't look doesn't count, so that day can move on.
+	Comparison *Comparison
+	// What came of it. Unset while that is open. Once it is set, nothing but end_time changes any more.
+	Result *TryResult
+}
+
+func (b0 Try_builder) Build() *Try {
+	m0 := &Try{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 9)
+		x.xxx_hidden_Id = b.Id
+	}
+	x.xxx_hidden_StartTime = b.StartTime
+	x.xxx_hidden_EndTime = b.EndTime
+	x.xxx_hidden_Before = b.Before
+	x.xxx_hidden_Since = b.Since
+	if b.MoreDoIt != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 9)
+		x.xxx_hidden_MoreDoIt = *b.MoreDoIt
+	}
+	if b.Verdict != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 9)
+		x.xxx_hidden_Verdict = *b.Verdict
+	}
+	x.xxx_hidden_Comparison = b.Comparison
+	if b.Result != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 9)
+		x.xxx_hidden_Result = *b.Result
+	}
+	return m0
+}
+
+// Who came in a part of a try's time and has had their chance to do it: new people whose first day is over when the outcome is
+// coming back, and visits when it is an event.
+type TryCount struct {
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ArrivalCount int64                  `protobuf:"varint,1,opt,name=arrival_count,json=arrivalCount"`
+	xxx_hidden_DidCount     int64                  `protobuf:"varint,2,opt,name=did_count,json=didCount"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *TryCount) Reset() {
+	*x = TryCount{}
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TryCount) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TryCount) ProtoMessage() {}
+
+func (x *TryCount) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_ideas_v1_ideas_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *TryCount) GetArrivalCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_ArrivalCount
+	}
+	return 0
+}
+
+func (x *TryCount) GetDidCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_DidCount
+	}
+	return 0
+}
+
+func (x *TryCount) SetArrivalCount(v int64) {
+	x.xxx_hidden_ArrivalCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *TryCount) SetDidCount(v int64) {
+	x.xxx_hidden_DidCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *TryCount) HasArrivalCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *TryCount) HasDidCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *TryCount) ClearArrivalCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ArrivalCount = 0
+}
+
+func (x *TryCount) ClearDidCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_DidCount = 0
+}
+
+type TryCount_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ArrivalCount *int64
+	// How many of them did it.
+	DidCount *int64
+}
+
+func (b0 TryCount_builder) Build() *TryCount {
+	m0 := &TryCount{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ArrivalCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_ArrivalCount = *b.ArrivalCount
+	}
+	if b.DidCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_DidCount = *b.DidCount
+	}
+	return m0
+}
+
 var File_dashboard_ideas_v1_ideas_proto protoreflect.FileDescriptor
 
 const file_dashboard_ideas_v1_ideas_proto_rawDesc = "" +
 	"\n" +
-	"\x1edashboard/ideas/v1/ideas.proto\x12\x12dashboard.ideas.v1\x1a\x1bbuf/validate/validate.proto\x1a\x17common/v1/filters.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x0f\n" +
-	"\vListRequestX\x02\"\x88\x01\n" +
+	"\x1edashboard/ideas/v1/ideas.proto\x12\x12dashboard.ideas.v1\x1a\x1bbuf/validate/validate.proto\x1a\x17common/v1/filters.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/profiles/v1/profiles.proto\"\x0f\n" +
+	"\vListRequestX\x02\"\xaf\x01\n" +
 	"\fListResponse\x12.\n" +
 	"\x05ideas\x18\x01 \x03(\v2\x18.dashboard.ideas.v1.IdeaR\x05ideas\x12F\n" +
-	"\x11nightly_test_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x0fnightlyTestTimeX\x02\"\xd5\x04\n" +
+	"\x11nightly_test_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x0fnightlyTestTime\x12%\n" +
+	"\x0esupports_tries\x18\x03 \x01(\bR\rsupportsTriesX\x02\"\xd5\x04\n" +
 	"\rCreateRequest\x12\x82\x04\n" +
 	"\x05event\x18\x01 \x01(\v2\x16.common.v1.EventFilterB\xd3\x03\xbaH\xcf\x03\xba\x01\x9f\x01\n" +
 	"\x1asaved_event_only_in_charts\x12ea saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight\x1a\x1a!this.kind.startsWith('@')\xba\x01?\n" +
@@ -2646,7 +5056,70 @@ const file_dashboard_ideas_v1_ideas_proto_rawDesc = "" +
 	"\vTestRequest\x12(\n" +
 	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02idX\x02\">\n" +
 	"\fTestResponse\x12,\n" +
-	"\x04idea\x18\x01 \x01(\v2\x18.dashboard.ideas.v1.IdeaR\x04ideaX\x02\"\xd0\x02\n" +
+	"\x04idea\x18\x01 \x01(\v2\x18.dashboard.ideas.v1.IdeaR\x04ideaX\x02\"\x7f\n" +
+	"\x0fStartTryRequest\x12(\n" +
+	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\x12@\n" +
+	"\x0freplaced_try_id\x18\x02 \x01(\tB\x18\xbaH\x15r\x132\x11^$|^[0-9a-v]{20}$R\rreplacedTryIdX\x02\"B\n" +
+	"\x10StartTryResponse\x12,\n" +
+	"\x04idea\x18\x01 \x01(\v2\x18.dashboard.ideas.v1.IdeaR\x04ideaX\x02\"m\n" +
+	"\x0eStopTryRequest\x12(\n" +
+	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\x12/\n" +
+	"\x06try_id\x18\x02 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x05tryIdX\x02\"A\n" +
+	"\x0fStopTryResponse\x12,\n" +
+	"\x04idea\x18\x01 \x01(\v2\x18.dashboard.ideas.v1.IdeaR\x04ideaX\x02\"\x17\n" +
+	"\x13ListSearchesRequestX\x02\"n\n" +
+	"\x14ListSearchesResponse\x126\n" +
+	"\bsearches\x18\x01 \x03(\v2\x1a.dashboard.ideas.v1.SearchR\bsearches\x12\x1c\n" +
+	"\tsearching\x18\x02 \x01(\bR\tsearchingX\x02\"8\n" +
+	"\n" +
+	"GetRequest\x12(\n" +
+	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02idX\x02\"=\n" +
+	"\vGetResponse\x12,\n" +
+	"\x04idea\x18\x01 \x01(\v2\x18.dashboard.ideas.v1.IdeaR\x04ideaX\x02\"\x86\x04\n" +
+	"\x06Search\x125\n" +
+	"\aoutcome\x18\x01 \x01(\v2\x1b.dashboard.ideas.v1.OutcomeR\aoutcome\x12&\n" +
+	"\x0foutcome_goal_id\x18\x02 \x01(\tR\routcomeGoalId\x12;\n" +
+	"\vsearch_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"searchTime\x12.\n" +
+	"\x05finds\x18\x04 \x03(\v2\x18.dashboard.ideas.v1.IdeaR\x05finds\x12\x1f\n" +
+	"\vtried_count\x18\x05 \x01(\x03R\n" +
+	"triedCount\x12#\n" +
+	"\rarrival_count\x18\x06 \x01(\x03R\farrivalCount\x120\n" +
+	"\x14needed_arrival_count\x18\a \x01(\x03R\x12neededArrivalCount\x12?\n" +
+	"\rexpected_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\fexpectedTime\x12J\n" +
+	"\x13counting_start_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x11countingStartTime\x12)\n" +
+	"\x10cookieless_count\x18\n" +
+	" \x01(\x03R\x0fcookielessCountX\x02\"\xc1\x01\n" +
+	"\x13ListJourneysRequest\x12=\n" +
+	"\aoutcome\x18\x01 \x01(\v2\x1b.dashboard.ideas.v1.OutcomeB\x06\xbaH\x03\xc8\x01\x01R\aoutcome\x12&\n" +
+	"\tpage_size\x18\x02 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x14(\x00R\bpageSize\x12A\n" +
+	"\n" +
+	"page_token\x18\x03 \x01(\tB\"\xbaH\x1fr\x1d2\x1b^$|^[0-9]{1,12}_[0-9]{1,2}$R\tpageTokenX\x02\"y\n" +
+	"\x14ListJourneysResponse\x127\n" +
+	"\bjourneys\x18\x01 \x03(\v2\x1b.dashboard.ideas.v1.JourneyR\bjourneys\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"\xec\x02\n" +
+	"\aJourney\x125\n" +
+	"\aprofile\x18\x01 \x01(\v2\x1b.shared.profiles.v1.ProfileR\aprofile\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\x129\n" +
+	"\n" +
+	"start_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x12(\n" +
+	"\x10return_day_count\x18\x04 \x01(\x05R\x0ereturnDayCount\x12=\n" +
+	"\foutcome_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\voutcomeTime\x125\n" +
+	"\aarrival\x18\x06 \x01(\v2\x1b.dashboard.ideas.v1.ArrivalR\aarrival\x12.\n" +
+	"\x05steps\x18\a \x03(\v2\x18.dashboard.ideas.v1.StepR\x05stepsX\x02\"\xc2\x01\n" +
+	"\aArrival\x12\x18\n" +
+	"\achannel\x18\x01 \x01(\tR\achannel\x12'\n" +
+	"\x0freferrer_domain\x18\x02 \x01(\tR\x0ereferrerDomain\x12\x1d\n" +
+	"\n" +
+	"utm_source\x18\x03 \x01(\tR\tutmSource\x12!\n" +
+	"\futm_campaign\x18\x04 \x01(\tR\vutmCampaign\x120\n" +
+	"\alanding\x18\x05 \x01(\v2\x16.common.v1.EventFilterR\alandingX\x02\"\x87\x01\n" +
+	"\x04Step\x12,\n" +
+	"\x05event\x18\x01 \x01(\v2\x16.common.v1.EventFilterR\x05event\x12\x14\n" +
+	"\x05count\x18\x02 \x01(\x05R\x05count\x129\n" +
+	"\n" +
+	"first_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tfirstTimeX\x02\"\x9f\x04\n" +
 	"\x04Idea\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12,\n" +
@@ -2656,7 +5129,12 @@ const file_dashboard_ideas_v1_ideas_proto_rawDesc = "" +
 	"createTime\x12\x17\n" +
 	"\agoal_id\x18\x06 \x01(\tR\x06goalId\x12&\n" +
 	"\x0foutcome_goal_id\x18\a \x01(\tR\routcomeGoalId\x120\n" +
-	"\x04test\x18\b \x01(\v2\x1c.dashboard.ideas.v1.IdeaTestR\x04testX\x02\"\xba\x01\n" +
+	"\x04test\x18\b \x01(\v2\x1c.dashboard.ideas.v1.IdeaTestR\x04test\x12-\n" +
+	"\x05tries\x18\t \x03(\v2\x17.dashboard.ideas.v1.TryR\x05tries\x12'\n" +
+	"\x10step_to_goal_ids\x18\n" +
+	" \x03(\tR\rstepToGoalIds\x12C\n" +
+	"\x1fholds_up_for_second_week_return\x18\v \x01(\bR\x1aholdsUpForSecondWeekReturn\x120\n" +
+	"\x15holds_up_for_goal_ids\x18\f \x03(\tR\x11holdsUpForGoalIdsX\x02\"\xba\x01\n" +
 	"\aOutcome\x12T\n" +
 	"\x12second_week_return\x18\x01 \x01(\v2$.dashboard.ideas.v1.SecondWeekReturnH\x00R\x10secondWeekReturn\x12H\n" +
 	"\x0esame_day_event\x18\x02 \x01(\v2 .dashboard.ideas.v1.SameDayEventH\x00R\fsameDayEventB\r\n" +
@@ -2666,7 +5144,7 @@ const file_dashboard_ideas_v1_ideas_proto_rawDesc = "" +
 	"\x05event\x18\x01 \x01(\v2\x16.common.v1.EventFilterB\xe3\x03\xbaH\xdf\x03\xba\x01\x9f\x01\n" +
 	"\x1asaved_event_only_in_charts\x12ea saved event works only in the events of a trends, segmentation, funnel, or weekday and hour insight\x1a\x1a!this.kind.startsWith('@')\xba\x01J\n" +
 	"\x17idea_outcome_event_kind\x12\x1ean outcome needs an event kind\x1a\x0fthis.kind != ''\xba\x01\xe8\x01\n" +
-	"\x1eidea_outcome_event_not_profile\x12Wan outcome is something people do, so its event can't be filtered by a profile property\x1amthis.filters.size() > 50 || this.filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_PROFILE)\xc8\x01\x01R\x05eventX\x02\"\xde\x05\n" +
+	"\x1eidea_outcome_event_not_profile\x12Wan outcome is something people do, so its event can't be filtered by a profile property\x1amthis.filters.size() > 50 || this.filters.all(f, f.source != common.v1.PropertySource.PROPERTY_SOURCE_PROFILE)\xc8\x01\x01R\x05eventX\x02\"\xfb\x05\n" +
 	"\bIdeaTest\x127\n" +
 	"\ttest_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\btestTime\x125\n" +
 	"\averdict\x18\x02 \x01(\x0e2\x1b.dashboard.ideas.v1.VerdictR\averdict\x12>\n" +
@@ -2684,7 +5162,8 @@ const file_dashboard_ideas_v1_ideas_proto_rawDesc = "" +
 	"\x10cookieless_count\x18\v \x01(\x03R\x0fcookielessCount\x12\x1d\n" +
 	"\n" +
 	"usual_step\x18\f \x01(\bR\tusualStep\x12\x17\n" +
-	"\aheld_up\x18\r \x01(\bR\x06heldUpX\x02\"\xa4\x04\n" +
+	"\aheld_up\x18\r \x01(\bR\x06heldUp\x12\x1b\n" +
+	"\tdid_count\x18\x0e \x01(\x03R\bdidCountX\x02\"\xa4\x04\n" +
 	"\n" +
 	"Comparison\x12\x1b\n" +
 	"\tdid_count\x18\x01 \x01(\x03R\bdidCount\x12#\n" +
@@ -2711,7 +5190,24 @@ const file_dashboard_ideas_v1_ideas_proto_rawDesc = "" +
 	"\x14others_reached_share\x18\x04 \x01(\x01R\x12othersReachedShareX\x02\"c\n" +
 	"\x10SystemComparison\x12\x16\n" +
 	"\x06system\x18\x01 \x01(\tR\x06system\x125\n" +
-	"\averdict\x18\x02 \x01(\x0e2\x1b.dashboard.ideas.v1.VerdictR\averdictX\x02*\x95\x02\n" +
+	"\averdict\x18\x02 \x01(\x0e2\x1b.dashboard.ideas.v1.VerdictR\averdictX\x02\"\xbf\x03\n" +
+	"\x03Try\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x129\n" +
+	"\n" +
+	"start_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x125\n" +
+	"\bend_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x124\n" +
+	"\x06before\x18\x04 \x01(\v2\x1c.dashboard.ideas.v1.TryCountR\x06before\x122\n" +
+	"\x05since\x18\x05 \x01(\v2\x1c.dashboard.ideas.v1.TryCountR\x05since\x12\x1c\n" +
+	"\n" +
+	"more_do_it\x18\x06 \x01(\bR\bmoreDoIt\x125\n" +
+	"\averdict\x18\a \x01(\x0e2\x1b.dashboard.ideas.v1.VerdictR\averdict\x12>\n" +
+	"\n" +
+	"comparison\x18\b \x01(\v2\x1e.dashboard.ideas.v1.ComparisonR\n" +
+	"comparison\x125\n" +
+	"\x06result\x18\t \x01(\x0e2\x1d.dashboard.ideas.v1.TryResultR\x06resultX\x02\"N\n" +
+	"\bTryCount\x12#\n" +
+	"\rarrival_count\x18\x01 \x01(\x03R\farrivalCount\x12\x1b\n" +
+	"\tdid_count\x18\x02 \x01(\x03R\bdidCountX\x02*\x95\x02\n" +
 	"\aVerdict\x12\x17\n" +
 	"\x13VERDICT_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10VERDICT_HOLDS_UP\x10\x01\x12\x15\n" +
@@ -2722,85 +5218,150 @@ const file_dashboard_ideas_v1_ideas_proto_rawDesc = "" +
 	"\x18VERDICT_ALMOST_EVERYBODY\x10\x06\x12\x1d\n" +
 	"\x19VERDICT_NEEDS_MORE_PEOPLE\x10\a\x12\x1e\n" +
 	"\x1aVERDICT_STOPPED_HOLDING_UP\x10\b\x12\x17\n" +
-	"\x13VERDICT_CANNOT_TELL\x10\t0\x022\x97\x03\n" +
+	"\x13VERDICT_CANNOT_TELL\x10\t0\x02*x\n" +
+	"\tTryResult\x12\x1a\n" +
+	"\x16TRY_RESULT_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10TRY_RESULT_WORKS\x10\x01\x12\x1b\n" +
+	"\x17TRY_RESULT_DID_NOT_HELP\x10\x02\x12\x1a\n" +
+	"\x16TRY_RESULT_CANNOT_TELL\x10\x030\x022\xd0\x06\n" +
 	"\fIdeasService\x12I\n" +
 	"\x04List\x12\x1f.dashboard.ideas.v1.ListRequest\x1a .dashboard.ideas.v1.ListResponse\x12O\n" +
 	"\x06Create\x12!.dashboard.ideas.v1.CreateRequest\x1a\".dashboard.ideas.v1.CreateResponse\x12O\n" +
 	"\x06Update\x12!.dashboard.ideas.v1.UpdateRequest\x1a\".dashboard.ideas.v1.UpdateResponse\x12O\n" +
-	"\x06Delete\x12!.dashboard.ideas.v1.DeleteRequest\x1a\".dashboard.ideas.v1.DeleteResponse\x12I\n" +
-	"\x04Test\x12\x1f.dashboard.ideas.v1.TestRequest\x1a .dashboard.ideas.v1.TestResponseBOZCgithub.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1;ideasv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
+	"\x06Delete\x12!.dashboard.ideas.v1.DeleteRequest\x1a\".dashboard.ideas.v1.DeleteResponse\x12a\n" +
+	"\fListSearches\x12'.dashboard.ideas.v1.ListSearchesRequest\x1a(.dashboard.ideas.v1.ListSearchesResponse\x12F\n" +
+	"\x03Get\x12\x1e.dashboard.ideas.v1.GetRequest\x1a\x1f.dashboard.ideas.v1.GetResponse\x12I\n" +
+	"\x04Test\x12\x1f.dashboard.ideas.v1.TestRequest\x1a .dashboard.ideas.v1.TestResponse\x12U\n" +
+	"\bStartTry\x12#.dashboard.ideas.v1.StartTryRequest\x1a$.dashboard.ideas.v1.StartTryResponse\x12R\n" +
+	"\aStopTry\x12\".dashboard.ideas.v1.StopTryRequest\x1a#.dashboard.ideas.v1.StopTryResponse\x12a\n" +
+	"\fListJourneys\x12'.dashboard.ideas.v1.ListJourneysRequest\x1a(.dashboard.ideas.v1.ListJourneysResponseBOZCgithub.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1;ideasv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
-var file_dashboard_ideas_v1_ideas_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_dashboard_ideas_v1_ideas_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_dashboard_ideas_v1_ideas_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_dashboard_ideas_v1_ideas_proto_msgTypes = make([]protoimpl.MessageInfo, 35)
 var file_dashboard_ideas_v1_ideas_proto_goTypes = []any{
 	(Verdict)(0),                  // 0: dashboard.ideas.v1.Verdict
-	(*ListRequest)(nil),           // 1: dashboard.ideas.v1.ListRequest
-	(*ListResponse)(nil),          // 2: dashboard.ideas.v1.ListResponse
-	(*CreateRequest)(nil),         // 3: dashboard.ideas.v1.CreateRequest
-	(*CreateResponse)(nil),        // 4: dashboard.ideas.v1.CreateResponse
-	(*UpdateRequest)(nil),         // 5: dashboard.ideas.v1.UpdateRequest
-	(*UpdateResponse)(nil),        // 6: dashboard.ideas.v1.UpdateResponse
-	(*DeleteRequest)(nil),         // 7: dashboard.ideas.v1.DeleteRequest
-	(*DeleteResponse)(nil),        // 8: dashboard.ideas.v1.DeleteResponse
-	(*TestRequest)(nil),           // 9: dashboard.ideas.v1.TestRequest
-	(*TestResponse)(nil),          // 10: dashboard.ideas.v1.TestResponse
-	(*Idea)(nil),                  // 11: dashboard.ideas.v1.Idea
-	(*Outcome)(nil),               // 12: dashboard.ideas.v1.Outcome
-	(*SecondWeekReturn)(nil),      // 13: dashboard.ideas.v1.SecondWeekReturn
-	(*SameDayEvent)(nil),          // 14: dashboard.ideas.v1.SameDayEvent
-	(*IdeaTest)(nil),              // 15: dashboard.ideas.v1.IdeaTest
-	(*Comparison)(nil),            // 16: dashboard.ideas.v1.Comparison
-	(*MonthComparison)(nil),       // 17: dashboard.ideas.v1.MonthComparison
-	(*ThirdComparison)(nil),       // 18: dashboard.ideas.v1.ThirdComparison
-	(*SystemComparison)(nil),      // 19: dashboard.ideas.v1.SystemComparison
-	(*timestamppb.Timestamp)(nil), // 20: google.protobuf.Timestamp
-	(*v1.EventFilter)(nil),        // 21: common.v1.EventFilter
+	(TryResult)(0),                // 1: dashboard.ideas.v1.TryResult
+	(*ListRequest)(nil),           // 2: dashboard.ideas.v1.ListRequest
+	(*ListResponse)(nil),          // 3: dashboard.ideas.v1.ListResponse
+	(*CreateRequest)(nil),         // 4: dashboard.ideas.v1.CreateRequest
+	(*CreateResponse)(nil),        // 5: dashboard.ideas.v1.CreateResponse
+	(*UpdateRequest)(nil),         // 6: dashboard.ideas.v1.UpdateRequest
+	(*UpdateResponse)(nil),        // 7: dashboard.ideas.v1.UpdateResponse
+	(*DeleteRequest)(nil),         // 8: dashboard.ideas.v1.DeleteRequest
+	(*DeleteResponse)(nil),        // 9: dashboard.ideas.v1.DeleteResponse
+	(*TestRequest)(nil),           // 10: dashboard.ideas.v1.TestRequest
+	(*TestResponse)(nil),          // 11: dashboard.ideas.v1.TestResponse
+	(*StartTryRequest)(nil),       // 12: dashboard.ideas.v1.StartTryRequest
+	(*StartTryResponse)(nil),      // 13: dashboard.ideas.v1.StartTryResponse
+	(*StopTryRequest)(nil),        // 14: dashboard.ideas.v1.StopTryRequest
+	(*StopTryResponse)(nil),       // 15: dashboard.ideas.v1.StopTryResponse
+	(*ListSearchesRequest)(nil),   // 16: dashboard.ideas.v1.ListSearchesRequest
+	(*ListSearchesResponse)(nil),  // 17: dashboard.ideas.v1.ListSearchesResponse
+	(*GetRequest)(nil),            // 18: dashboard.ideas.v1.GetRequest
+	(*GetResponse)(nil),           // 19: dashboard.ideas.v1.GetResponse
+	(*Search)(nil),                // 20: dashboard.ideas.v1.Search
+	(*ListJourneysRequest)(nil),   // 21: dashboard.ideas.v1.ListJourneysRequest
+	(*ListJourneysResponse)(nil),  // 22: dashboard.ideas.v1.ListJourneysResponse
+	(*Journey)(nil),               // 23: dashboard.ideas.v1.Journey
+	(*Arrival)(nil),               // 24: dashboard.ideas.v1.Arrival
+	(*Step)(nil),                  // 25: dashboard.ideas.v1.Step
+	(*Idea)(nil),                  // 26: dashboard.ideas.v1.Idea
+	(*Outcome)(nil),               // 27: dashboard.ideas.v1.Outcome
+	(*SecondWeekReturn)(nil),      // 28: dashboard.ideas.v1.SecondWeekReturn
+	(*SameDayEvent)(nil),          // 29: dashboard.ideas.v1.SameDayEvent
+	(*IdeaTest)(nil),              // 30: dashboard.ideas.v1.IdeaTest
+	(*Comparison)(nil),            // 31: dashboard.ideas.v1.Comparison
+	(*MonthComparison)(nil),       // 32: dashboard.ideas.v1.MonthComparison
+	(*ThirdComparison)(nil),       // 33: dashboard.ideas.v1.ThirdComparison
+	(*SystemComparison)(nil),      // 34: dashboard.ideas.v1.SystemComparison
+	(*Try)(nil),                   // 35: dashboard.ideas.v1.Try
+	(*TryCount)(nil),              // 36: dashboard.ideas.v1.TryCount
+	(*timestamppb.Timestamp)(nil), // 37: google.protobuf.Timestamp
+	(*v1.EventFilter)(nil),        // 38: common.v1.EventFilter
+	(*v11.Profile)(nil),           // 39: shared.profiles.v1.Profile
 }
 var file_dashboard_ideas_v1_ideas_proto_depIdxs = []int32{
-	11, // 0: dashboard.ideas.v1.ListResponse.ideas:type_name -> dashboard.ideas.v1.Idea
-	20, // 1: dashboard.ideas.v1.ListResponse.nightly_test_time:type_name -> google.protobuf.Timestamp
-	21, // 2: dashboard.ideas.v1.CreateRequest.event:type_name -> common.v1.EventFilter
-	12, // 3: dashboard.ideas.v1.CreateRequest.outcome:type_name -> dashboard.ideas.v1.Outcome
-	11, // 4: dashboard.ideas.v1.CreateResponse.idea:type_name -> dashboard.ideas.v1.Idea
-	11, // 5: dashboard.ideas.v1.UpdateResponse.idea:type_name -> dashboard.ideas.v1.Idea
-	11, // 6: dashboard.ideas.v1.TestResponse.idea:type_name -> dashboard.ideas.v1.Idea
-	21, // 7: dashboard.ideas.v1.Idea.event:type_name -> common.v1.EventFilter
-	12, // 8: dashboard.ideas.v1.Idea.outcome:type_name -> dashboard.ideas.v1.Outcome
-	20, // 9: dashboard.ideas.v1.Idea.create_time:type_name -> google.protobuf.Timestamp
-	15, // 10: dashboard.ideas.v1.Idea.test:type_name -> dashboard.ideas.v1.IdeaTest
-	13, // 11: dashboard.ideas.v1.Outcome.second_week_return:type_name -> dashboard.ideas.v1.SecondWeekReturn
-	14, // 12: dashboard.ideas.v1.Outcome.same_day_event:type_name -> dashboard.ideas.v1.SameDayEvent
-	21, // 13: dashboard.ideas.v1.SameDayEvent.event:type_name -> common.v1.EventFilter
-	20, // 14: dashboard.ideas.v1.IdeaTest.test_time:type_name -> google.protobuf.Timestamp
-	0,  // 15: dashboard.ideas.v1.IdeaTest.verdict:type_name -> dashboard.ideas.v1.Verdict
-	16, // 16: dashboard.ideas.v1.IdeaTest.comparison:type_name -> dashboard.ideas.v1.Comparison
-	20, // 17: dashboard.ideas.v1.IdeaTest.comparison_time:type_name -> google.protobuf.Timestamp
-	16, // 18: dashboard.ideas.v1.IdeaTest.later_comparison:type_name -> dashboard.ideas.v1.Comparison
-	16, // 19: dashboard.ideas.v1.IdeaTest.earlier_comparison:type_name -> dashboard.ideas.v1.Comparison
-	20, // 20: dashboard.ideas.v1.IdeaTest.first_arrival_time:type_name -> google.protobuf.Timestamp
-	20, // 21: dashboard.ideas.v1.IdeaTest.counting_start_time:type_name -> google.protobuf.Timestamp
-	20, // 22: dashboard.ideas.v1.Comparison.expected_time:type_name -> google.protobuf.Timestamp
-	17, // 23: dashboard.ideas.v1.Comparison.months:type_name -> dashboard.ideas.v1.MonthComparison
-	18, // 24: dashboard.ideas.v1.Comparison.thirds:type_name -> dashboard.ideas.v1.ThirdComparison
-	19, // 25: dashboard.ideas.v1.Comparison.systems:type_name -> dashboard.ideas.v1.SystemComparison
-	20, // 26: dashboard.ideas.v1.ThirdComparison.start_time:type_name -> google.protobuf.Timestamp
-	20, // 27: dashboard.ideas.v1.ThirdComparison.end_time:type_name -> google.protobuf.Timestamp
-	0,  // 28: dashboard.ideas.v1.SystemComparison.verdict:type_name -> dashboard.ideas.v1.Verdict
-	1,  // 29: dashboard.ideas.v1.IdeasService.List:input_type -> dashboard.ideas.v1.ListRequest
-	3,  // 30: dashboard.ideas.v1.IdeasService.Create:input_type -> dashboard.ideas.v1.CreateRequest
-	5,  // 31: dashboard.ideas.v1.IdeasService.Update:input_type -> dashboard.ideas.v1.UpdateRequest
-	7,  // 32: dashboard.ideas.v1.IdeasService.Delete:input_type -> dashboard.ideas.v1.DeleteRequest
-	9,  // 33: dashboard.ideas.v1.IdeasService.Test:input_type -> dashboard.ideas.v1.TestRequest
-	2,  // 34: dashboard.ideas.v1.IdeasService.List:output_type -> dashboard.ideas.v1.ListResponse
-	4,  // 35: dashboard.ideas.v1.IdeasService.Create:output_type -> dashboard.ideas.v1.CreateResponse
-	6,  // 36: dashboard.ideas.v1.IdeasService.Update:output_type -> dashboard.ideas.v1.UpdateResponse
-	8,  // 37: dashboard.ideas.v1.IdeasService.Delete:output_type -> dashboard.ideas.v1.DeleteResponse
-	10, // 38: dashboard.ideas.v1.IdeasService.Test:output_type -> dashboard.ideas.v1.TestResponse
-	34, // [34:39] is the sub-list for method output_type
-	29, // [29:34] is the sub-list for method input_type
-	29, // [29:29] is the sub-list for extension type_name
-	29, // [29:29] is the sub-list for extension extendee
-	0,  // [0:29] is the sub-list for field type_name
+	26, // 0: dashboard.ideas.v1.ListResponse.ideas:type_name -> dashboard.ideas.v1.Idea
+	37, // 1: dashboard.ideas.v1.ListResponse.nightly_test_time:type_name -> google.protobuf.Timestamp
+	38, // 2: dashboard.ideas.v1.CreateRequest.event:type_name -> common.v1.EventFilter
+	27, // 3: dashboard.ideas.v1.CreateRequest.outcome:type_name -> dashboard.ideas.v1.Outcome
+	26, // 4: dashboard.ideas.v1.CreateResponse.idea:type_name -> dashboard.ideas.v1.Idea
+	26, // 5: dashboard.ideas.v1.UpdateResponse.idea:type_name -> dashboard.ideas.v1.Idea
+	26, // 6: dashboard.ideas.v1.TestResponse.idea:type_name -> dashboard.ideas.v1.Idea
+	26, // 7: dashboard.ideas.v1.StartTryResponse.idea:type_name -> dashboard.ideas.v1.Idea
+	26, // 8: dashboard.ideas.v1.StopTryResponse.idea:type_name -> dashboard.ideas.v1.Idea
+	20, // 9: dashboard.ideas.v1.ListSearchesResponse.searches:type_name -> dashboard.ideas.v1.Search
+	26, // 10: dashboard.ideas.v1.GetResponse.idea:type_name -> dashboard.ideas.v1.Idea
+	27, // 11: dashboard.ideas.v1.Search.outcome:type_name -> dashboard.ideas.v1.Outcome
+	37, // 12: dashboard.ideas.v1.Search.search_time:type_name -> google.protobuf.Timestamp
+	26, // 13: dashboard.ideas.v1.Search.finds:type_name -> dashboard.ideas.v1.Idea
+	37, // 14: dashboard.ideas.v1.Search.expected_time:type_name -> google.protobuf.Timestamp
+	37, // 15: dashboard.ideas.v1.Search.counting_start_time:type_name -> google.protobuf.Timestamp
+	27, // 16: dashboard.ideas.v1.ListJourneysRequest.outcome:type_name -> dashboard.ideas.v1.Outcome
+	23, // 17: dashboard.ideas.v1.ListJourneysResponse.journeys:type_name -> dashboard.ideas.v1.Journey
+	39, // 18: dashboard.ideas.v1.Journey.profile:type_name -> shared.profiles.v1.Profile
+	37, // 19: dashboard.ideas.v1.Journey.start_time:type_name -> google.protobuf.Timestamp
+	37, // 20: dashboard.ideas.v1.Journey.outcome_time:type_name -> google.protobuf.Timestamp
+	24, // 21: dashboard.ideas.v1.Journey.arrival:type_name -> dashboard.ideas.v1.Arrival
+	25, // 22: dashboard.ideas.v1.Journey.steps:type_name -> dashboard.ideas.v1.Step
+	38, // 23: dashboard.ideas.v1.Arrival.landing:type_name -> common.v1.EventFilter
+	38, // 24: dashboard.ideas.v1.Step.event:type_name -> common.v1.EventFilter
+	37, // 25: dashboard.ideas.v1.Step.first_time:type_name -> google.protobuf.Timestamp
+	38, // 26: dashboard.ideas.v1.Idea.event:type_name -> common.v1.EventFilter
+	27, // 27: dashboard.ideas.v1.Idea.outcome:type_name -> dashboard.ideas.v1.Outcome
+	37, // 28: dashboard.ideas.v1.Idea.create_time:type_name -> google.protobuf.Timestamp
+	30, // 29: dashboard.ideas.v1.Idea.test:type_name -> dashboard.ideas.v1.IdeaTest
+	35, // 30: dashboard.ideas.v1.Idea.tries:type_name -> dashboard.ideas.v1.Try
+	28, // 31: dashboard.ideas.v1.Outcome.second_week_return:type_name -> dashboard.ideas.v1.SecondWeekReturn
+	29, // 32: dashboard.ideas.v1.Outcome.same_day_event:type_name -> dashboard.ideas.v1.SameDayEvent
+	38, // 33: dashboard.ideas.v1.SameDayEvent.event:type_name -> common.v1.EventFilter
+	37, // 34: dashboard.ideas.v1.IdeaTest.test_time:type_name -> google.protobuf.Timestamp
+	0,  // 35: dashboard.ideas.v1.IdeaTest.verdict:type_name -> dashboard.ideas.v1.Verdict
+	31, // 36: dashboard.ideas.v1.IdeaTest.comparison:type_name -> dashboard.ideas.v1.Comparison
+	37, // 37: dashboard.ideas.v1.IdeaTest.comparison_time:type_name -> google.protobuf.Timestamp
+	31, // 38: dashboard.ideas.v1.IdeaTest.later_comparison:type_name -> dashboard.ideas.v1.Comparison
+	31, // 39: dashboard.ideas.v1.IdeaTest.earlier_comparison:type_name -> dashboard.ideas.v1.Comparison
+	37, // 40: dashboard.ideas.v1.IdeaTest.first_arrival_time:type_name -> google.protobuf.Timestamp
+	37, // 41: dashboard.ideas.v1.IdeaTest.counting_start_time:type_name -> google.protobuf.Timestamp
+	37, // 42: dashboard.ideas.v1.Comparison.expected_time:type_name -> google.protobuf.Timestamp
+	32, // 43: dashboard.ideas.v1.Comparison.months:type_name -> dashboard.ideas.v1.MonthComparison
+	33, // 44: dashboard.ideas.v1.Comparison.thirds:type_name -> dashboard.ideas.v1.ThirdComparison
+	34, // 45: dashboard.ideas.v1.Comparison.systems:type_name -> dashboard.ideas.v1.SystemComparison
+	37, // 46: dashboard.ideas.v1.ThirdComparison.start_time:type_name -> google.protobuf.Timestamp
+	37, // 47: dashboard.ideas.v1.ThirdComparison.end_time:type_name -> google.protobuf.Timestamp
+	0,  // 48: dashboard.ideas.v1.SystemComparison.verdict:type_name -> dashboard.ideas.v1.Verdict
+	37, // 49: dashboard.ideas.v1.Try.start_time:type_name -> google.protobuf.Timestamp
+	37, // 50: dashboard.ideas.v1.Try.end_time:type_name -> google.protobuf.Timestamp
+	36, // 51: dashboard.ideas.v1.Try.before:type_name -> dashboard.ideas.v1.TryCount
+	36, // 52: dashboard.ideas.v1.Try.since:type_name -> dashboard.ideas.v1.TryCount
+	0,  // 53: dashboard.ideas.v1.Try.verdict:type_name -> dashboard.ideas.v1.Verdict
+	31, // 54: dashboard.ideas.v1.Try.comparison:type_name -> dashboard.ideas.v1.Comparison
+	1,  // 55: dashboard.ideas.v1.Try.result:type_name -> dashboard.ideas.v1.TryResult
+	2,  // 56: dashboard.ideas.v1.IdeasService.List:input_type -> dashboard.ideas.v1.ListRequest
+	4,  // 57: dashboard.ideas.v1.IdeasService.Create:input_type -> dashboard.ideas.v1.CreateRequest
+	6,  // 58: dashboard.ideas.v1.IdeasService.Update:input_type -> dashboard.ideas.v1.UpdateRequest
+	8,  // 59: dashboard.ideas.v1.IdeasService.Delete:input_type -> dashboard.ideas.v1.DeleteRequest
+	16, // 60: dashboard.ideas.v1.IdeasService.ListSearches:input_type -> dashboard.ideas.v1.ListSearchesRequest
+	18, // 61: dashboard.ideas.v1.IdeasService.Get:input_type -> dashboard.ideas.v1.GetRequest
+	10, // 62: dashboard.ideas.v1.IdeasService.Test:input_type -> dashboard.ideas.v1.TestRequest
+	12, // 63: dashboard.ideas.v1.IdeasService.StartTry:input_type -> dashboard.ideas.v1.StartTryRequest
+	14, // 64: dashboard.ideas.v1.IdeasService.StopTry:input_type -> dashboard.ideas.v1.StopTryRequest
+	21, // 65: dashboard.ideas.v1.IdeasService.ListJourneys:input_type -> dashboard.ideas.v1.ListJourneysRequest
+	3,  // 66: dashboard.ideas.v1.IdeasService.List:output_type -> dashboard.ideas.v1.ListResponse
+	5,  // 67: dashboard.ideas.v1.IdeasService.Create:output_type -> dashboard.ideas.v1.CreateResponse
+	7,  // 68: dashboard.ideas.v1.IdeasService.Update:output_type -> dashboard.ideas.v1.UpdateResponse
+	9,  // 69: dashboard.ideas.v1.IdeasService.Delete:output_type -> dashboard.ideas.v1.DeleteResponse
+	17, // 70: dashboard.ideas.v1.IdeasService.ListSearches:output_type -> dashboard.ideas.v1.ListSearchesResponse
+	19, // 71: dashboard.ideas.v1.IdeasService.Get:output_type -> dashboard.ideas.v1.GetResponse
+	11, // 72: dashboard.ideas.v1.IdeasService.Test:output_type -> dashboard.ideas.v1.TestResponse
+	13, // 73: dashboard.ideas.v1.IdeasService.StartTry:output_type -> dashboard.ideas.v1.StartTryResponse
+	15, // 74: dashboard.ideas.v1.IdeasService.StopTry:output_type -> dashboard.ideas.v1.StopTryResponse
+	22, // 75: dashboard.ideas.v1.IdeasService.ListJourneys:output_type -> dashboard.ideas.v1.ListJourneysResponse
+	66, // [66:76] is the sub-list for method output_type
+	56, // [56:66] is the sub-list for method input_type
+	56, // [56:56] is the sub-list for extension type_name
+	56, // [56:56] is the sub-list for extension extendee
+	0,  // [0:56] is the sub-list for field type_name
 }
 
 func init() { file_dashboard_ideas_v1_ideas_proto_init() }
@@ -2808,7 +5369,7 @@ func file_dashboard_ideas_v1_ideas_proto_init() {
 	if File_dashboard_ideas_v1_ideas_proto != nil {
 		return
 	}
-	file_dashboard_ideas_v1_ideas_proto_msgTypes[11].OneofWrappers = []any{
+	file_dashboard_ideas_v1_ideas_proto_msgTypes[25].OneofWrappers = []any{
 		(*outcome_SecondWeekReturn)(nil),
 		(*outcome_SameDayEvent)(nil),
 	}
@@ -2817,8 +5378,8 @@ func file_dashboard_ideas_v1_ideas_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_dashboard_ideas_v1_ideas_proto_rawDesc), len(file_dashboard_ideas_v1_ideas_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   19,
+			NumEnums:      2,
+			NumMessages:   35,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -66,11 +66,6 @@ var RetentionTotalsQuery, RetentionSpendQuery = retentionTotalsQuery, retentionS
 // HowOftenQuery is the statement behind a how often report, and DrawnRanges writes its ranges as text.
 var HowOftenQuery, DrawnRanges = howOftenQuery, drawn
 
-// WindowCountsSQL is the statement CountWindows runs to count req's event in each of windows.
-func WindowCountsSQL(e *Executor, projectID string, req *insightsv1.QueryRequest, windows []TimeWindow, now time.Time) (string, []any, error) {
-	return e.windowCountsQuery(projectID, req, nil, windows, now)
-}
-
 // SetMaxRawRows holds one test's counts to n rows read from events.
 func SetMaxRawRows(t *testing.T, n int) {
 	old := maxRawRows

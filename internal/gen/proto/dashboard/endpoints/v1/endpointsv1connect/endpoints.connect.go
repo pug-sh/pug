@@ -47,14 +47,18 @@ const (
 type EndpointsServiceClient interface {
 	// List returns the project's endpoints by address.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.Response[v1.ListResponse], error)
-	// Create enters the address of a proxy. It gets ENDPOINT_ADDRESS_INVALID for an address that no proxy can have,
-	// ENDPOINT_TAKEN for one that the project has already, and ENDPOINT_LIMIT_REACHED in a project with 20.
+	// Create enters a proxy or a name. It gets ENDPOINT_ADDRESS_INVALID for an address that its kind can't have, and for any
+	// name while names_enabled is false, ENDPOINT_NAME_NEEDS_PLAN for any name while names_need_plan is true, ENDPOINT_TAKEN for
+	// one that the project has already, and ENDPOINT_LIMIT_REACHED in a project with 20 proxies or an organization with 10
+	// names. A name that several of its projects have counts once.
 	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error)
-	// Check has Pug call an endpoint, and returns how it is doing since. It takes up to 10 seconds. Within 5 seconds of the last
-	// call Pug makes no other, and this returns what that one found.
+	// Check has Pug call an endpoint, and returns how it is doing since. For a name it looks at the DNS record before, and sets
+	// the name up once that is right. It takes a moment as a rule, and up to 10 seconds for a proxy or 45 for a name. Within 5
+	// seconds of the last check Pug makes no other, and this returns what that one found.
 	Check(context.Context, *connect.Request[v1.CheckRequest]) (*connect.Response[v1.CheckResponse], error)
-	// Delete removes an endpoint. After the last one, Pug takes the proxy for the visitor: everybody who still comes through
-	// it gets its place and network, and those without a cookie count as one if they use the same browser.
+	// Delete removes an endpoint. After the last proxy, Pug takes the proxy for the visitor: everybody who still comes through
+	// it gets its place and network, and those without a cookie count as one if they use the same browser. A name stops working
+	// for everybody, unless another project of the organization has it.
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)
 }
 
@@ -129,14 +133,18 @@ func (c *endpointsServiceClient) Delete(ctx context.Context, req *connect.Reques
 type EndpointsServiceHandler interface {
 	// List returns the project's endpoints by address.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.Response[v1.ListResponse], error)
-	// Create enters the address of a proxy. It gets ENDPOINT_ADDRESS_INVALID for an address that no proxy can have,
-	// ENDPOINT_TAKEN for one that the project has already, and ENDPOINT_LIMIT_REACHED in a project with 20.
+	// Create enters a proxy or a name. It gets ENDPOINT_ADDRESS_INVALID for an address that its kind can't have, and for any
+	// name while names_enabled is false, ENDPOINT_NAME_NEEDS_PLAN for any name while names_need_plan is true, ENDPOINT_TAKEN for
+	// one that the project has already, and ENDPOINT_LIMIT_REACHED in a project with 20 proxies or an organization with 10
+	// names. A name that several of its projects have counts once.
 	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error)
-	// Check has Pug call an endpoint, and returns how it is doing since. It takes up to 10 seconds. Within 5 seconds of the last
-	// call Pug makes no other, and this returns what that one found.
+	// Check has Pug call an endpoint, and returns how it is doing since. For a name it looks at the DNS record before, and sets
+	// the name up once that is right. It takes a moment as a rule, and up to 10 seconds for a proxy or 45 for a name. Within 5
+	// seconds of the last check Pug makes no other, and this returns what that one found.
 	Check(context.Context, *connect.Request[v1.CheckRequest]) (*connect.Response[v1.CheckResponse], error)
-	// Delete removes an endpoint. After the last one, Pug takes the proxy for the visitor: everybody who still comes through
-	// it gets its place and network, and those without a cookie count as one if they use the same browser.
+	// Delete removes an endpoint. After the last proxy, Pug takes the proxy for the visitor: everybody who still comes through
+	// it gets its place and network, and those without a cookie count as one if they use the same browser. A name stops working
+	// for everybody, unless another project of the organization has it.
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)
 }
 

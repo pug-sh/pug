@@ -95,11 +95,17 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/dashboard.alerts.v1.AlertsService/UpdateSubscription": authzspec.SelfWrite("changes only whether the caller is emailed, so viewers may too"),
 
 	// --- dashboard.ideas.v1.IdeasService ---
-	"/dashboard.ideas.v1.IdeasService/List":   authzspec.ProjGated(authz.ResourceIdea, authz.ActionRead),
-	"/dashboard.ideas.v1.IdeasService/Create": authzspec.ProjGated(authz.ResourceIdea, authz.ActionCreate),
-	"/dashboard.ideas.v1.IdeasService/Update": authzspec.ProjGated(authz.ResourceIdea, authz.ActionUpdate),
-	"/dashboard.ideas.v1.IdeasService/Delete": authzspec.ProjGated(authz.ResourceIdea, authz.ActionDelete),
-	"/dashboard.ideas.v1.IdeasService/Test":   authzspec.ProjGated(authz.ResourceIdea, authz.ActionUpdate, "it stores what it finds, and reads up to a year"),
+	"/dashboard.ideas.v1.IdeasService/List":         authzspec.ProjGated(authz.ResourceIdea, authz.ActionRead),
+	"/dashboard.ideas.v1.IdeasService/ListSearches": authzspec.ProjGated(authz.ResourceIdea, authz.ActionRead),
+	"/dashboard.ideas.v1.IdeasService/Get":          authzspec.ProjGated(authz.ResourceIdea, authz.ActionRead),
+	"/dashboard.ideas.v1.IdeasService/Create":       authzspec.ProjGated(authz.ResourceIdea, authz.ActionCreate),
+	"/dashboard.ideas.v1.IdeasService/Update":       authzspec.ProjGated(authz.ResourceIdea, authz.ActionUpdate),
+	"/dashboard.ideas.v1.IdeasService/Delete":       authzspec.ProjGated(authz.ResourceIdea, authz.ActionDelete),
+	"/dashboard.ideas.v1.IdeasService/Test":         authzspec.ProjGated(authz.ResourceIdea, authz.ActionUpdate, "it stores what it finds, and reads up to a year"),
+	"/dashboard.ideas.v1.IdeasService/StartTry":     authzspec.ProjGated(authz.ResourceIdea, authz.ActionUpdate, "it can take up what pug found, and reads the last 90 days"),
+	"/dashboard.ideas.v1.IdeasService/StopTry":      authzspec.ProjGated(authz.ResourceIdea, authz.ActionUpdate),
+	"/dashboard.ideas.v1.IdeasService/ListJourneys": authzspec.ProjGatedByBoth(authz.ResourceIdea, authz.ActionRead,
+		authz.ResourceProfile, authz.ActionRead, "it names people"),
 
 	// --- dashboard.endpoints.v1.EndpointsService ---
 	"/dashboard.endpoints.v1.EndpointsService/List":   authzspec.ProjGated(authz.ResourceEndpoint, authz.ActionRead),

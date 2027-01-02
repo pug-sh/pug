@@ -2,6 +2,7 @@ package redis
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 
@@ -24,6 +25,8 @@ func (c *Client) Unwrap() *redis.Client {
 func NewFromConfig(ctx context.Context, cfg *Config) (*Client, error) {
 	opts, err := redis.ParseURL(cfg.URL)
 	if err != nil {
+		// The parser's own error can quote the password.
+		err = errors.New("REDIS_URL is not a valid address. Its user and password must be URL-encoded")
 		slog.ErrorContext(ctx, "unable to parse redis URL", slogx.Error(err)) // puglint:exempt (no span at startup)
 		return nil, err
 	}

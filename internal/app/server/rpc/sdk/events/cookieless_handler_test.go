@@ -22,6 +22,7 @@ import (
 	"github.com/pug-sh/pug/internal/apperr"
 	"github.com/pug-sh/pug/internal/cookieless"
 	coreevents "github.com/pug-sh/pug/internal/core/events"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
 	"github.com/pug-sh/pug/internal/geo"
 )
@@ -31,6 +32,7 @@ type stubResolver struct {
 	did      string
 	didErr   error
 	sid      string
+	running  string // the session that goes on, if any
 	degraded cookieless.DegradeReason
 
 	gotIP, gotUA  string
@@ -65,6 +67,10 @@ func (s *stubResolver) DistinctID(_ context.Context, day cookieless.Day, project
 
 func (s *stubResolver) SessionID(_ context.Context, _, _ string, _ cookieless.Day, _ time.Time) (string, cookieless.DegradeReason) {
 	return s.sid, s.degraded
+}
+
+func (s *stubResolver) RunningSession(context.Context, string, string, time.Time) (string, cookieless.DegradeReason) {
+	return s.running, s.degraded
 }
 
 func cookielessReq(events ...*eventsv1.Event) *connect.Request[eventsv1.BatchCreateRequest] {
@@ -118,6 +124,45 @@ func TestResolveCookieless_FillsIdentityAndPublishes(t *testing.T) {
 	e := batch.GetEvents()[0]
 	if e.GetDistinctId() != "cookieless-testhash" || e.GetSessionId() != "f47ac10b-58cc-4372-a567-0e02b2c3d999" {
 		t.Errorf("published identity = (%q,%q), want resolver-filled values", e.GetDistinctId(), e.GetSessionId())
+	}
+}
+
+// A passive event can come while the visitor is away. So it starts no session and makes none longer: it goes into the one
+// that runs, or else into one of its own, by its own id.
+func TestResolveCookieless_PassiveEventsStartNoSession(t *testing.T) {
+	const started, running = "f47ac10b-58cc-4372-a567-0e02b2c3d999", "0b7d5c1e-3c52-4c0e-9b39-5f1f0c9a2b11"
+	for _, tt := range []struct {
+		name, kind string
+		mark       *commonv1.PropertyValue
+		running    string
+		want       string
+	}{
+		{"an active event", "page_view", nil, running, started},
+		{"a passive kind", "payment_failed", nil, running, running},
+		{"marked as passive", "export_ready", boolValue(true), running, running},
+		{"marked as active", "payment_failed", boolValue(false), running, started},
+		{"with no session running", "payment_failed", nil, "", "its own"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			js := &stubJetStream{}
+			res := &stubResolver{dayOK: true, did: "cookieless-testhash", sid: started, running: tt.running}
+			s := &Server{publisher: coreevents.NewPublisher(js), geoProvider: stubProvider{}, cookieless: res}
+			e := testCookielessEvent()
+			e.SetKind(tt.kind)
+			if tt.mark != nil {
+				e.SetCustomProperties(map[string]*commonv1.PropertyValue{"$passive": tt.mark})
+			}
+			want := tt.want
+			if want == "its own" {
+				want = e.GetEventId()
+			}
+			if _, err := s.BatchCreate(ctxWithProject(t.Context()), cookielessReq(e)); err != nil {
+				t.Fatalf("BatchCreate: %v", err)
+			}
+			if got := published(t, js)[0].GetSessionId(); got != want {
+				t.Errorf("session %q, want %q", got, want)
+			}
+		})
 	}
 }
 

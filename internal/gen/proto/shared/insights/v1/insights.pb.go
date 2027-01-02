@@ -1255,6 +1255,8 @@ type InsightQuerySpec_builder struct {
 	// Each group combines its filters via group.operator.
 	// Groups are combined via filter_groups_operator.
 	// Retention that adds up (see RetentionMeasure) applies them to events[0] only.
+	// Only here can a filter go by where an event's session began or ended
+	// (PROPERTY_SOURCE_SESSION_ENTRY and PROPERTY_SOURCE_SESSION_EXIT).
 	FilterGroups         []*FilterGroup
 	FilterGroupsOperator *v1.LogicalOperator
 	// Funnel conversion window. Only used for INSIGHT_TYPE_FUNNEL.
@@ -2949,7 +2951,9 @@ type SessionQuery_builder struct {
 	Metric *SessionMetric
 	// Optional event scope used to decide which events participate in a session
 	// metric. Empty scope means all events in the session; a kind/filters scope
-	// measures only matching events inside each session.
+	// measures only matching events inside each session. Passive events, which can
+	// come while the person isn't there ($passive), take part only under a scope
+	// that names their kind.
 	Scope *v1.EventFilter
 	// SESSION_STATS only: the metrics to compute, in the order the answer lists them.
 	// Allowed: SESSIONS, AVG_DURATION, BOUNCE_RATE and AVG_EVENTS_PER_SESSION, each at
@@ -2976,6 +2980,9 @@ func (b0 SessionQuery_builder) Build() *SessionQuery {
 //   - before: what people did up to that event
 //   - both: what people did between the two, for those who got from one to the other or, with
 //     did_not_arrive, for those who didn't
+//
+// Passive events, which can come while the person isn't there ($passive), are on no path and bridge no
+// pause, unless after, before or scope names their kind.
 type UserFlowQuery struct {
 	state                   protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_NodeKind     UserFlowQuery_NodeKind `protobuf:"varint,1,opt,name=node_kind,json=nodeKind,enum=shared.insights.v1.UserFlowQuery_NodeKind"`
@@ -9254,8 +9261,10 @@ type GetPropertyValuesRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	PropertyKey *string
-	Source      *v1.PropertySource
-	EventKind   *string
+	// PROPERTY_SOURCE_AUTO, PROPERTY_SOURCE_CUSTOM or PROPERTY_SOURCE_PROFILE. For a filter by where
+	// a session began or ended, ask for the property's own values.
+	Source    *v1.PropertySource
+	EventKind *string
 }
 
 func (b0 GetPropertyValuesRequest_builder) Build() *GetPropertyValuesRequest {
@@ -9942,11 +9951,10 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x17converted_person_counts\x18\x06 \x03(\x03R\x15convertedPersonCounts\"Q\n" +
 	"\tDataPoint\x12.\n" +
 	"\x04time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x01R\x05value\"\xd1\x03\n" +
+	"\x05value\x18\x02 \x01(\x01R\x05value\"\xd3\x03\n" +
 	"\x18GetPropertyValuesRequest\x12V\n" +
-	"\fproperty_key\x18\x01 \x01(\tB3\xbaH0\xc8\x01\x01r+\x18\x80\b2&^\\$?[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$R\vpropertyKey\x12@\n" +
-	"\x06source\x18\x02 \x01(\x0e2\x19.common.v1.PropertySourceB\r\xbaH\n" +
-	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\x06source\x12:\n" +
+	"\fproperty_key\x18\x01 \x01(\tB3\xbaH0\xc8\x01\x01r+\x18\x80\b2&^\\$?[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$R\vpropertyKey\x12B\n" +
+	"\x06source\x18\x02 \x01(\x0e2\x19.common.v1.PropertySourceB\x0f\xbaH\f\xc8\x01\x01\x82\x01\x06\x18\x01\x18\x02\x18\x03R\x06source\x12:\n" +
 	"\n" +
 	"event_kind\x18\x03 \x01(\tB\x1b\xbaH\x18r\x16\x18\xff\x012\x11^[a-zA-Z0-9_.-]*$R\teventKind:\xde\x01\xbaH\xda\x01\x1a\xd7\x01\n" +
 	"2get_property_values_request.auto_key_dollar_prefix\x12?auto property keys must start with '$' (for example '$browser')\x1a`this.source != common.v1.PropertySource.PROPERTY_SOURCE_AUTO|| this.property_key.startsWith('$')\"3\n" +

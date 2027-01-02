@@ -53,6 +53,9 @@ linters:
             # Imported by core/events and the SDK handlers. Its eligibility package reads
             # an org's recordings limit, for session replay alone.
             - "**/internal/core/recordings/*.go"
+            # Imported by the SDK handlers. Whether an org may add a name on its domain is
+            # asked where the dashboard adds one.
+            - "**/internal/core/endpoints/**"
             - "!$test"
           deny:
             - pkg: github.com/pug-sh/pug/internal/core/billing
@@ -267,6 +270,12 @@ linters:
           - gosec
       # G101 fires on apiKeyGenCachePrefix, a Redis key prefix, not a secret.
       - path: ^internal/core/projects/repo\.go$
+        text: G101
+        linters:
+          - gosec
+      # And it reads the "pass" in passive as a password's, in a name for SQL such
+      # as lastPassive.
+      - source: '[pP]assive'
         text: G101
         linters:
           - gosec

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"code.dny.dev/ssrf"
 )
 
 func TestGuard(t *testing.T) {
@@ -27,6 +29,42 @@ func TestGuard(t *testing.T) {
 		err := guard.Safe(tc.network, tc.addr, nil)
 		if (err == nil) != tc.allowed {
 			t.Errorf("Safe(%s) = %v, want allowed = %v", tc.addr, err, tc.allowed)
+		}
+	}
+}
+
+func TestNameServerGuard(t *testing.T) {
+	for _, tc := range []struct {
+		network, addr string
+		allowed       bool
+	}{
+		{"udp4", "93.184.215.14:53", true},
+		{"tcp4", "93.184.215.14:53", true},
+		{"udp6", "[2606:2800:21f:cb07::1]:53", true},
+		{"udp4", "93.184.215.14:123", false},
+		{"tcp4", "93.184.215.14:443", false},
+		{"udp4", "127.0.0.1:53", false},
+		{"udp4", "10.43.0.10:53", false}, // where a cluster has its own
+		{"tcp4", "192.168.1.1:53", false},
+		{"udp4", "169.254.169.254:53", false},
+		{"udp6", "[fd00::a]:53", false},
+		{"udp6", "[::1]:53", false},
+	} {
+		err := nameServerGuard.Safe(tc.network, tc.addr, nil)
+		if (err == nil) != tc.allowed {
+			t.Errorf("Safe(%s, %s) = %v, want allowed = %v", tc.network, tc.addr, err, tc.allowed)
+		}
+	}
+	// The guard is in the way of a real connection too, also of one by name.
+	for _, network := range []string{"udp", "tcp"} {
+		for _, address := range []string{"127.0.0.1:53", "localhost:53"} {
+			conn, err := DialNameServer(t.Context(), network, address)
+			if err == nil {
+				_ = conn.Close()
+			}
+			if !errors.Is(err, ssrf.ErrProhibitedIP) {
+				t.Errorf("dial %s %s: %v, want the guard's refusal", network, address, err)
+			}
 		}
 	}
 }

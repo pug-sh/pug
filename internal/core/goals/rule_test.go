@@ -309,6 +309,45 @@ func TestGoalPage(t *testing.T) {
 	}
 }
 
+func TestWordsAreTheSameInSQL(t *testing.T) {
+	ch := newClickHouse(t)
+	texts := []string{"tour_booked", "tourBooked", "tour-booked", "/sign-in/", "ABTest", "x__y2Z", "\u00dcberweisen", "", "loggedIn"}
+	got := matched(t, ch, chq.NewQuery().
+		Select(Words("text")).
+		From("(SELECT arrayJoin(['"+strings.Join(texts, "', '")+"']) AS text)"))
+	var want []string
+	for _, text := range texts {
+		want = append(want, InWords(text))
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("SQL has the words %q, want them as Go has them, %q", got, want)
+	}
+	if want := "tour Booked"; InWords("tourBooked") != want {
+		t.Errorf("the words are %q, want %q", InWords("tourBooked"), want)
+	}
+}
+
+func TestComesByItself(t *testing.T) {
+	ch := newClickHouse(t)
+	want := []string{
+		"heartbeat", "video_heartbeat", "user_engagement", "pageEngaged", "foreground_time", "app_background", "active_time", "time-spent", "session_start",
+		"application_backgrounded", "sessionEnded", "pageview", "PageViewed", "Screen_Views", "$session_start", "_page_view_",
+	}
+	kinds := append([]string{
+		"invite_sent", "pricing_page_viewed", "session_booked", "workout_session_started", "background_changed", "remove_background",
+		"best_time_picked", "page_shared", "engagement_ring_viewed",
+	}, want...)
+	got := matched(t, ch, chq.NewQuery().
+		Select("kind").
+		From("(SELECT arrayJoin(['"+strings.Join(kinds, "', '")+"']) AS kind)").
+		Where(ComesByItself("kind")))
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("kinds that come by themselves = %v, want %v", got, want)
+	}
+}
+
 // matched returns the one string column of q's rows.
 func matched(t *testing.T, ch driver.Conn, q *chq.Query) []string {
 	t.Helper()

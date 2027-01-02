@@ -10,7 +10,7 @@ import (
 )
 
 const getEndpoint = `-- name: GetEndpoint :one
-select id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time from endpoints
+select id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time, target, found_target from endpoints
 where project_id = $1 and id = $2
 `
 
@@ -39,6 +39,8 @@ func (q *Queries) GetEndpoint(ctx context.Context, arg GetEndpointParams) (Endpo
 		&i.Told,
 		&i.Telling,
 		&i.StopToldTime,
+		&i.Target,
+		&i.FoundTarget,
 	)
 	return i, err
 }
@@ -47,9 +49,10 @@ const listDueEndpoints = `-- name: ListDueEndpoints :many
 select e.id, e.project_id, p.org_id
 from endpoints e
 join projects p on p.id = e.project_id
-where e.kind = 'proxy' and p.deletion_time is null
+where (e.kind = 'proxy' or $1::boolean) and p.deletion_time is null
   and (e.check_time is null or e.check_time < now() - case
-    when e.problem_time is null or e.problem_time > now() - interval '1 day' then interval '4 minutes'
+    when e.problem_time is null or e.problem_time > now() - interval '1 day' or e.problem in ('certificate', 'internal')
+      then interval '4 minutes'
     when e.problem_time > now() - interval '30 days' then interval '59 minutes'
     else interval '1 day' end)
 order by e.check_time nulls first, e.id
@@ -61,11 +64,11 @@ type ListDueEndpointsRow struct {
 	OrgID     string
 }
 
-// The proxies of live projects that a pass has to call, the longest waiting first. A pass every five minutes calls each one,
-// since the last call is then at least four minutes old. One that has failed for a day is called every hour, and after 30
-// days once a day.
-func (q *Queries) ListDueEndpoints(ctx context.Context) ([]ListDueEndpointsRow, error) {
-	rows, err := q.db.Query(ctx, listDueEndpoints)
+// The endpoints of live projects that a pass has to check, the longest waiting first, and names only with names. A pass every
+// five minutes checks each one, since the last check is then at least four minutes old. One that has failed for a day is
+// checked every hour, and after 30 days once a day, unless it waits for what only pug or Cloudflare can do.
+func (q *Queries) ListDueEndpoints(ctx context.Context, names bool) ([]ListDueEndpointsRow, error) {
+	rows, err := q.db.Query(ctx, listDueEndpoints, names)
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +137,7 @@ func (q *Queries) ListEndpointRecipients(ctx context.Context, id string) ([]List
 }
 
 const listEndpoints = `-- name: ListEndpoints :many
-select id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time from endpoints
+select id, project_id, kind, address, proxy, problem, problem_time, problem_count, answer_time, check_time, event_time, created_by, create_time, told, telling, stop_told_time, target, found_target from endpoints
 where project_id = $1
 order by address, id
 `
@@ -165,6 +168,8 @@ func (q *Queries) ListEndpoints(ctx context.Context, projectID string) ([]Endpoi
 			&i.Told,
 			&i.Telling,
 			&i.StopToldTime,
+			&i.Target,
+			&i.FoundTarget,
 		); err != nil {
 			return nil, err
 		}
@@ -174,6 +179,51 @@ func (q *Queries) ListEndpoints(ctx context.Context, projectID string) ([]Endpoi
 		return nil, err
 	}
 	return items, nil
+}
+
+const listNamesToDrop = `-- name: ListNamesToDrop :many
+select name from edge_names
+where drop_time is not null
+order by next_ask_time, drop_time, name
+`
+
+// The names that Cloudflare has to delete unless a project needs them, the longest waiting first. Each try puts a name behind
+// the others, or a few that take all the time there is would keep them waiting in every pass.
+func (q *Queries) ListNamesToDrop(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listNamesToDrop)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const orgHasNames = `-- name: OrgHasNames :one
+select exists (
+  select 1
+  from endpoints e
+  join projects p on p.id = e.project_id
+  where e.kind = 'name' and p.org_id = $1 and p.deletion_time is null
+)
+`
+
+// Whether a live project of the org has a name.
+func (q *Queries) OrgHasNames(ctx context.Context, orgID string) (bool, error) {
+	row := q.db.QueryRow(ctx, orgHasNames, orgID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const roomForEndpoint = `-- name: RoomForEndpoint :one
@@ -197,6 +247,34 @@ type RoomForEndpointRow struct {
 func (q *Queries) RoomForEndpoint(ctx context.Context, arg RoomForEndpointParams) (RoomForEndpointRow, error) {
 	row := q.db.QueryRow(ctx, roomForEndpoint, arg.Address, arg.ProjectID, arg.Kind)
 	var i RoomForEndpointRow
+	err := row.Scan(&i.Entered, &i.Taken)
+	return i, err
+}
+
+const roomForName = `-- name: RoomForName :one
+select count(distinct e.address) filter (where e.address <> $1::text) as entered,
+  count(*) filter (where e.address = $1::text and e.project_id = $2) > 0 as taken
+from endpoints e
+join projects p on p.id = e.project_id
+where e.kind = 'name' and p.org_id = $3 and p.deletion_time is null
+`
+
+type RoomForNameParams struct {
+	Name      string
+	ProjectID string
+	OrgID     string
+}
+
+type RoomForNameRow struct {
+	Entered int64
+	Taken   bool
+}
+
+// Whether the project has the name already, and how many other names the live projects of its org have. One that two of them
+// have counts once.
+func (q *Queries) RoomForName(ctx context.Context, arg RoomForNameParams) (RoomForNameRow, error) {
+	row := q.db.QueryRow(ctx, roomForName, arg.Name, arg.ProjectID, arg.OrgID)
+	var i RoomForNameRow
 	err := row.Scan(&i.Entered, &i.Taken)
 	return i, err
 }

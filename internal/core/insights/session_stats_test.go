@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
@@ -103,7 +104,7 @@ func TestBuildSessionStatsQueries_NoComparison(t *testing.T) {
 	requireSQL(t, q.SQL(), pointsQuerySQL...)
 	requireSQL(t, q.SQL(), "AS period", "AS t", "AS is_total", "max(bot) = 0", "GROUP BY session_id")
 	to := statsFrom.Add(24 * time.Hour)
-	if !hasTimeArg(q.Args(), statsFrom.Add(-sessionWindowMargin)) || !hasTimeArg(q.Args(), to.Add(sessionWindowMargin)) {
+	if !hasTimeArg(q.Args(), statsFrom.Add(-chq.SessionMargin)) || !hasTimeArg(q.Args(), to.Add(chq.SessionMargin)) {
 		t.Errorf("read bounds missing from args %v", q.Args())
 	}
 }
@@ -123,10 +124,10 @@ func TestBuildSessionStatsQueries_OneScanReadsBothPeriods(t *testing.T) {
 	}
 	cfrom := statsFrom.Add(-9*time.Hour - 24*time.Hour)
 	to := statsFrom.Add(24 * time.Hour)
-	if !hasTimeArg(q.Args(), cfrom.Add(-sessionWindowMargin)) || !hasTimeArg(q.Args(), to.Add(sessionWindowMargin)) {
+	if !hasTimeArg(q.Args(), cfrom.Add(-chq.SessionMargin)) || !hasTimeArg(q.Args(), to.Add(chq.SessionMargin)) {
 		t.Errorf("one scan must read from the prior's margin to the window's; args %v", q.Args())
 	}
-	if hasTimeArg(q.Args(), statsFrom.Add(-sessionWindowMargin)) {
+	if hasTimeArg(q.Args(), statsFrom.Add(-chq.SessionMargin)) {
 		t.Errorf("one scan must not read from the window's own lower margin; args %v", q.Args())
 	}
 }
@@ -150,10 +151,10 @@ func TestBuildSessionStatsQueries_TwoScansPastTheGap(t *testing.T) {
 
 	cto := statsFrom.Add(-gap)
 	cfrom := cto.Add(-24 * time.Hour)
-	if !hasTimeArg(window.Args(), statsFrom.Add(-sessionWindowMargin)) || hasTimeArg(window.Args(), cfrom.Add(-sessionWindowMargin)) {
+	if !hasTimeArg(window.Args(), statsFrom.Add(-chq.SessionMargin)) || hasTimeArg(window.Args(), cfrom.Add(-chq.SessionMargin)) {
 		t.Errorf("window query must read its own margins only; args %v", window.Args())
 	}
-	if !hasTimeArg(prior.Args(), cfrom.Add(-sessionWindowMargin)) || !hasTimeArg(prior.Args(), cto.Add(sessionWindowMargin)) {
+	if !hasTimeArg(prior.Args(), cfrom.Add(-chq.SessionMargin)) || !hasTimeArg(prior.Args(), cto.Add(chq.SessionMargin)) {
 		t.Errorf("prior query must read its own margins; args %v", prior.Args())
 	}
 }

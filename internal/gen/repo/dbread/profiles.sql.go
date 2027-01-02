@@ -115,3 +115,45 @@ func (q *Queries) GetProfilesByProjectID(ctx context.Context, arg GetProfilesByP
 	}
 	return items, nil
 }
+
+const listProfilesOfPeople = `-- name: ListProfilesOfPeople :many
+select create_time, deletion_time, external_id, id, properties, project_id, update_time from profiles
+where project_id = any($1::char(20)[])
+  and (id = any($2::char(20)[]) or external_id = any($3::text[]))
+  and deletion_time is null
+`
+
+type ListProfilesOfPeopleParams struct {
+	ProjectIds  []string
+	Ids         []string
+	ExternalIds []string
+}
+
+// The profiles of people named by profile id or by external id.
+func (q *Queries) ListProfilesOfPeople(ctx context.Context, arg ListProfilesOfPeopleParams) ([]Profile, error) {
+	rows, err := q.db.Query(ctx, listProfilesOfPeople, arg.ProjectIds, arg.Ids, arg.ExternalIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Profile
+	for rows.Next() {
+		var i Profile
+		if err := rows.Scan(
+			&i.CreateTime,
+			&i.DeletionTime,
+			&i.ExternalID,
+			&i.ID,
+			&i.Properties,
+			&i.ProjectID,
+			&i.UpdateTime,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

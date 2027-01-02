@@ -41,7 +41,7 @@ func floorTo(from time.Time, g insightsv1.Granularity, loc *time.Location) time.
 	case hour:
 		return time.Date(y, m, d, from.Hour(), 0, 0, 0, loc)
 	case week:
-		d -= int(from.Weekday())
+		d -= (int(from.Weekday()) + 6) % 7 // from Monday
 	case month:
 		d = 1
 	case day, insightsv1.Granularity_GRANULARITY_MINUTE:
@@ -121,6 +121,11 @@ func TestNameWindow(t *testing.T) {
 			name: "short boards by month can all start on the 1st",
 			now:  at(t, utc, "2026-12-20 10:00:00"), from: at(t, utc, "2026-12-01 00:00:00"), to: at(t, utc, "2026-12-20 10:00:00"),
 			g: month, loc: utc, want: "7d", warm: []string{"7d", "14d"},
+		},
+		{
+			name: "a board by week starts on a Monday",
+			now:  at(t, utc, "2026-12-17 10:00:00"), from: at(t, utc, "2026-11-16 00:00:00"), to: at(t, utc, "2026-12-17 10:00:00"),
+			g: week, loc: utc, want: "30d", warm: []string{"30d"},
 		},
 		{
 			name: "an end two minutes behind the server's clock",

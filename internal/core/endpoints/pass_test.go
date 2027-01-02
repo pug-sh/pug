@@ -23,17 +23,24 @@ import (
 // guard is a Watcher over a store, with a pug at its own address and a queue that takes some more emails.
 type guard struct {
 	*store
-	own   *site
-	takes int // how many emails the queue takes before it fails
-	ends  int // after how many the pass's own time is over, 0 for never
-	jobs  []*emailworkerv1.EmailJob
-	time  time.Duration
+	own                 *site
+	takes               int // how many emails the queue takes before it fails
+	ends                int // after how many the pass's own time is over, 0 for never
+	jobs                []*emailworkerv1.EmailJob
+	checkTime, dropTime time.Duration
 }
 
-// newGuard has an admin and Sam, a member who enters the proxies.
 func newGuard(t *testing.T) *guard {
 	t.Helper()
-	g := &guard{store: newStore(t), own: newSite(t, pug(t, "secret", false, "")), takes: 1000, time: callsLast}
+	g := guardOf(t, newStore(t))
+	g.checker = g.own.checker(t)
+	return g
+}
+
+// guardOf has an admin and Sam, a member who enters the proxies and the names.
+func guardOf(t *testing.T, s *store) *guard {
+	t.Helper()
+	g := &guard{store: s, own: newSite(t, pug(t, "secret", false, "")), takes: 1000, checkTime: checksLast, dropTime: dropsLast}
 	g.exec(t, "update customers set email_verified_at = now() where id = $1", g.customer)
 	g.join(t, g.customer, "MEMBER")
 	g.person(t, "ada@example.com", "ADMIN")
@@ -87,19 +94,19 @@ func (g *guard) later(t *testing.T, d time.Duration) {
 	t.Helper()
 	g.exec(t, `update endpoints set check_time = check_time - d, problem_time = problem_time - d, answer_time = answer_time - d,
 		event_time = event_time - d, stop_told_time = stop_told_time - d from make_interval(secs => $1) d`, d.Seconds())
+	g.exec(t, "update edge_names set next_ask_time = next_ask_time - make_interval(secs => $1)", d.Seconds())
 }
 
 func (g *guard) pass(t *testing.T) (PassResult, error) {
 	t.Helper()
-	due, err := ListDue(t.Context(), g.pg)
+	due, err := ListDue(t.Context(), g.pg, g.checker)
 	if err != nil {
 		t.Fatal(err)
 	}
-	checker := g.own.checker(t)
-	checker.own.Transport = checker.client.Transport
+	g.checker.own.Transport = g.own.server.Client().Transport
 	ctx, end := context.WithCancel(t.Context())
 	defer end()
-	w := NewWatcher(g.pg, checker, "https://"+g.own.address+"/", func(_ context.Context, job *emailworkerv1.EmailJob) error {
+	w := NewWatcher(g.pg, g.checker, "https://"+g.own.address+"/", func(_ context.Context, job *emailworkerv1.EmailJob) error {
 		if g.takes == 0 {
 			return errors.New("the queue is gone")
 		}
@@ -113,7 +120,7 @@ func (g *guard) pass(t *testing.T) (PassResult, error) {
 		}
 		return nil
 	})
-	w.time = g.time
+	w.checkTime, w.dropTime = g.checkTime, g.dropTime
 	return w.Pass(ctx, due, time.Now())
 }
 
@@ -462,15 +469,21 @@ func TestPassWhenManyFail(t *testing.T) {
 
 func TestFailingOrgs(t *testing.T) {
 	worked, failedBefore, never := Endpoint{AnswerTime: time.Unix(1, 0)}, Endpoint{AnswerTime: time.Unix(1, 0), Problem: ProblemUnreachable}, Endpoint{}
-	failing, all := failingOrgs([]finding{
-		{orgID: "first of two fails", projectID: "p1", before: worked, problem: ProblemUnreachable}, {orgID: "first of two fails", projectID: "p2", before: worked},
-		{orgID: "second of two fails", projectID: "p3", before: worked}, {orgID: "second of two fails", projectID: "p4", before: worked, problem: ProblemOtherAnswer},
-		{orgID: "works", projectID: "p5", before: worked},
-		{orgID: "failed before", projectID: "p6", before: failedBefore, problem: ProblemUnreachable},
-		{orgID: "never worked", projectID: "p7", before: never, problem: ProblemUnreachable},
-	})
-	if failing != 2 || all != 3 {
-		t.Errorf("%d of %d orgs fail, want 2 of the 3 where one worked", failing, all)
+	name := worked
+	name.Target = theTarget
+	fails, otherAnswer := outcome{problem: ProblemUnreachable}, outcome{problem: ProblemOtherAnswer}
+	found := []finding{
+		{orgID: "first of two fails", projectID: "p1", before: worked, outcome: fails}, {orgID: "first of two fails", projectID: "p2", before: worked},
+		{orgID: "second of two fails", projectID: "p3", before: worked}, {orgID: "second of two fails", projectID: "p4", before: worked, outcome: otherAnswer},
+		{orgID: "works", projectID: "p5", before: worked}, {orgID: "works", projectID: "p5", before: name, outcome: fails},
+		{orgID: "failed before", projectID: "p6", before: failedBefore, outcome: fails},
+		{orgID: "never worked", projectID: "p7", before: never, outcome: fails},
+	}
+	if failing, all := failingOrgs(found, false); failing != 2 || all != 3 {
+		t.Errorf("proxies of %d of %d orgs fail, want 2 of the 3 where one worked", failing, all)
+	}
+	if failing, all := failingOrgs(found, true); failing != 1 || all != 1 {
+		t.Errorf("names of %d of %d orgs fail, want those of the only one that has any", failing, all)
 	}
 }
 
@@ -488,8 +501,8 @@ func TestPassCallsSeveralAtOnce(t *testing.T) {
 	for i := range 40 {
 		g.enter(t, g.project, fmt.Sprintf("%s%d", slow.address, i))
 	}
-	if res, err := g.pass(t); err != nil || res.Wrong != 40 || most.Load() < 2 || most.Load() > callsAtOnce {
-		t.Errorf("Pass = %+v, %v, %d calls at once; want 40 and at most %d", res, err, most.Load(), callsAtOnce)
+	if res, err := g.pass(t); err != nil || res.Wrong != 40 || most.Load() < 2 || most.Load() > checksAtOnce {
+		t.Errorf("Pass = %+v, %v, %d calls at once; want 40 and at most %d", res, err, most.Load(), checksAtOnce)
 	}
 
 	// Without the time for all, the next pass begins with the others.
@@ -497,15 +510,15 @@ func TestPassCallsSeveralAtOnce(t *testing.T) {
 	slow.answers(func(http.ResponseWriter, *http.Request) { <-leave })
 	defer close(leave)
 	g.later(t, 5*time.Minute)
-	g.time = 300 * time.Millisecond
+	g.checkTime = 300 * time.Millisecond
 	before := slow.calls.Load()
 	res, err := g.pass(t)
-	if called := slow.calls.Load() - before; err != nil || res != (PassResult{Due: 40}) || called == 0 || called > callsAtOnce {
+	if called := slow.calls.Load() - before; err != nil || res != (PassResult{Due: 40}) || called == 0 || called > checksAtOnce {
 		t.Errorf("Pass = %+v, %v after %d calls; want it to end in time, without an error", res, err, called)
 	}
-	due, err := ListDue(t.Context(), g.pg)
-	if err != nil || len(due) < 40-callsAtOnce || len(due) == 40 {
-		t.Errorf("%d are due, %v; want those that had no call", len(due), err)
+	due, err := ListDue(t.Context(), g.pg, g.checker)
+	if n := len(due.Endpoints); err != nil || n < 40-checksAtOnce || n == 40 {
+		t.Errorf("%d are due, %v; want those that had no call", n, err)
 	}
 }
 
@@ -523,9 +536,9 @@ func TestPassSkipsWhatIsGone(t *testing.T) {
 
 	blog := newSite(t, pug(t, "secret", true, ""))
 	g.enter(t, g.project, blog.address)
-	due, err := ListDue(t.Context(), g.pg)
-	if err != nil || len(due) != 1 {
-		t.Fatalf("%d are due, %v; want 1", len(due), err)
+	due, err := ListDue(t.Context(), g.pg, g.checker)
+	if err != nil || len(due.Endpoints) != 1 {
+		t.Fatalf("due are %+v, %v; want one proxy", due, err)
 	}
 	// Somebody asks for a call in Settings before the pass gets to it.
 	g.exec(t, "update endpoints set check_time = now()")
@@ -570,20 +583,27 @@ func TestListDue(t *testing.T) {
 	add(-1, g.project, "3 minutes", "")
 	add(-1, g.project, "3 minutes", "23 hours")
 	add(-1, gone, "", "")
-	due, err := ListDue(t.Context(), g.pg)
+	// A server without names leaves them alone, whatever there is to do.
+	g.exec(t, "insert into endpoints (id, project_id, kind, address, target) values ('a name', $1, 'name', $2, $3)", g.project, theName, theTarget)
+	g.exec(t, "insert into edge_names (name, target, drop_time) values ($1, $2, now())", theName, theTarget)
+	due, err := ListDue(t.Context(), g.pg, g.checker)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got []string
-	for _, d := range due {
-		got = append(got, d.ID)
+	if got := ids(due); !slices.Equal(got, want) || len(due.Names) != 0 {
+		t.Fatalf("due are %v, and the names %v; want %v, the longest waiting first, and no names", got, due.Names, want)
 	}
-	if !slices.Equal(got, want) {
-		t.Fatalf("due are %v, want %v, the longest waiting first", got, want)
+	if due.Endpoints[3].ProjectID != g.other || due.Endpoints[4].ProjectID != g.project {
+		t.Errorf("projects = %s, %s; want %s, %s", due.Endpoints[3].ProjectID, due.Endpoints[4].ProjectID, g.other, g.project)
 	}
-	if due[3].ProjectID != g.other || due[4].ProjectID != g.project {
-		t.Errorf("projects = %s, %s; want %s, %s", due[3].ProjectID, due[4].ProjectID, g.other, g.project)
+}
+
+func ids(due Due) []string {
+	var all []string
+	for _, d := range due.Endpoints {
+		all = append(all, d.ID)
 	}
+	return all
 }
 
 func TestNewsEmail(t *testing.T) {

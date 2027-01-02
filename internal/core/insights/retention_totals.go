@@ -205,7 +205,11 @@ func retentionTotalsQuery(req *insightsv1.QueryRequest, projectID string, to, un
 	if err != nil {
 		return "", nil, fmt.Errorf("first event: %w", err)
 	}
-	filters, err := buildTopLevelFilterCondition(spec.GetFilterGroups(), spec.GetFilterGroupsOperator(), projectID, "e")
+	filtered := chq.Span{From: req.GetTimeRange().GetFrom().AsTime(), To: until}
+	if retentionInValues(spec) {
+		filtered.To = to // only who joined has to pass
+	}
+	filters, err := newestFilterCondition(spec, projectID, filtered)
 	if err != nil {
 		return "", nil, err
 	}

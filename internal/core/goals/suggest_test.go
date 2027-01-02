@@ -53,6 +53,8 @@ func TestSuggest(t *testing.T) {
 		{visitors: 6, kind: "click", text: "\u00a0"},       // nothing to name it by, nor the next
 		{visitors: 6, kind: "__"},
 		{visitors: 7, kind: "scroll"},
+		{visitors: 10, kind: "page-viewed"}, // a site sends this one and the next by itself
+		{visitors: 10, kind: "story_heartbeat"},
 		{visitors: 6, kind: "rage_click", text: "Start now"},
 		{visitors: 8, kind: "trial_started"},
 		{visitors: 5, kind: "tour_booked"},
@@ -199,6 +201,42 @@ func TestSuggestedNamesDiffer(t *testing.T) {
 	for range MaxPerProject {
 		next := suggest()[0]
 		s.create(t, next.DisplayName, next.Event)
+	}
+}
+
+func TestEventFor(t *testing.T) {
+	const auto, custom = commonv1.PropertySource_PROPERTY_SOURCE_AUTO, commonv1.PropertySource_PROPERTY_SOURCE_CUSTOM
+	on := func(kind string, filter commonv1.PropertyFilter_builder) *commonv1.EventFilter {
+		return commonv1.EventFilter_builder{Kind: &kind, Filters: []*commonv1.PropertyFilter{filter.Build()}}.Build()
+	}
+	page := func(paths ...string) *commonv1.EventFilter {
+		return on("page_view", commonv1.PropertyFilter_builder{
+			Property: proto.String("$pathname"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_IN.Enum(), Values: paths, Source: auto.Enum(),
+		})
+	}
+	with := func(kind, property, value string) *commonv1.EventFilter {
+		return on(kind, commonv1.PropertyFilter_builder{
+			Property: &property, Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: &value, Source: custom.Enum(),
+		})
+	}
+	long := "/" + strings.Repeat("a", 1023)
+	for _, c := range []struct {
+		name                  string
+		kind, property, value string
+		want                  *commonv1.EventFilter
+	}{
+		{"a page", "page_view", "$pathname", "/pricing", page("/pricing", "/pricing/")},
+		{"a page as its path ends with a slash", "page_view", "$pathname", "/pricing/", page("/pricing", "/pricing/")},
+		{"the home page", "page_view", "$pathname", "/", page("/")},
+		{"a page whose path is as long as a filter's value can be", "page_view", "$pathname", long, page(long)},
+		{"a button", "click", "text", "Start free", with("click", "text", "Start free")},
+		{"a screen", "screen_view", "screenName", "Home", with("screen_view", "screenName", "Home")},
+		{"any other event", "invite_sent", "", "", commonv1.EventFilter_builder{Kind: proto.String("invite_sent")}.Build()},
+	} {
+		got := EventFor(c.kind, c.property, c.value)
+		if err := protovalidate.Validate(got); err != nil || !proto.Equal(got, c.want) {
+			t.Errorf("%s is %v, %v, want %v", c.name, got, err, c.want)
+		}
 	}
 }
 

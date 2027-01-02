@@ -18,8 +18,6 @@ import (
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/slogx"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/structpb"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 type Server struct {
@@ -214,6 +212,10 @@ func profileListSort(sort profilesv1.ProfileListSort) coreprofiles.ListSort {
 		return coreprofiles.ListSortFirstSeen
 	case profilesv1.ProfileListSort_PROFILE_LIST_SORT_LAST_SEEN:
 		return coreprofiles.ListSortLastSeen
+	case profilesv1.ProfileListSort_PROFILE_LIST_SORT_LAST_PASSIVE_EVENT:
+		return coreprofiles.ListSortLastPassiveEvent
+	case profilesv1.ProfileListSort_PROFILE_LIST_SORT_LAST_EVENT:
+		return coreprofiles.ListSortLastEvent
 	case profilesv1.ProfileListSort_PROFILE_LIST_SORT_PAGEVIEWS:
 		return coreprofiles.ListSortPageviews
 	case profilesv1.ProfileListSort_PROFILE_LIST_SORT_TOTAL_EVENTS:
@@ -254,15 +256,17 @@ func profileListOrder(msg *profilesv1.ListRequest) (coreprofiles.ListOrder, erro
 }
 
 // profileListPropertySource maps a sort property's source onto the reader's.
-// A person carries no event custom properties, so CUSTOM maps to no source,
-// which the reader refuses.
+// A person carries neither an event's custom properties nor a session's pages,
+// so those map to no source, which the reader refuses.
 func profileListPropertySource(source commonv1.PropertySource) coreprofiles.PropertySource {
 	switch source {
 	case commonv1.PropertySource_PROPERTY_SOURCE_PROFILE:
 		return coreprofiles.PropertySourceProfile
 	case commonv1.PropertySource_PROPERTY_SOURCE_AUTO:
 		return coreprofiles.PropertySourceAuto
-	case commonv1.PropertySource_PROPERTY_SOURCE_CUSTOM:
+	case commonv1.PropertySource_PROPERTY_SOURCE_CUSTOM,
+		commonv1.PropertySource_PROPERTY_SOURCE_SESSION_ENTRY,
+		commonv1.PropertySource_PROPERTY_SOURCE_SESSION_EXIT:
 		return ""
 	default:
 		return ""
@@ -347,18 +351,20 @@ func (s *Server) List(
 		size = msg.GetPageSize()
 	}
 
+	includeBots := msg.GetIncludeBots() || chartOf(msg).GetSpec().GetIncludeBots()
 	for {
 		if err := ctx.Err(); err != nil {
 			return rpc.ConnectCtxErr(err)
 		}
 
+		first := after == nil
 		chProfiles, counts, err := s.readPage(ctx, coreprofiles.ListParams{
 			ProjectID:   principal.Project.ID,
 			PageSize:    size + 1,
 			Filter:      chFilterCond,
 			Event:       listEvent,
 			Insight:     listInsight,
-			IncludeBots: msg.GetIncludeBots() || chartOf(msg).GetSpec().GetIncludeBots(),
+			IncludeBots: includeBots,
 			Order:       order,
 			After:       after,
 		})
@@ -411,6 +417,16 @@ func (s *Server) List(
 		if nextPageToken != "" {
 			listResp.SetNextPageToken(nextPageToken)
 		}
+		if first {
+			passive, err := s.service.HasPassiveEvents(ctx, principal.Project.ID, includeBots)
+			if err != nil {
+				slog.ErrorContext(ctx, "failed looking for passive events", slogx.Error(err),
+					slog.String("project_id", principal.Project.ID))
+				telemetry.RecordError(ctx, err)
+				return connect.NewError(connect.CodeInternal, errors.New("failed to list profiles"))
+			}
+			listResp.SetHasPassiveEvents(passive)
+		}
 		if err := stream.Send(listResp); err != nil {
 			slog.ErrorContext(ctx, "failed sending profile stream", slogx.Error(err),
 				slog.String("project_id", principal.Project.ID))
@@ -452,7 +468,7 @@ func buildProfilePage(ctx context.Context, profiles []coreprofiles.ListedProfile
 
 	out := make([]*profilesv1.Profile, 0, len(pageProfiles))
 	for _, p := range pageProfiles {
-		pbProfile, err := convertProfile(p.Profile)
+		pbProfile, err := coreprofiles.ToRPC(p.Profile)
 		if err != nil {
 			slog.ErrorContext(ctx, "failed converting profile", slogx.Error(err), slog.String("profile_id", p.ID))
 			telemetry.RecordError(ctx, err)
@@ -494,7 +510,7 @@ func (s *Server) getProfile(ctx context.Context, projectID, id string, includeBo
 		telemetry.RecordError(ctx, err)
 		return nil, connect.NewError(connect.CodeInternal, errors.New("failed to get profile"))
 	}
-	pbProfile, err := convertProfile(profile)
+	pbProfile, err := coreprofiles.ToRPC(profile)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed converting profile", slogx.Error(err), slog.String("profile_id", id))
 		telemetry.RecordError(ctx, err)
@@ -516,54 +532,11 @@ func (s *Server) getProfileByExternalID(ctx context.Context, projectID, external
 		telemetry.RecordError(ctx, err)
 		return nil, connect.NewError(connect.CodeInternal, errors.New("failed to get profile"))
 	}
-	pbProfile, err := convertProfile(profile)
+	pbProfile, err := coreprofiles.ToRPC(profile)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed converting profile", slogx.Error(err), slog.String("external_id", externalID))
 		telemetry.RecordError(ctx, err)
 		return nil, connect.NewError(connect.CodeInternal, errors.New("failed to convert profile data"))
 	}
 	return pbProfile, nil
-}
-
-func convertProfile(p coreprofiles.Profile) (*profilesv1.Profile, error) {
-	propertiesMap := p.Properties
-	if propertiesMap == nil {
-		propertiesMap = make(map[string]any)
-	}
-	properties, err := structpb.NewStruct(propertiesMap)
-	if err != nil {
-		return nil, err
-	}
-
-	return profilesv1.Profile_builder{
-		CreateTime: timestamppb.New(p.CreateTime),
-		ExternalId: proto.String(p.ExternalID),
-		Id:         proto.String(p.ID),
-		Properties: properties,
-		ProjectId:  proto.String(p.ProjectID),
-		UpdateTime: timestamppb.New(p.UpdateTime),
-		Activity:   convertActivitySummary(p.Activity),
-	}.Build(), nil
-}
-
-func convertActivitySummary(a *coreprofiles.ProfileActivitySummary) *profilesv1.ProfileActivitySummary {
-	if a == nil {
-		return nil
-	}
-	return profilesv1.ProfileActivitySummary_builder{
-		FirstSeen:      timestamppb.New(a.FirstSeen),
-		LastSeen:       timestamppb.New(a.LastSeen),
-		TotalEvents:    proto.Int64(a.TotalEvents),
-		Pageviews:      proto.Int64(a.Pageviews),
-		Sessions:       proto.Int64(a.Sessions),
-		Browser:        proto.String(a.Browser),
-		BrowserVersion: proto.String(a.BrowserVersion),
-		Os:             proto.String(a.OS),
-		OsVersion:      proto.String(a.OSVersion),
-		Device:         proto.String(a.Device),
-		Country:        proto.String(a.Country),
-		Region:         proto.String(a.Region),
-		City:           proto.String(a.City),
-		Bot:            proto.Bool(a.Bot),
-	}.Build()
 }

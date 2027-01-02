@@ -99,3 +99,46 @@ func (q *Queries) GetProfileDevicesByProfileID(ctx context.Context, arg GetProfi
 	}
 	return items, nil
 }
+
+const listProfilesOfDevices = `-- name: ListProfilesOfDevices :many
+select project_id, id, profile_id, update_time from profile_devices
+where project_id = any($1::char(20)[])
+  and id = any($2::text[])
+`
+
+type ListProfilesOfDevicesParams struct {
+	ProjectIds []string
+	Ids        []string
+}
+
+type ListProfilesOfDevicesRow struct {
+	ProjectID  string
+	ID         string
+	ProfileID  pgtype.Text
+	UpdateTime pgtype.Timestamptz
+}
+
+func (q *Queries) ListProfilesOfDevices(ctx context.Context, arg ListProfilesOfDevicesParams) ([]ListProfilesOfDevicesRow, error) {
+	rows, err := q.db.Query(ctx, listProfilesOfDevices, arg.ProjectIds, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProfilesOfDevicesRow
+	for rows.Next() {
+		var i ListProfilesOfDevicesRow
+		if err := rows.Scan(
+			&i.ProjectID,
+			&i.ID,
+			&i.ProfileID,
+			&i.UpdateTime,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

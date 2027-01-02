@@ -59,11 +59,22 @@ func inIndia(d, h, m int) time.Time { return time.Date(2026, 3, d, h, m, 0, 0, i
 
 var india = time.FixedZone("Asia/Kolkata", 5*60*60+30*60)
 
-// acts is an event of kind that who did at t.
+// acts is an event of kind that who did at t, on that hour's visit.
 func acts(who string, t time.Time, kind string) testutil.Event {
 	return testutil.Event{
-		EventID: uuid.NewString(), DistinctID: who, Kind: kind, SessionID: uuid.NewString(), Auto: map[string]string{}, OccurTime: t,
+		EventID: uuid.NewString(), DistinctID: who, Kind: kind, SessionID: visitAt(t), Auto: map[string]string{}, OccurTime: t,
 	}
+}
+
+// visitAt is the session that everybody is on at t, by the clock that t has. Each hour has one of its own.
+func visitAt(t time.Time) string {
+	return uuid.NewSHA1(uuid.Nil, []byte(t.Format("2006-01-02 15"))).String()
+}
+
+// unseen is the event as a server sends it, which knows no session.
+func unseen(e testutil.Event) testutil.Event {
+	e.SessionID = uuid.Nil.String()
+	return e
 }
 
 func sees(who string, t time.Time, path string) testutil.Event {
@@ -81,6 +92,9 @@ func with(e testutil.Event, property, value string) testutil.Event {
 	e.Auto[property] = value
 	return e
 }
+
+// whileAway is the event as one that came while who it is about wasn't there.
+func whileAway(e testutil.Event) testutil.Event { return with(e, autoprop.PropPassive, "true") }
 
 // about is ideas that who does one of events reaches outcome more often, or comes back when it is nil.
 func about(outcome *commonv1.EventFilter, events ...*commonv1.EventFilter) []stored {
@@ -103,10 +117,12 @@ func project(t *testing.T, ch driver.Conn, events []testutil.Event) string {
 	return id
 }
 
+// insert has each event come in as it happened, unless it says when it did.
 func insert(t *testing.T, ch driver.Conn, project string, events []testutil.Event) {
 	t.Helper()
 	for i := range events {
 		events[i].ProjectID = project
+		events[i].InsertTime = cmp.Or(events[i].InsertTime, events[i].OccurTime)
 	}
 	testutil.InsertEvents(t.Context(), t, ch, events...)
 }
@@ -204,11 +220,11 @@ type scene struct {
 	want     []string // in words
 }
 
-// readScenes reads all scenes at once, since a query takes as long for one. Each has people of its own, and what they do is
-// moved by a second for each scene before theirs.
-func readScenes(t *testing.T, scenes []scene, ideas []stored, w window, words ...string) counted {
+// stage puts all scenes into one project, since a query takes as long for one. Each has people of its own, and what they do
+// is moved by a second for each scene before theirs.
+func stage(t *testing.T, ch driver.Conn, scenes []scene) string {
 	t.Helper()
-	ch, id := newClickHouse(t), uuid.NewString()
+	id := uuid.NewString()
 	var inserts [][]testutil.Event // one keeps only one copy of an event
 	for i, c := range scenes {
 		own := fmt.Sprint(" of scene ", i)
@@ -228,6 +244,13 @@ func readScenes(t *testing.T, scenes []scene, ideas []stored, w window, words ..
 	for _, events := range inserts {
 		insert(t, ch, id, events)
 	}
+	return id
+}
+
+func readScenes(t *testing.T, scenes []scene, ideas []stored, w window, words ...string) counted {
+	t.Helper()
+	ch := newClickHouse(t)
+	id := stage(t, ch, scenes)
 	read, n := reads(insights.NewExecutor(ch)).see(t, id, ideas, w)
 	agree(t, read, n)
 	for i, c := range scenes {
@@ -322,6 +345,20 @@ func TestReadVisits(t *testing.T) {
 			did:  []testutil.Event{with(sees("ada", at(10, 9, 0), "/"), autoprop.PropBot, "true"), acts("ada", at(10, 9, 10), "signup")},
 		},
 		{
+			name: "a page that opened by itself is no visit",
+			did:  []testutil.Event{whileAway(sees("ada", at(10, 9, 0), "/")), acts("ada", at(10, 9, 10), "signup")},
+		},
+		{
+			name: "nor what they landed on",
+			did:  []testutil.Event{whileAway(sees("ada", at(10, 8, 0), "/")), sees("ada", at(10, 9, 0), "/pricing"), whileAway(sees("ada", at(10, 9, 5), "/")), acts("ada", at(10, 9, 10), "signup")},
+			want: []string{"10 09:00 landed on pricing reached"},
+		},
+		{
+			name: "nor one that they opened",
+			did:  []testutil.Event{sees("ada", at(10, 9, 0), "/"), whileAway(sees("ada", at(10, 9, 5), "/pricing")), acts("ada", at(10, 9, 10), "signup")},
+			want: []string{"10 09:00 reached"},
+		},
+		{
 			name: "opening an app is arriving, and its first screen is the landing",
 			did: []testutil.Event{
 				acts("ada", at(10, 9, 0), "app_open"), screen("ada", at(10, 9, 1), "Plans"),
@@ -353,6 +390,11 @@ func TestReadVisitsThatOpenAPage(t *testing.T) {
 			want:   []string{"10 09:00"},
 		},
 		{
+			name: "landing on it as an app opens isn't either",
+			did:  []testutil.Event{acts("ada", at(10, 9, 0), "app_open"), sees("ada", at(10, 9, 1), "/pricing")},
+			want: []string{"10 09:00"},
+		},
+		{
 			name:   "opening it again is, however often the landing is stored",
 			did:    []testutil.Event{sees("ada", at(10, 9, 0), "/pricing"), sees("ada", at(10, 9, 6), "/pricing")},
 			copies: mostCopies - 1,
@@ -362,6 +404,14 @@ func TestReadVisitsThatOpenAPage(t *testing.T) {
 			name: "opening it again is",
 			did:  []testutil.Event{sees("ada", at(10, 9, 0), "/pricing"), acts("ada", at(10, 9, 5), "search"), sees("ada", at(10, 9, 6), "/pricing")},
 			want: []string{"10 09:00 search reached"},
+		},
+		{
+			name: "one that opened by itself isn't reaching it, whenever that was",
+			did: []testutil.Event{
+				whileAway(sees("ada", at(8, 9, 0), "/pricing")), whileAway(sees("ada", at(8, 9, 1), "/pricing")),
+				sees("ada", at(10, 9, 0), "/"), whileAway(sees("ada", at(10, 9, 5), "/pricing")),
+			},
+			want: []string{"10 09:00"},
 		},
 		{
 			name: "whoever landed on it the day before still counts, and whoever opened it doesn't",
@@ -385,6 +435,46 @@ func TestReadVisitsThatOpenTheAppAgain(t *testing.T) {
 	got, _ := s.see(t, id, about(does("app_open"), does("search")), window{at(5, 0, 0), at(20, 0, 0)})
 	if want := []string{"10 09:00 search", "10 10:00 search reached"}; !slices.Equal(inWords(got, "search"), want) {
 		t.Errorf("visits = %q, want %q", inWords(got, "search"), want)
+	}
+}
+
+// What comes while somebody is away makes nobody more active. But a payment can be what an idea is meant to lead to, and a push
+// can be what it is about. That changes nothing for the ideas that are read with it.
+func TestReadWhatCameWhileTheyWereAway(t *testing.T) {
+	ch := newClickHouse(t)
+	var events []testutil.Event
+	for i := range 3 {
+		push := with(acts("ada", at(10, 9, 11+i), "notification_received"), "$os", "Android")
+		events = append(events, push, whileAway(acts("ada", at(10, 9, 11+i), "report_mailed")))
+	}
+	events = append(events, sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 25), "search"), acts("ada", at(10, 9, 29), "payment_succeeded"))
+	id := project(t, ch, events)
+	s := reads(insights.NewExecutor(ch))
+	for _, c := range []struct {
+		name  string
+		ideas []stored
+		want  string
+	}{
+		{"beside none about it", about(does("payment_succeeded"), does("search")), "10 09:00 search reached"},
+		{"beside one about it", about(does("payment_succeeded"), does("search"), does("notification_received")), "10 09:00 search push reached"},
+	} {
+		got, n := s.see(t, id, c.ideas, window{at(5, 0, 0), at(20, 0, 0)})
+		agree(t, got, n)
+		if words := inWords(got, "search", "push"); !slices.Equal(words, []string{c.want}) {
+			t.Errorf("%s: read %q, want %q", c.name, words, c.want)
+			continue
+		}
+		a := got.arrivals[0]
+		if d, _ := a.deed(0); a.path[d.at].at != stateOf(1, 2) || a.chances() != 1 || a.day != 2 {
+			t.Errorf("%s: searched in state %d, with %d chances in the %d stretches of that day, want it as the second step, and in the second stretch",
+				c.name, a.path[d.at].at, a.chances(), a.day)
+		}
+		if d, got := a.deed(1); got && (a.path[d.at].at != stateOf(0, 1) || d.waited != 11*minute || !d.came) {
+			t.Errorf("%s: got it in state %d, %d ms after the last step, want the first of them 11 minutes after landing", c.name, a.path[d.at].at, d.waited)
+		}
+		if system := got.groups[a.group].system; system != "" {
+			t.Errorf("%s: was on %q that day, want none: that is where the push went", c.name, system)
+		}
 	}
 }
 
@@ -416,6 +506,16 @@ func TestReadNewPeople(t *testing.T) {
 		{
 			name: "a server's event isn't coming back",
 			did:  []testutil.Event{first, acts("ada", at(18, 9, 0), "renewal")},
+			want: []string{"10 09:00"},
+		},
+		{
+			name: "a page that opens by itself isn't either",
+			did:  []testutil.Event{first, whileAway(sees("ada", at(18, 9, 0), "/"))},
+			want: []string{"10 09:00"},
+		},
+		{
+			name: "nor is it coming for the first time",
+			did:  []testutil.Event{whileAway(sees("ada", at(9, 9, 0), "/")), first, sees("ada", at(16, 9, 0), "/")},
 			want: []string{"10 09:00"},
 		},
 		{
@@ -453,7 +553,7 @@ func TestReadNewPeople(t *testing.T) {
 		},
 		{
 			name: "without cookies",
-			did:  []testutil.Event{sees("cookieless-a", at(10, 9, 0), "/"), sees("cookieless-a", at(10, 9, 5), "/pricing"), sees("cookieless-b", at(11, 9, 0), "/"), sees("cookieless-c", at(16, 9, 0), "/")},
+			did:  []testutil.Event{sees("cookieless-a", at(10, 9, 0), "/"), sees("cookieless-a", at(10, 9, 5), "/pricing"), sees("cookieless-b", at(11, 9, 0), "/"), sees("cookieless-c", at(16, 9, 0), "/"), whileAway(sees("cookieless-d", at(12, 9, 0), "/"))},
 		},
 		{name: "a bot", did: []testutil.Event{with(sees("ada", came, "/"), autoprop.PropBot, "true")}},
 	}, ideas, window{at(1, 0, 0), at(15, 0, 0)}, "pricing", "search")
@@ -569,26 +669,62 @@ func TestReadVisitsOnOddDays(t *testing.T) {
 	}
 }
 
-// Only so many steps of a day are read. Copies of them don't take the others' places.
+// Only so many steps of a day are read, and as many of the things that came while somebody was away. Copies of them take nobody's
+// place, and what came takes none of the steps', or an idea about a push would change what another one says.
 func TestReadALongDay(t *testing.T) {
 	ch := newClickHouse(t)
 	var events []testutil.Event
-	for who, others := range map[string]int{"ada": mostSteps - 2, "bo": mostSteps - 1} {
-		events = append(events, sees(who, at(10, 9, 0), "/"))
-		for i := range others { // two at a time, which aren't copies of each other
-			events = append(events, acts(who, at(10, 9, 1).Add(time.Duration(i/2)*time.Second), "scrolled"))
+	many := func(n int, e func(when time.Time) testutil.Event) {
+		for i := range n { // two at a time, which aren't copies of each other
+			events = append(events, e(at(10, 9, 1).Add(time.Duration(i/2)*time.Second)))
 		}
-		events = append(events, acts(who, at(10, 10, 0), "search"))
 	}
+	scrolls := func(who string) func(time.Time) testutil.Event {
+		return func(when time.Time) testutil.Event { return acts(who, when, "scrolled") }
+	}
+	gets := func(who, about string) func(time.Time) testutil.Event {
+		return func(when time.Time) testutil.Event {
+			e := acts(who, when, "notification_received")
+			e.Custom = map[string]string{"about": about}
+			return e
+		}
+	}
+	for _, who := range []string{"ada", "bo", "cy", "dee", "eve"} {
+		events = append(events, sees(who, at(10, 9, 0), "/"), acts(who, at(10, 10, 0), "search"))
+	}
+	many(mostSteps-2, scrolls("ada"))
+	many(mostSteps-1, scrolls("bo"))
+	many(mostSteps-2, scrolls("cy"))
+	many(mostSteps, gets("cy", "a sale"))
+	many(mostSteps-1, gets("dee", "a sale"))
+	many(mostSteps, gets("eve", "a sale"))
+	for _, who := range []string{"dee", "eve"} {
+		events = append(events, gets(who, "an answer")(at(10, 9, 30)))
+	}
+	events = append(events, whileAway(acts("dee", at(10, 9, 20), "report_mailed"))) // no idea is about it, so it takes no place
 	id := project(t, ch, events)
 	for range 2 {
 		insert(t, ch, id, events)
 	}
-	c, _ := reads(insights.NewExecutor(ch)).see(t, id, about(does("signup"), does("search")), window{at(5, 0, 0), at(20, 0, 0)})
-	got := inWords(c, "search")
+	ideas := about(does("signup"), does("search"), does("notification_received", is("about", "an answer")))
+	c, _ := reads(insights.NewExecutor(ch)).see(t, id, ideas, window{at(5, 0, 0), at(20, 0, 0)})
+	got := inWords(c, "search", "answer")
 	slices.Sort(got)
-	if want := []string{"10 09:00", "10 09:00 search"}; !slices.Equal(got, want) {
-		t.Errorf("visits = %q, want %q: one searches as the last step that is read, the other a step later", got, want)
+	want := []string{
+		"10 09:00",               // bo searches a step later than the last that counts
+		"10 09:00 search",        // ada as the last one
+		"10 09:00 search",        // cy as well, whatever they got
+		"10 09:00 search",        // eve got the answer after as many other pushes as are read
+		"10 09:00 search answer", // dee got it as the last of those
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("visits = %q, want %q", got, want)
+	}
+	// bo was there for an hour after the last step that counts, and not for the rest of the day.
+	if want := (time.Hour - time.Minute - (mostSteps-2)/2*time.Second).Milliseconds(); !slices.ContainsFunc(c.arrivals, func(a arrival) bool {
+		return len(a.deeds) == 0 && int64(a.path[len(a.path)-1].waited) == want
+	}) {
+		t.Errorf("nobody waited for %d ms after the last step that counts", want)
 	}
 }
 
@@ -683,6 +819,11 @@ func TestReadWhoHadComeBefore(t *testing.T) {
 // Whom an idea with filters is compared with.
 func TestReadOthersOfItsKind(t *testing.T) {
 	ch := newClickHouse(t)
+	push := func(who string, t time.Time, about string) testutil.Event {
+		e := acts(who, t, "notification_received")
+		e.Custom = map[string]string{"about": about}
+		return e
+	}
 	docsTwice := sees("ada", at(10, 9, 1), "/docs")
 	id := project(t, ch, []testutil.Event{
 		sees("ada", at(10, 9, 0), "/"), docsTwice, docsTwice, sees("ada", at(10, 9, 2), "/pricing"), sees("ada", at(10, 9, 3), "/faq"),
@@ -691,14 +832,15 @@ func TestReadOthersOfItsKind(t *testing.T) {
 		sees("dee", at(13, 9, 0), "/"), sees("dee", at(13, 9, 1), "/docs"),
 		sees("eve", at(14, 9, 0), "/"), plays("eve", at(14, 9, 1), "that one"), plays("eve", at(14, 9, 2), "another one"), plays("eve", at(14, 9, 3), "this one"),
 		sees("flo", at(15, 9, 0), "/"), plays("flo", at(15, 9, 1), "another one"), acts("flo", at(15, 9, 2), "signup"), plays("flo", at(15, 9, 3), "that one"),
+		sees("gus", at(16, 9, 0), "/"), push("gus", at(16, 9, 20), "a sale"), push("gus", at(16, 9, 40), "welcome"),
 	})
 	s := reads(insights.NewExecutor(ch))
-	got, n := s.see(t, id, about(does("signup"), does("page_view", is("$pathname", "/pricing")), does("play", is("title", "this one")), does("page_view"), does("play")),
-		window{at(5, 0, 0), at(20, 0, 0)})
+	got, n := s.see(t, id, about(does("signup"), does("page_view", is("$pathname", "/pricing")), does("play", is("title", "this one")), does("page_view"), does("play"),
+		does("notification_received", is("about", "welcome"))), window{at(5, 0, 0), at(20, 0, 0)})
 	type did struct {
-		pricing, thisOne, page, play   bool
-		besidePricing, besideThisOne   int
-		besidePage, besidePlay, landed int
+		pricing, thisOne, page, play, welcome       bool
+		besidePricing, besideThisOne, besideWelcome int
+		besidePage, besidePlay, landed              int
 	}
 	want := map[string]did{
 		"10": {pricing: true, besidePricing: 1, page: true},
@@ -707,16 +849,17 @@ func TestReadOthersOfItsKind(t *testing.T) {
 		"13": {page: true, besidePricing: 1},
 		"14": {thisOne: true, besideThisOne: 2, play: true},
 		"15": {play: true, besideThisOne: 1},
+		"16": {welcome: true, besideWelcome: 1},
 	}
 	for _, a := range got.arrivals {
 		does := func(i int) bool { _, ok := a.deed(i); return ok }
-		was := did{does(0), does(1), does(2), does(3), a.beside(0), a.beside(1), a.beside(2), a.beside(3), int(a.landed)}
+		was := did{does(0), does(1), does(2), does(3), does(4), a.beside(0), a.beside(1), a.beside(4), a.beside(2), a.beside(3), int(a.landed)}
 		if day := a.at.Format("2"); was != want[day] {
 			t.Errorf("who came on the %sth did %+v, want %+v", day, was, want[day])
 		}
 	}
-	// Opening a page: ada, bo and dee. Playing something: eve, and flo, who signed up.
-	if want := []side{{0, 3}, {1, 1}}; !slices.Equal(n.ofKind, want) || !slices.Equal(got.narrowed, []uint64{1 << 0, 1 << 1}) {
+	// Opening a page: ada, bo and dee. Playing something: eve, and flo, who signed up. Getting a push: gus.
+	if want := []side{{0, 3}, {1, 1}, {0, 1}}; !slices.Equal(n.ofKind, want) || !slices.Equal(got.narrowed, []uint64{1 << 0, 1 << 1, 1 << 4}) {
 		t.Errorf("%v did something of the kinds of %b, want %v", n.ofKind, got.narrowed, want)
 	}
 }
@@ -882,6 +1025,7 @@ func TestCountingFrom(t *testing.T) {
 		{"3 of 200 came earlier", append(visitors("us", 3, at(-60, 9, 0)), visitors("v", 197, at(2, 9, 0))...), at(-32, 9, 0)},
 		{"everybody comes without cookies, and a server has ids", append(visitors("cookieless-", 5, at(2, 9, 0)), acts("ada", at(2, 9, 0), "purchase")), time.Time{}},
 		{"nobody came for over a year", visitors("v", 5, at(-400, 9, 0)), time.Time{}},
+		{"only a page opened by itself", []testutil.Event{whileAway(sees("v", at(2, 9, 0), "/"))}, time.Time{}},
 		{"nobody came", nil, time.Time{}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

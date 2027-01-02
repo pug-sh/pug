@@ -52,6 +52,9 @@ const (
 	PropCrawlerVerified = PropCrawlerPrefix + "verified"
 	// The status code the site answered a crawler request with.
 	PropStatusCode = "$status_code"
+	// Whether the event can come while the person isn't there: true or false, as its
+	// sender says. Without it the event's kind decides (wellknown.Passive).
+	PropPassive = "$passive"
 )
 
 // PlatformWeb is the $platform every browser SDK sends; native and server SDKs

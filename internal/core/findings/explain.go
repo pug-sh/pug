@@ -90,7 +90,7 @@ func NewService(x *insights.Executor, notes *annotations.Service, reader *releas
 // too; and for a note, with annotations.ErrNotFound, or with a *NoteError when there is nothing to
 // compare. The finding names the new versions that went out near the window too.
 func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *findingsv1.ExplainRequest, now time.Time) (*findingsv1.Finding, error) {
-	finding, err := s.Count(ctx, projectID, timezone, req, now, shownValues)
+	finding, err := s.count(ctx, projectID, timezone, req, now, shownValues, true)
 	if err != nil {
 		return nil, err
 	}
@@ -103,10 +103,16 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 	return finding, nil
 }
 
-// Count is Explain without the new versions, for a caller that says how many values each property
-// lists. With 0 it leaves out the read of which values moved, the one that takes longest, so the
+// Count is Explain without the new versions and without the range that the chart draws, for a caller
+// that says how many values each property lists. What is usual goes by the weeks that count, always.
+// With 0 values it leaves out the read of which ones moved, the one that takes longest, so the
 // finding has no dimensions and no lead.
 func (s *Service) Count(ctx context.Context, projectID, timezone string, req *findingsv1.ExplainRequest, now time.Time, values int) (*findingsv1.Finding, error) {
+	return s.count(ctx, projectID, timezone, req, now, values, false)
+}
+
+// count is Count, or Explain without the new versions when what is usual goes byChart.
+func (s *Service) count(ctx context.Context, projectID, timezone string, req *findingsv1.ExplainRequest, now time.Time, values int, byChart bool) (*findingsv1.Finding, error) {
 	loc, err := location(ctx, projectID, timezone)
 	if err != nil {
 		return nil, fmt.Errorf("explain: %w", err)
@@ -156,16 +162,18 @@ func (s *Service) Count(ctx context.Context, projectID, timezone string, req *fi
 	var newest time.Time
 	var anyEvent bool
 	var low, high float64
-	var drawn bool // whether the chart has a usual range there
+	var drawn bool // whether the chart's usual range is read, and it has one there
 	eg, egCtx := errgroup.WithContext(ctx)
 	eg.Go(func() (err error) {
 		counts, err = s.counts.CountWindows(egCtx, projectID, chart, series, windows, now)
 		return err
 	})
-	eg.Go(func() (err error) {
-		low, high, drawn, err = s.counts.UsualOfWindow(egCtx, projectID, chart, series, window, now)
-		return err
-	})
+	if byChart {
+		eg.Go(func() (err error) {
+			low, high, drawn, err = s.counts.UsualOfWindow(egCtx, projectID, chart, series, window, now)
+			return err
+		})
+	}
 	eg.Go(func() (err error) {
 		since, notes, err = s.history(egCtx, projectID, req.GetSpec().GetEvents()[0].GetEvent().GetKind(), window, weeks)
 		return err

@@ -21,6 +21,7 @@ body { margin:0; padding:0; background-color:` + ColorBackground + `; }
 .btn-cell { border-radius:12px; }
 .btn { display:block; font-family:` + FontSans + `; font-size:14px; line-height:20px; font-weight:500; color:` + ColorPrimaryForeground + `; background-color:` + ColorPrimary + `; text-decoration:none; text-align:center; padding:8px 22px; border-radius:12px; }
 .chip { font-family:` + FontMono + `; font-size:13px; color:` + ColorForeground + `; background-color:` + ColorMutedBackground + `; border-radius:8px; padding:10px 12px; word-break:break-all; }
+.record { line-height:1.5; margin:0 0 16px; word-break:break-word; }
 .divider { border:0; border-top:1px solid ` + ColorBorder + `; margin:24px 0; }
 .chart { margin:0 0 20px; }
 .chart-title { font-family:` + FontSans + `; font-size:13px; line-height:18px; color:` + ColorMutedForeground + `; padding-bottom:8px; }

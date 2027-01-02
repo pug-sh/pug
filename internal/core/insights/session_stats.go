@@ -13,9 +13,9 @@ import (
 
 // sessionStatsOneScanMaxGap is the widest gap between the comparison period's
 // end and the window's start that still reads both periods in one scan. Each
-// period reads sessionWindowMargin either side, so up to this gap the two reads
+// period reads chq.SessionMargin either side, so up to this gap the two reads
 // overlap or touch, and one read costs less than two.
-const sessionStatsOneScanMaxGap = 2 * sessionWindowMargin
+const sessionStatsOneScanMaxGap = 2 * chq.SessionMargin
 
 // The period a session stats row belongs to. The queries write it as a number
 // and sessionStatsResult reads it back, so both take it from here.

@@ -79,7 +79,7 @@ type InsightsServiceClient interface {
 	// - INSIGHT_TYPE_WEEKDAY_HOUR: in which hours of the week something happens.
 	//
 	// Call get_insights_filter_schema first for valid event kinds and property keys.
-	// Days, weeks (from Sunday) and months begin at midnight by the project's time_zone,
+	// Days, weeks (from Monday) and months begin at midnight by the project's time_zone,
 	// which list_projects has. So give time_range in it, such as from
 	// 2026-11-01T00:00:00+01:00 to 2026-12-01T00:00:00+01:00 for all of November. Its end
 	// isn't included.
@@ -119,6 +119,10 @@ type InsightsServiceClient interface {
 	// On web events, $channel, $referrerDomain and the $utm properties are about the page an
 	// event happened on. So on many sites only the first page of a visit says where somebody
 	// came from, and most sign-ups have no $utmCampaign. pug's app SDKs send none at all.
+	// To count what the sessions from one place did, such as the sign-ups of those from
+	// google.com, filter in filter_groups with source PROPERTY_SOURCE_SESSION_ENTRY. With
+	// $pathname that is the page a session began on, and with PROPERTY_SOURCE_SESSION_EXIT the
+	// one it ended on.
 	// buf:lint:ignore RPC_REQUEST_STANDARD_NAME
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
@@ -239,7 +243,7 @@ type InsightsServiceHandler interface {
 	// - INSIGHT_TYPE_WEEKDAY_HOUR: in which hours of the week something happens.
 	//
 	// Call get_insights_filter_schema first for valid event kinds and property keys.
-	// Days, weeks (from Sunday) and months begin at midnight by the project's time_zone,
+	// Days, weeks (from Monday) and months begin at midnight by the project's time_zone,
 	// which list_projects has. So give time_range in it, such as from
 	// 2026-11-01T00:00:00+01:00 to 2026-12-01T00:00:00+01:00 for all of November. Its end
 	// isn't included.
@@ -279,6 +283,10 @@ type InsightsServiceHandler interface {
 	// On web events, $channel, $referrerDomain and the $utm properties are about the page an
 	// event happened on. So on many sites only the first page of a visit says where somebody
 	// came from, and most sign-ups have no $utmCampaign. pug's app SDKs send none at all.
+	// To count what the sessions from one place did, such as the sign-ups of those from
+	// google.com, filter in filter_groups with source PROPERTY_SOURCE_SESSION_ENTRY. With
+	// $pathname that is the page a session began on, and with PROPERTY_SOURCE_SESSION_EXIT the
+	// one it ended on.
 	// buf:lint:ignore RPC_REQUEST_STANDARD_NAME
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE

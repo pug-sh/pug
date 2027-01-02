@@ -28,6 +28,39 @@ func (q *Queries) HasStalledProjectDeletions(ctx context.Context) (bool, error) 
 	return exists, err
 }
 
+const listKnownProjects = `-- name: ListKnownProjects :many
+select id::text as id, false as deleted from projects where id = any($1::char(20)[])
+union all
+select project_id::text as id, true as deleted from project_deletions where project_id = any($1::char(20)[])
+`
+
+type ListKnownProjectsRow struct {
+	ID      string
+	Deleted bool
+}
+
+// Which of these projects this database knows, with a row each for the projects row and the
+// deletion. Only a deletion makes one deleted: no row at all can mean the wrong database.
+func (q *Queries) ListKnownProjects(ctx context.Context, projectIds []string) ([]ListKnownProjectsRow, error) {
+	rows, err := q.db.Query(ctx, listKnownProjects, projectIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListKnownProjectsRow
+	for rows.Next() {
+		var i ListKnownProjectsRow
+		if err := rows.Scan(&i.ID, &i.Deleted); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOpenProjectDeletions = `-- name: ListOpenProjectDeletions :many
 select display_name, done_at, error, org_id, project_id, requested_at, requested_by, round_started_at, rounds, status, update_time from project_deletions
 where status <> 'done' or done_at >= $1

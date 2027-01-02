@@ -618,7 +618,7 @@ var File_common_events_v1_ad_events_proto protoreflect.FileDescriptor
 
 const file_common_events_v1_ad_events_proto_rawDesc = "" +
 	"\n" +
-	" common/events/v1/ad_events.proto\x12\x10common.events.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1ecommon/events/v1/options.proto\"\xa9\x02\n" +
+	" common/events/v1/ad_events.proto\x12\x10common.events.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1ecommon/events/v1/options.proto\"\xad\x02\n" +
 	"\x11AdSpendProperties\x12\x1e\n" +
 	"\x06amount\x18\x01 \x01(\x01B\x06\xbaH\x03\xc8\x01\x01R\x06amount\x12-\n" +
 	"\bcurrency\x18\x02 \x01(\tB\x11\xbaH\x0er\f2\n" +
@@ -629,7 +629,7 @@ const file_common_events_v1_ad_events_proto_rawDesc = "" +
 	"\x04term\x18\x06 \x01(\tR\x04term\x12\x18\n" +
 	"\acontent\x18\a \x01(\tR\acontent\x12 \n" +
 	"\vimpressions\x18\b \x01(\x05R\vimpressions\x12\x16\n" +
-	"\x06clicks\x18\t \x01(\x05R\x06clicks:\x11\x82\xb5\x18\bad_spend\x92\xb5\x18\x01\x05\"\xe4\x01\n" +
+	"\x06clicks\x18\t \x01(\x05R\x06clicks:\x15\x82\xb5\x18\bad_spend\x92\xb5\x18\x01\x05\x98\xb5\x18\x01\"\xe4\x01\n" +
 	"\x16AdImpressionProperties\x12&\n" +
 	"\x06amount\x18\x01 \x01(\x01B\x0e\xbaH\v\x12\t)\x00\x00\x00\x00\x00\x00\x00\x00R\x06amount\x12-\n" +
 	"\bcurrency\x18\x02 \x01(\tB\x11\xbaH\x0er\f2\n" +

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -38,7 +40,7 @@ const sessionSpillThresholdBytes = 1 << 30
 // or repeat sessions.
 var ErrPageTokenSortMismatch = errors.New("page token was issued for a different sort")
 
-// ProfileSession is one session of a profile, aggregated over every event in it.
+// ProfileSession is one session of a profile, aggregated over every active event in it.
 type ProfileSession struct {
 	SessionID  string
 	StartedAt  time.Time
@@ -51,6 +53,15 @@ type ProfileSession struct {
 	Bot        bool
 	// HasRecording: the session has a counted session replay recording.
 	HasRecording bool
+	// Assistant is set when the session is an AI assistant's: each of its events is one
+	// of an MCP server's.
+	Assistant *SessionAssistant
+}
+
+// SessionAssistant is the AI assistant that a session is of.
+type SessionAssistant struct {
+	// Name is what it calls itself, which can be any text, or empty when it doesn't say.
+	Name string
 }
 
 // ProfileSessionCursor is a keyset cursor over a profile's session list. Value is
@@ -138,6 +149,7 @@ var profileSessionColumns = []string{
 	chq.LastDevice.FromEvents() + " AS latest_device",
 	chq.LastPlatform() + " AS latest_platform",
 	"toUInt8(min(bot)) AS all_bot",
+	"toUInt8(min(startsWith(kind, 'mcp_'))) AS all_mcp", // the events of an MCP server, which an assistant causes
 }
 
 // profileSessionOrderExpr is the ordering column, as an Int64 so one keyset
@@ -183,7 +195,7 @@ func normalizeProfileSessionSort(sort ProfileSessionSort) ProfileSessionSort {
 
 func scanProfileSession(rows driver.Rows) (ProfileSession, error) {
 	var s ProfileSession
-	var bot uint8
+	var bot, mcp uint8
 	if err := rows.Scan(
 		&s.SessionID,
 		&s.StartedAt,
@@ -194,15 +206,19 @@ func scanProfileSession(rows driver.Rows) (ProfileSession, error) {
 		&s.Device,
 		&s.Platform,
 		&bot,
+		&mcp,
 	); err != nil {
 		return ProfileSession{}, err
 	}
 	s.Bot = bot != 0
+	if mcp != 0 {
+		s.Assistant = &SessionAssistant{}
+	}
 	return s, nil
 }
 
 // GetProfileSessions returns a paginated list of a profile's sessions, one row per
-// session_id aggregated over every event in it. Alias IDs are resolved so merged
+// session_id aggregated over every active event in it. Alias IDs are resolved so merged
 // anonymous events are included. PageSize defaults to 100, capped at 1000; a nil
 // returned cursor means no more pages.
 //
@@ -238,6 +254,7 @@ func (r *Reader) GetProfileSessions(
 			chq.RawCond("distinct_id IN ?", ids),
 		).
 		GroupBy("session_id")
+	chq.SessionsOf(q, "", chq.Active(""), params.IncludeBots)
 
 	if params.TimeRange != nil {
 		if params.TimeRange.GetFrom() == nil || params.TimeRange.GetTo() == nil {
@@ -253,7 +270,6 @@ func (r *Reader) GetProfileSessions(
 		)
 	}
 
-	chq.SessionBotHaving(q, params.IncludeBots)
 	if params.PageToken != nil {
 		q.HavingExpr(fmt.Sprintf("(%s, session) < (?, ?)", orderExpr),
 			params.PageToken.Value, params.PageToken.SessionID)
@@ -308,6 +324,7 @@ func (r *Reader) GetProfileSessions(
 	}
 
 	r.markRecorded(ctx, params.ProjectID, sessions)
+	r.nameAssistants(ctx, params.ProjectID, ids, sessions)
 	return sessions, nextCursor, nil
 }
 
@@ -327,6 +344,76 @@ func (r *Reader) markRecorded(ctx context.Context, projectID string, sessions []
 	for i := range sessions {
 		sessions[i].HasRecording = recorded[sessions[i].SessionID]
 	}
+}
+
+// nameAssistants sets the names of the assistants that the page's sessions are of. Like the
+// marks of markRecorded they are a convenience, and the page goes out without them when the
+// lookup fails.
+func (r *Reader) nameAssistants(ctx context.Context, projectID string, distinctIDs []string, sessions []ProfileSession) {
+	assistants := make(map[string]*SessionAssistant)
+	var from, to time.Time
+	for _, s := range sessions {
+		if s.Assistant == nil {
+			continue
+		}
+		if len(assistants) == 0 || s.StartedAt.Before(from) {
+			from = s.StartedAt
+		}
+		if s.EndedAt.After(to) {
+			to = s.EndedAt
+		}
+		assistants[s.SessionID] = s.Assistant
+	}
+	if len(assistants) == 0 {
+		return
+	}
+	names, err := r.assistantNames(ctx, projectID, distinctIDs, slices.Collect(maps.Keys(assistants)), from, to)
+	if err != nil {
+		recordReadError(ctx, "GetProfileSessions: names of assistants lookup failed", err, slog.String("project_id", projectID))
+		return
+	}
+	for session, name := range names {
+		assistants[session].Name = name
+	}
+}
+
+// assistantNames returns what the assistants of these sessions called themselves last. The
+// sessions lie between from and to. A name is in custom_properties, a wide column, so this
+// is a query of its own, for the few sessions that need it.
+func (r *Reader) assistantNames(ctx context.Context, projectID string, distinctIDs, sessionIDs []string, from, to time.Time) (map[string]string, error) {
+	// SDKs send the field client_name as clientName, and whoever has none may take either name. As in the app, clientName
+	// wins unless it's empty.
+	name := fmt.Sprintf("if(%[1]s != '', %[1]s, %[2]s)", chq.PropertyExpr("clientName"), chq.PropertyExpr("client_name"))
+	sql, args, err := chq.NewQuery().
+		Select("toString(session_id)", "argMaxIf("+name+", occur_time, "+name+" != '')").
+		From("events").
+		Where(
+			chq.Eq("project_id", projectID),
+			chq.RawCond("distinct_id IN ?", distinctIDs),
+			chq.Gte("occur_time", from),
+			chq.Lte("occur_time", to),
+			chq.In("toString(session_id)", sessionIDs),
+			chq.Active(""),
+		).
+		GroupBy("session_id").
+		Build()
+	if err != nil {
+		return nil, fmt.Errorf("build: %w", err)
+	}
+	rows, err := r.ch.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, fmt.Errorf("query: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	names := make(map[string]string, len(sessionIDs))
+	for rows.Next() {
+		var session, name string
+		if err := rows.Scan(&session, &name); err != nil {
+			return nil, fmt.Errorf("scan: %w", err)
+		}
+		names[session] = name
+	}
+	return names, rows.Err()
 }
 
 func recordSessionQueryErr(ctx context.Context, projectID, stage string, err error) error {

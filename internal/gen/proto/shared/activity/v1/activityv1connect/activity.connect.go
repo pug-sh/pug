@@ -61,10 +61,14 @@ const (
 type ActivityServiceClient interface {
 	// GetActivityFeed returns a paginated, filterable list of events for a user profile.
 	// Resolves profile aliases so merged anonymous events are included.
+	// An event with passive set can come while the person isn't there, such as a push that
+	// arrives or a renewed subscription, so it doesn't say when they were last active.
 	// Traffic tagged as a bot at ingest is excluded unless include_bots is true.
 	GetActivityFeed(context.Context, *connect.Request[v1.GetActivityFeedRequest]) (*connect.Response[v1.GetActivityFeedResponse], error)
 	// GetEventExplorer returns a paginated, filterable list of events across all users
 	// in a project. Does not resolve aliases.
+	// An event with passive set can come while the person isn't there, such as a push
+	// that arrives or a renewed subscription. exclude_passive leaves those out.
 	// Newest first unless sort or sort_direction says otherwise. Every sort is
 	// descending unless sort_direction is ascending, so an event-name sort runs
 	// from z to a. Only the time order pages: a sort by event name or by a
@@ -87,6 +91,7 @@ type ActivityServiceClient interface {
 	GetPropertyValues(context.Context, *connect.Request[v1.GetPropertyValuesRequest]) (*connect.Response[v1.GetPropertyValuesResponse], error)
 	// GetActivityHeatmap returns per-day event counts for a user profile over a time window.
 	// Defaults to the last 60 days when no time_range is provided.
+	// Passive events, which can come while the person isn't there, don't count.
 	// Traffic tagged as a bot at ingest is excluded unless include_bots is true.
 	GetActivityHeatmap(context.Context, *connect.Request[v1.GetActivityHeatmapRequest]) (*connect.Response[v1.GetActivityHeatmapResponse], error)
 	// GetProfileSessions returns a paginated list of one user profile's sessions,
@@ -96,6 +101,9 @@ type ActivityServiceClient interface {
 	// a profile with more events than any one page can hold still lists every
 	// session, with exact durations and counts. Resolves profile aliases so merged anonymous events are
 	// included.
+	// Passive events, which can come while the person isn't there, belong to no session:
+	// they start none, make none longer and aren't counted in any. When assistant is set, an
+	// AI assistant such as ChatGPT used tools for the person in that session.
 	// To page, send the previous response's next_page_token back as page_token; an
 	// empty next_page_token means there are no more pages. A token is only valid for
 	// the sort it was issued under: to change sort, start again with no page_token.
@@ -108,6 +116,8 @@ type ActivityServiceClient interface {
 	// GetProfileStats returns aggregate statistics, the last known browser, device and place,
 	// per-day heatmap data (last 60 days), and profile properties for a profile.
 	// Resolves aliases so merged anonymous events are included.
+	// last_seen and the heatmap leave out passive events, which can come while the person
+	// isn't there, such as a push that arrives. total_events counts them.
 	// Traffic tagged as a bot at ingest is excluded unless include_bots is true, so a
 	// profile whose events are all bot-tagged omits stats entirely and returns no heatmap
 	// days. That is not a NotFound, and profile properties are still returned.
@@ -220,10 +230,14 @@ func (c *activityServiceClient) GetProfileStats(ctx context.Context, req *connec
 type ActivityServiceHandler interface {
 	// GetActivityFeed returns a paginated, filterable list of events for a user profile.
 	// Resolves profile aliases so merged anonymous events are included.
+	// An event with passive set can come while the person isn't there, such as a push that
+	// arrives or a renewed subscription, so it doesn't say when they were last active.
 	// Traffic tagged as a bot at ingest is excluded unless include_bots is true.
 	GetActivityFeed(context.Context, *connect.Request[v1.GetActivityFeedRequest]) (*connect.Response[v1.GetActivityFeedResponse], error)
 	// GetEventExplorer returns a paginated, filterable list of events across all users
 	// in a project. Does not resolve aliases.
+	// An event with passive set can come while the person isn't there, such as a push
+	// that arrives or a renewed subscription. exclude_passive leaves those out.
 	// Newest first unless sort or sort_direction says otherwise. Every sort is
 	// descending unless sort_direction is ascending, so an event-name sort runs
 	// from z to a. Only the time order pages: a sort by event name or by a
@@ -246,6 +260,7 @@ type ActivityServiceHandler interface {
 	GetPropertyValues(context.Context, *connect.Request[v1.GetPropertyValuesRequest]) (*connect.Response[v1.GetPropertyValuesResponse], error)
 	// GetActivityHeatmap returns per-day event counts for a user profile over a time window.
 	// Defaults to the last 60 days when no time_range is provided.
+	// Passive events, which can come while the person isn't there, don't count.
 	// Traffic tagged as a bot at ingest is excluded unless include_bots is true.
 	GetActivityHeatmap(context.Context, *connect.Request[v1.GetActivityHeatmapRequest]) (*connect.Response[v1.GetActivityHeatmapResponse], error)
 	// GetProfileSessions returns a paginated list of one user profile's sessions,
@@ -255,6 +270,9 @@ type ActivityServiceHandler interface {
 	// a profile with more events than any one page can hold still lists every
 	// session, with exact durations and counts. Resolves profile aliases so merged anonymous events are
 	// included.
+	// Passive events, which can come while the person isn't there, belong to no session:
+	// they start none, make none longer and aren't counted in any. When assistant is set, an
+	// AI assistant such as ChatGPT used tools for the person in that session.
 	// To page, send the previous response's next_page_token back as page_token; an
 	// empty next_page_token means there are no more pages. A token is only valid for
 	// the sort it was issued under: to change sort, start again with no page_token.
@@ -267,6 +285,8 @@ type ActivityServiceHandler interface {
 	// GetProfileStats returns aggregate statistics, the last known browser, device and place,
 	// per-day heatmap data (last 60 days), and profile properties for a profile.
 	// Resolves aliases so merged anonymous events are included.
+	// last_seen and the heatmap leave out passive events, which can come while the person
+	// isn't there, such as a push that arrives. total_events counts them.
 	// Traffic tagged as a bot at ingest is excluded unless include_bots is true, so a
 	// profile whose events are all bot-tagged omits stats entirely and returns no heatmap
 	// days. That is not a NotFound, and profile properties are still returned.

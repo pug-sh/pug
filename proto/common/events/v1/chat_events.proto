@@ -108,6 +108,7 @@ message ChatMessageSentProperties {
 
 message ChatMessageReceivedProperties {
   option (common.events.v1.kind) = "chat_message_received";
+  option (common.events.v1.passive) = true;
   string conversation_id = 1 [(buf.validate.field).required = true];
   string message_id = 2;
   string conversation_type = 3;

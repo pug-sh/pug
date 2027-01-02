@@ -69,7 +69,7 @@ func howOftenQuery(req *insightsv1.QueryRequest, projectID string) (string, []an
 	if err != nil {
 		return "", nil, err
 	}
-	filters, err := buildTopLevelFilterCondition(spec.GetFilterGroups(), spec.GetFilterGroupsOperator(), projectID, "e")
+	filters, err := newestFilterCondition(spec, projectID, requested(req))
 	if err != nil {
 		return "", nil, err
 	}

@@ -189,7 +189,7 @@ of it is saved: one never recorded, one still below the minimum length and one n
 alike.
 - **`EstimateRecordings`**: how many of the last 30 days' (`estimateWindow`) sessions replay could
   have recorded (`recent_session_count`): web sessions with tracking consent, not a bot's, and at least the minimum
-  length by their events.
+  length by their events, without [passive](ingestion.md#passive-events) ones.
 
 `shared.activity`'s `GetProfileSessions` sets `recorded` on a session with a counted
 recording.

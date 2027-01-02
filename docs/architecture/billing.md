@@ -53,7 +53,8 @@ Four properties everything below preserves.
    keeps the subsystem most likely to be misconfigured structurally incapable of
    losing customer data. Session replay is apart from this: its uploads do ask
    whether the org may record (`internal/core/recordings/eligibility`), and no
-   event passes through them.
+   event passes through them. The dashboard asks too when somebody adds a name on
+   the org's own domain (section 4.1). An event that comes by such a name doesn't.
 2. **Signup never writes billing.** An org with no `billing_entitlements` row is
    the *normal* state, not a defect: it resolves free on the current plan, and
    its usage period anchors on `orgs.create_time` (section 6.1). Org creation therefore
@@ -189,15 +190,22 @@ a record rather than a source of truth.
 
 **A comp is an override on `free`, not a grant of a plan:**
 `pug billing set --plan free --events 5000000 --until 2027-01-01` gives a larger
-allowance until the date, and nothing bills it.
+allowance until the date, and nothing bills it. `--domain-names` is the same for names
+on the org's own domains, below.
 
 **Where this stops being the right shape:** overrides describe *one* org. Sell the
 same bespoke terms to twenty customers and it has stopped being a deal and become a
 plan, which belongs in the catalog (section 4).
 
-**A plan entitles an allowance and nothing else.** There are no plan-gated features
-in pug, so a deal cannot grant one. If features ever become plan-scoped, that is a
-new decision, not an override column.
+**A live subscription brings one feature besides its plan's numbers: names on the org's
+own domains** ([`own-domain.md`](own-domain.md)). With billing on, an org can add one
+while it has a live subscription, to any plan or deal, or an operator's yes on its row
+(`domain_names`). With billing off every org can. `Entitlement.DomainNames` is the
+answer. Only adding a name asks for it: a customer's site may load pug by the names that
+are there, so they stay when the subscription ends, and `GetBillingStatus` reports
+`names_without_plan` for a bar in the dashboard. Plans don't differ in this, so the
+catalog doesn't mention it. Any other feature that is to depend on paying is a new
+decision, not one more column.
 
 ### 4.2 Repricing, and why plans are immutable
 
@@ -245,14 +253,15 @@ live, so nothing could still hold one, and 024 moved every row naming one to
 
 Migrations `019_create_billing_entitlements.sql`, `020_create_billing_payments.sql`
 (the product column), `024_usage_plan_entitlements.sql` (usage billing),
-`056_billing_entitlements_recordings.sql` (the recordings limit) and
-`059_recordings_retention_days.sql` (how long recordings are kept): the
+`056_billing_entitlements_recordings.sql` (the recordings limit),
+`059_recordings_retention_days.sql` (how long recordings are kept) and
+`069_billing_entitlements_domain_names.sql` (names on the org's own domains): the
 entitlement itself, and the history behind it (section 5.1). The entitlement is a 1:1
 extension of `orgs`, so the org id is the primary key rather than a `char(20)` xid
 of its own: one row per org is then structural rather than a constraint somebody
 has to remember to add.
 
-The table as it stands after 059, abridged (the `<> ''` checks on its text
+The table as it stands after 069, abridged (the `<> ''` checks on its text
 columns are left out):
 
 ```sql
@@ -269,6 +278,9 @@ create table billing_entitlements (
   -- NO price or currency column, deliberately (payments.md section 4): every rate
   -- belongs to the payments provider, the only thing that can charge it.
   display_name_override varchar(150),
+  -- An operator's yes: the org may add names on its own domains without a
+  -- subscription (069).
+  domain_names boolean not null default false,
   included_events_override bigint
     constraint billing_entitlements_override_check
       check (included_events_override > 0),
@@ -373,11 +385,12 @@ create table billing_entitlement_history (
   changed_at timestamptz not null default now(),
   id char(20) primary key,
   -- The entitlement as of this change, verbatim. NULL across the value columns
-  -- is a deletion: the org returned to free with no row.
+  -- is a deletion: the org returned to free with no row. domain_names is false then.
   anchor_day smallint,
   base_plan_slug varchar(50),
   contract_ends_at timestamptz,
   display_name_override varchar(150),
+  domain_names boolean not null default false,
   included_events_override bigint,
   note text not null default '',
   -- No FK: the history outlives the row, and an org's terms are still the
@@ -480,6 +493,10 @@ session replay recordings the org may make per usage period, and
 without its own gets `FreeRecordings` (0, so with billing on it can't record) and 30 days.
 With billing off every org may record and a stored number is ignored, while a stored
 length applies until the row's `contract_ends_at`, if it has one.
+
+**Names on the org's own domains come with any live subscription**, a deal's and one to
+an unknown plan included. Without one, `domain_names` on a `free` row brings them, until
+its `contract_ends_at` if it has one. With billing off every org has them.
 
 **A deal's terms are held only through its own subscription.** A `custom` row's
 overrides apply only while a live custom subscription exists: staged and not yet
@@ -721,7 +738,7 @@ mounted.
 pug billing show <org-id> [--history]
 pug billing set  <org-id> --plan free|custom --actor <who> [--events N]
                           [--retention-days N] [--recordings N] [--recordings-days N]
-                          [--name "Acme Enterprise"] [--anchor-day 17]
+                          [--domain-names] [--name "Acme Enterprise"] [--anchor-day 17]
                           [--until 2027-01-01] [--note "INV-123"]
                           [--provider-product prod_2f9k...]
 pug billing clear <org-id> --actor <who>
@@ -747,9 +764,9 @@ Four rules the flags do not spell out:
   therefore the 1st.
 - **`free` without `--until` ends the deal.** It clears the contract, the
   overrides the contract gated and the product: the terms belonged to the deal,
-  and a product left behind would keep offering a buy button for it. A `--recordings`
-  or `--recordings-days` given in the same command stays, as a gift. With a real
-  `--until` it is a comp, and keeps the overrides it is given.
+  and a product left behind would keep offering a buy button for it. A `--recordings`,
+  `--recordings-days` or `--domain-names` given in the same command stays, as a gift.
+  With a real `--until` it is a comp, and keeps the overrides it is given.
 - **`--retention-days` outlives a deal.** The contract never gated it (section 6), so
   `free` keeps it. Only passing `0` or `clear` removes it, so an operator ending a deal
   clears it by hand.
@@ -770,11 +787,12 @@ pug billing set o_2f9k --plan custom --provider-product prod_2f9k \
 There is no `--price`: what the deal is charged lives on its product (section 4.1), and
 `--note` is where an operator writes an agreed amount down.
 
-`--events`, `--retention-days`, `--recordings`, `--recordings-days`, `--name` and
-`--anchor-day` write the override columns; omitting one on a re-`set` leaves the stored
-value alone, and passing the empty value (`--events 0`, `--retention-days 0`,
-`--recordings 0`, `--recordings-days 0`, `--name ""`, `--anchor-day 0`) clears it back to
-the default, except `--events 0` on a deal, which is refused (section 4.1). Leaving them
+`--events`, `--retention-days`, `--recordings`, `--recordings-days`, `--domain-names`,
+`--name` and `--anchor-day` write the override columns; omitting one on a re-`set` leaves
+the stored value alone, and passing the empty value (`--events 0`, `--retention-days 0`,
+`--recordings 0`, `--recordings-days 0`, `--domain-names=false`, `--name ""`,
+`--anchor-day 0`) clears it back to the default, except `--events 0` on a deal, which is
+refused (section 4.1). Leaving them
 alone is the right default because the common re-`set` is a renewal (a new `--until` on
 terms that have not changed), and a flag that silently reverted a customer's negotiated
 allowance to a catalog number would be the most expensive bug this CLI could have.
@@ -1107,3 +1125,6 @@ here.
   anchor day and does not for the allowance. Both are also checked in the service,
   which is what a second caller would hit; the CLI's copy exists so the message
   names the flag rather than the column.
+- **One feature comes with paying** (2027-01-01): an org needs a live subscription or an
+  operator's yes to add a name on its own domain (section 4.1). Section 1 left all
+  enforcement out. No event is refused, and no allowance is enforced, as before.

@@ -2,6 +2,7 @@ package events
 
 import (
 	"net/url"
+	"slices"
 	"testing"
 	"time"
 
@@ -92,6 +93,44 @@ WHERE database = currentDatabase() AND table = 'events' AND active`).Scan(&parts
 	}
 	if parts != 1 {
 		t.Fatalf("events has %d parts, want the 1 a single insert writes", parts)
+	}
+}
+
+// An event is passive when its kind is, unless it says otherwise itself.
+func TestProcessBatch_StoresWhatIsPassive(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	says := func(passive bool) map[string]*commonv1.PropertyValue {
+		return map[string]*commonv1.PropertyValue{"$passive": commonv1.PropertyValue_builder{BoolValue: proto.Bool(passive)}.Build()}
+	}
+	batch := eventsv1.EventBatch_builder{ProjectId: proto.String("proj-a")}
+	for i, e := range []eventsv1.Event_builder{
+		{Kind: proto.String("page_view")},
+		{Kind: proto.String("notification_received")},
+		{Kind: proto.String("payment_failed"), AutoProperties: says(false)},
+		{Kind: proto.String("order_shipped"), AutoProperties: says(true)},
+	} {
+		e.EventId, e.DistinctId = proto.String(eventID(i)), proto.String("user-1")
+		e.OccurTime = timestamppb.New(time.Date(2026, 11, 15, 10, 0, 0, 0, time.UTC))
+		e.SessionId = proto.String("550e8400-e29b-41d4-a716-446655440001")
+		batch.Events = append(batch.Events, e.Build())
+	}
+	data, err := proto.Marshal(batch.Build())
+	if err != nil {
+		t.Fatalf("proto.Marshal: %v", err)
+	}
+	if errs := NewProcessor(ch.Conn).ProcessBatch(t.Context(), [][]byte{data}); errs[0] != nil {
+		t.Fatalf("ProcessBatch: %v", errs[0])
+	}
+
+	var passive []string
+	if err := ch.Conn.QueryRow(t.Context(), "SELECT arraySort(groupArray(toString(kind))) FROM events WHERE passive").Scan(&passive); err != nil {
+		t.Fatalf("read what is passive: %v", err)
+	}
+	if want := []string{"notification_received", "order_shipped"}; !slices.Equal(passive, want) {
+		t.Errorf("passive: %q, want %q", passive, want)
 	}
 }
 

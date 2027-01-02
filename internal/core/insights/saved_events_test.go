@@ -38,6 +38,7 @@ func TestSavedEventThatIsNotFilledIn(t *testing.T) {
 		s.SetRetentionMeasure(insightsv1.RetentionMeasure_RETENTION_MEASURE_PER_PERSON)
 	}
 	timed := func(s *insightsv1.InsightQuerySpec) { s.SetIncludeStepTiming(true) }
+	overTime := func(s *insightsv1.InsightQuerySpec) { s.SetIncludePoints(true) }
 	tries := func(s *insightsv1.InsightQuerySpec) { s.SetSameProperties([]string{"attempt_id"}) }
 	session := func(metric insightsv1.SessionMetric) *insightsv1.SessionQuery {
 		return insightsv1.SessionQuery_builder{Metric: metric.Enum(), Scope: saved.GetEvent()}.Build()
@@ -76,7 +77,12 @@ func TestSavedEventThatIsNotFilledIn(t *testing.T) {
 		{"one number, a median", of(segmentation, measured(funnelStep(signedUpKind), median, "amount"))},
 		{"a funnel", of(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL, view, saved)},
 		{"a funnel with times", with(of(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL, view, saved), timed)},
+		{"a funnel over time", with(of(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL, view, saved), overTime)},
 		{"a funnel of tries", with(of(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL, saved, view), tries)},
+		{"a funnel split by its values", with(of(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL, view, saved, view), func(s *insightsv1.InsightQuerySpec) {
+			s.SetBreakdowns(splitBy("plan"))
+			s.SetBreakdownStep(2)
+		})},
 		{"retention, joining", of(retention, saved)},
 		{"retention, coming back", of(retention, view, saved)},
 		{"retention that adds up, joining", with(of(retention, saved, measured(funnelStep("purchase"), sum, "amount")), perPerson)},
@@ -90,6 +96,7 @@ func TestSavedEventThatIsNotFilledIn(t *testing.T) {
 		})},
 		{"how often", of(insightsv1.InsightType_INSIGHT_TYPE_HOW_OFTEN, saved)},
 		{"weekday and hour", of(insightsv1.InsightType_INSIGHT_TYPE_WEEKDAY_HOUR, saved)},
+		{"new and lost", of(insightsv1.InsightType_INSIGHT_TYPE_NEW_AND_LOST, saved)},
 		{"a user flow", flow(insightsv1.UserFlowQuery_builder{Scope: saved.GetEvent()}.Build())},
 		{"what people do after it", flow(insightsv1.UserFlowQuery_builder{After: saved.GetEvent()}.Build())},
 		{"what they do before it", flow(insightsv1.UserFlowQuery_builder{Before: saved.GetEvent()}.Build())},

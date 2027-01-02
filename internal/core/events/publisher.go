@@ -14,6 +14,7 @@ import (
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
 	"github.com/pug-sh/pug/internal/slogx"
+	"github.com/rs/xid"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -32,7 +33,19 @@ func NewPublisher(producer jetstream.JetStream) *Publisher {
 	return &Publisher{producer: producer}
 }
 
-func (p *Publisher) Publish(ctx context.Context, projectID string, events []*eventsv1.Event) error {
+// Publish returns NATS's answer. Duplicate means that NATS accepted the same batch in the
+// last 2 minutes, as Sequence, and dropped this one.
+func (p *Publisher) Publish(ctx context.Context, projectID string, events []*eventsv1.Event) (*jetstream.PubAck, error) {
+	return p.publish(ctx, projectID, events, batchMsgID(projectID, events))
+}
+
+// Republish publishes events that were accepted before, under a message ID of their own:
+// under the batch's usual one, NATS could drop them as a repeat.
+func (p *Publisher) Republish(ctx context.Context, projectID string, events []*eventsv1.Event) (*jetstream.PubAck, error) {
+	return p.publish(ctx, projectID, events, "restore:"+xid.New().String())
+}
+
+func (p *Publisher) publish(ctx context.Context, projectID string, events []*eventsv1.Event, msgID string) (*jetstream.PubAck, error) {
 	batch := eventsv1.EventBatch_builder{
 		ProjectId: &projectID,
 		Events:    events,
@@ -41,28 +54,27 @@ func (p *Publisher) Publish(ctx context.Context, projectID string, events []*eve
 	if err := protovalidate.Validate(batch, protovalidate.WithFailFast()); err != nil {
 		slog.ErrorContext(ctx, "event batch validation failed", slogx.Error(err), slog.String("project_id", projectID))
 		telemetry.RecordError(ctx, err)
-		return err
+		return nil, err
 	}
 
 	data, err := proto.Marshal(batch)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to marshal event batch", slogx.Error(err), slog.String("project_id", projectID))
 		telemetry.RecordError(ctx, err)
-		return err
+		return nil, err
 	}
 
-	msgID := batchMsgID(projectID, events)
-	if _, err = p.producer.Publish(ctx, nats.EventsIngestSubject, data, jetstream.WithMsgID(msgID)); err != nil {
+	ack, err := p.producer.Publish(ctx, nats.EventsIngestSubject, data, jetstream.WithMsgID(msgID))
+	if err != nil {
 		if nats.IsDuplicateInProcess(err) {
 			slog.WarnContext(ctx, "event batch is already being stored", slogx.Error(err), slog.String("msg_id", msgID))
-			return ErrBatchInProcess
+			return nil, ErrBatchInProcess
 		}
 		slog.ErrorContext(ctx, "failed to publish events to NATS", slogx.Error(err), slog.String("msg_id", msgID))
 		telemetry.RecordError(ctx, err)
-		return err
+		return nil, err
 	}
-
-	return nil
+	return ack, nil
 }
 
 // batchMsgID names a batch by its events so JetStream drops a re-sent copy, such as

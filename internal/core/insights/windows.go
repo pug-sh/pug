@@ -136,25 +136,22 @@ func (e *Executor) windowCountsQuery(projectID string, req *insightsv1.QueryRequ
 		req = proto.CloneOf(req)
 		req.GetSpec().SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: &series.Property}.Build()})
 	}
-	conds, err := windowConditions(req, projectID, series)
+	reads := e.readWindows(req, windows, nil, false, now)
+	conds, err := windowConditions(req, projectID, series, reads)
 	if err != nil {
 		return "", nil, err
 	}
-	inRollup, inEvents, all := rollupCount+" AS c", "count() AS c", "sum(c)"
-	filtered := []string{"occur_time"}
 	people := countsPeople(req)
+	fromEvents := func(r windowRead) bool { return r.table == "" }
+	if !slices.ContainsFunc(reads, func(r windowRead) bool { return !fromEvents(r) }) {
+		return rawWindowCounts(projectID, reads, conds, people)
+	}
+
+	inRollup, inEvents, all := rollupCount+" AS c", "count() AS c", "sum(c)"
 	if people {
 		// States merge, so someone in a window's rollup and in its partial buckets counts once.
 		inRollup, inEvents, all = "uniq_state AS c, "+rollupColumns, "uniqState(distinct_id) AS c, "+eventColumns, "uniqMerge(c)"
-		filtered = append(filtered, "distinct_id")
 	}
-	reads := e.readWindows(req, windows, nil, false, now)
-	// A window read from events alone holds the query to maxRawRows. Its reads from events then
-	// share the chart's events, filtered once, so the filter's SQL appears once however many
-	// windows there are, and each read gets its own spans from ClickHouse, which pushes them into
-	// it. Without such a window the chart has no filter, since a rollup serves none with one, and
-	// each window's partial buckets keep their spans in their own read of events.
-	raw := slices.ContainsFunc(reads, func(r windowRead) bool { return r.table == "" })
 	var branches []*chq.Query
 	for i, read := range reads {
 		if read.table != "" {
@@ -171,14 +168,7 @@ func (e *Executor) windowCountsQuery(projectID string, req *insightsv1.QueryRequ
 					botExclusionCond(excludeBots(req.GetSpec()), ""),
 				))
 		}
-		switch {
-		case len(read.spans) == 0:
-		case raw:
-			branches = append(branches, chq.NewQuery().
-				Select(windowIndex(i), inEvents).
-				From("filtered").
-				Where(edgeSpans(read.spans)))
-		default:
+		if len(read.spans) > 0 {
 			branches = append(branches, chq.NewQuery().
 				Select(windowIndex(i), inEvents).
 				From("events").
@@ -186,15 +176,8 @@ func (e *Executor) windowCountsQuery(projectID string, req *insightsv1.QueryRequ
 				Where(conds...))
 		}
 	}
-	q := chq.NewQuery()
-	if raw {
-		q.With("filtered", chq.NewQuery().
-			Select(filtered...).
-			From("events").
-			Where(chq.Eq("project_id", projectID)).
-			Where(conds...))
-	}
-	q.WithUnion("src", chq.UnionAll(branches...)).
+	q := chq.NewQuery().
+		WithUnion("src", chq.UnionAll(branches...)).
 		Select("w", "toInt64("+all+") AS n").
 		From("src").
 		GroupBy("w").
@@ -202,10 +185,37 @@ func (e *Executor) windowCountsQuery(projectID string, req *insightsv1.QueryRequ
 	if people {
 		q.Having(mixedAny)
 	}
-	if raw {
+	if slices.ContainsFunc(reads, fromEvents) {
 		q.WithMaxRowsToRead(maxRawRows)
 	}
 	return q.Build()
+}
+
+// rawWindowCounts counts windows that no rollup serves, as those of a chart with a filter. One read of events counts them
+// side by side, since two windows can share events, and so holds the filter once and looks up its sessions once.
+func rawWindowCounts(projectID string, reads []windowRead, conds []chq.Condition, people bool) (string, []any, error) {
+	count := "toInt64(countIf(%s))"
+	if people {
+		count = "toInt64(uniqIf(distinct_id, %s))"
+	}
+	var args []any
+	rows, counts, places := make([]windowRows, len(reads)), make([]string, len(reads)), make([]string, len(reads))
+	for i, read := range reads {
+		rows[i] = windowRows{i, edgeSpans(read.spans)}
+		counts[i], places[i] = fmt.Sprintf(count, rows[i].cond.SQL()), strconv.Itoa(i)
+		args = append(args, rows[i].cond.Args()...)
+	}
+	return chq.NewQuery().
+		With("counted", chq.NewQuery().
+			SelectExpr("["+strings.Join(counts, ", ")+"] AS counts", args...).
+			From("events").
+			Where(chq.Eq("project_id", projectID), inWindows(rows)).
+			Where(conds...)).
+		Select("w", "n").
+		From("counted ARRAY JOIN [" + strings.Join(places, ", ") + "] AS w, counts AS n").
+		WithQueryCache(analyticsCacheTTL).
+		WithMaxRowsToRead(maxRawRows).
+		Build()
 }
 
 // CountDimensions counts the event of req's chart, or the people who did it where the chart counts
@@ -268,7 +278,9 @@ func valueCounts(values []string, counts, baselines []int64) []ValueCount {
 }
 
 func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryRequest, series *SeriesValue, selected TimeWindow, baseline, apart []TimeWindow, moved, largest int, whole ValueCount, now time.Time) (string, []any, error) {
-	conds, err := windowConditions(req, projectID, series)
+	// A rollup's row holds one dimension, so none says how iOS's events split by country.
+	windows := e.readWindows(req, slices.Concat([]TimeWindow{selected}, baseline), apart, series != nil, now)
+	conds, err := windowConditions(req, projectID, series, windows)
 	if err != nil {
 		return "", nil, err
 	}
@@ -278,8 +290,7 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 	var table string
 	var inTable, inEvents []windowRows
 	raw := false
-	// A rollup's row holds one dimension, so none says how iOS's events split by country.
-	for i, read := range e.readWindows(req, slices.Concat([]TimeWindow{selected}, baseline), apart, series != nil, now) {
+	for i, read := range windows {
 		if read.table != "" {
 			table = read.table
 			inTable = append(inTable, windowRows{i, read.window})
@@ -433,11 +444,17 @@ func splitBySelected(q *chq.Query, countIf string, windows []windowRows) *chq.Qu
 // windowIndex names the window a branch reads by its place in the request.
 func windowIndex(i int) string { return strconv.Itoa(i) + " AS w" }
 
-// windowConditions are what a read from events keeps of a window, wherever it is: the chart's
-// event and filters, its bot and cookieless settings, and its one series, by the expression the
-// chart breaks events down by.
-func windowConditions(req *insightsv1.QueryRequest, projectID string, series *SeriesValue) ([]chq.Condition, error) {
-	conds, err := eventConditions(req, projectID)
+// windowConditions are what reads of windows keep of the events in them, wherever they are: the
+// chart's event and filters, its bot and cookieless settings, and its one series, by the expression
+// the chart breaks events down by.
+func windowConditions(req *insightsv1.QueryRequest, projectID string, series *SeriesValue, reads []windowRead) ([]chq.Condition, error) {
+	var spans []chq.Span
+	for _, read := range reads {
+		for _, s := range read.spans {
+			spans = append(spans, chq.Span{From: s.from, To: s.to})
+		}
+	}
+	conds, err := eventConditions(req, projectID, spans...)
 	if err != nil {
 		return nil, err
 	}

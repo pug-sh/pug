@@ -129,6 +129,7 @@ func (s *server) GetEventExplorer(
 		EventFilters:    req.Msg.GetEvents(),
 		PageSize:        req.Msg.GetPageSize(),
 		IncludeBots:     req.Msg.GetIncludeBots(),
+		ExcludePassive:  req.Msg.GetExcludePassive(),
 		Order:           explorerOrder(req.Msg),
 	}
 
@@ -207,6 +208,7 @@ func eventsToProto(ctx context.Context, evts []events.Event, projectID string) (
 			SessionId:        proto.String(e.SessionID),
 			AutoProperties:   autoProps,
 			CustomProperties: customProps,
+			Passive:          proto.Bool(e.Passive),
 		}.Build()
 	}
 	return protoEvents, nil
@@ -346,7 +348,7 @@ func (s *server) GetProfileSessions(
 		Sessions: make([]*activityv1.ProfileSession, len(sessions)),
 	}.Build()
 	for i, sess := range sessions {
-		resp.GetSessions()[i] = activityv1.ProfileSession_builder{
+		session := activityv1.ProfileSession_builder{
 			SessionId:  proto.String(sess.SessionID),
 			StartedAt:  timestamppb.New(sess.StartedAt),
 			EndedAt:    timestamppb.New(sess.EndedAt),
@@ -358,6 +360,10 @@ func (s *server) GetProfileSessions(
 			Bot:        proto.Bool(sess.Bot),
 			Recorded:   proto.Bool(sess.HasRecording),
 		}.Build()
+		if sess.Assistant != nil {
+			session.SetAssistant(activityv1.SessionAssistant_builder{Name: proto.String(sess.Assistant.Name)}.Build())
+		}
+		resp.GetSessions()[i] = session
 	}
 	if nextCursor != nil {
 		token, err := nextCursor.Encode()
@@ -399,7 +405,6 @@ func (s *server) GetProfileStats(
 	if stats != nil {
 		resp.SetStats(activityv1.ProfileStats_builder{
 			FirstSeen:      timestamppb.New(stats.FirstSeen),
-			LastSeen:       timestamppb.New(stats.LastSeen),
 			TotalEvents:    proto.Int64(stats.TotalEvents),
 			Browser:        proto.String(stats.Browser),
 			BrowserVersion: proto.String(stats.BrowserVersion),
@@ -409,6 +414,9 @@ func (s *server) GetProfileStats(
 			Country:        proto.String(stats.Country),
 			City:           proto.String(stats.City),
 		}.Build())
+		if !stats.LastSeen.IsZero() {
+			resp.GetStats().SetLastSeen(timestamppb.New(stats.LastSeen))
+		}
 	}
 
 	resp.SetHeatmap(make([]*activityv1.HeatmapDay, len(heatmap)))

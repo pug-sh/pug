@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -55,6 +56,7 @@ type Principal struct {
 	ClientHost   string // Host of the app the grant was approved for, set for MCP token auth
 	ClientName   string // What that app called itself at approval, set for MCP token auth
 	FullAccess   bool   // The grant covers what pug adds after its approval, set for MCP token auth
+	EndpointName string // The project's own name that the call came by, as data.example.com, set for SDK auth
 }
 
 // maskKey returns "...XXXX" showing only the last 4 characters of an API key,
@@ -235,6 +237,16 @@ func unavailable(ctx context.Context, msg string) error {
 	return cerr
 }
 
+// ownName returns the host of a request if it is a name on the customer's own
+// domain that the project has, and "" if it isn't.
+func ownName(project dbread.Project, host string) string {
+	name, _, _ := strings.Cut(strings.ToLower(host), ":")
+	if !slices.Contains(project.Names, name) {
+		return ""
+	}
+	return name
+}
+
 // WithSDKAuth authenticates via API key from the x-api-key header
 // or api_key query parameter (fallback for beacon requests).
 // Accepts both public (pub_) and private (prv_) keys. Public keys are accepted
@@ -286,6 +298,7 @@ func WithSDKAuth(repo projectKeyLookup) authn.AuthFunc {
 			AuthType:     authType,
 			Project:      &project,
 			MaskedAPIKey: maskKey(apiKey),
+			EndpointName: ownName(project, req.Host),
 		}, nil
 	}
 }

@@ -210,6 +210,13 @@ func start(ctx context.Context, d *deps) error {
 		appverificationrpc.NewServer(appverification.NewService(d.pgW)), handlerOpts)
 	dashboardsPath, dashboardsHandler := dashboardsv1connect.NewDashboardsServiceHandler(
 		dashboardsrpc.NewServer(dashboardsSvc, insightsSvc), handlerOpts)
+	// Postgres only: an entitlement is a row, a subscription and the clock, and the
+	// allowance it carries enforces nothing, so no ingestion or ClickHouse path is
+	// involved.
+	entitlementSvc, err := entitlement.NewService(d.pgRo, d.pgW, d.billing)
+	if err != nil {
+		return fmt.Errorf("entitlement service: %w", err)
+	}
 	endpointChecker, endpointAnswers, err := newEndpointCheck(ctx, d.jwtKey)
 	if err != nil {
 		return err
@@ -218,7 +225,7 @@ func start(ctx context.Context, d *deps) error {
 	endpointsSvc := coreendpoints.NewService(d.pgW, d.redis.Unwrap(), projectsSvc, endpointChecker)
 	endpointsJob := cron.NewState(d.pgRo, d.pgW, cron.JobEndpoints)
 	endpointsPath, endpointsHandler := endpointsv1connect.NewEndpointsServiceHandler(
-		endpointsrpc.NewServer(endpointsSvc, func(ctx context.Context) (time.Time, error) {
+		endpointsrpc.NewServer(endpointsSvc, entitlementSvc, func(ctx context.Context) (time.Time, error) {
 			return endpointsJob.LastRun(ctx, cron.TaskCheckEndpoints)
 		}), handlerOpts)
 	insightSharesSvc := coreinsightshares.NewService(d.pgW)
@@ -237,13 +244,6 @@ func start(ctx context.Context, d *deps) error {
 	usagePath, usageHandler := usagev1connect.NewUsageServiceHandler(
 		usage.NewServer(coreusage.NewService(d.pgRo, d.pgW)), handlerOpts)
 
-	// Postgres only: an entitlement is a row, a subscription and the clock, and the
-	// allowance it carries enforces nothing, so no ingestion or ClickHouse path is
-	// involved.
-	entitlementSvc, err := entitlement.NewService(d.pgRo, d.pgW, d.billing)
-	if err != nil {
-		return fmt.Errorf("entitlement service: %w", err)
-	}
 	// The money side, which does talk to the provider, built over the entitlement
 	// service.
 	subscriptionSvc := subscription.NewService(d.pgRo, d.pgW, d.payments, entitlementSvc)
@@ -258,7 +258,7 @@ func start(ctx context.Context, d *deps) error {
 	slog.InfoContext(ctx, "billing", slog.Bool("enabled", d.billing.Enabled), slog.String("provider", provider),
 		slog.Int64("retention_days", d.billing.RetentionDays))
 	billingPath, billingHandler := billingv1connect.NewBillingServiceHandler(
-		billingrpc.NewServer(subscriptionSvc, meter.NewReader(dbread.New(d.pgW)), affiliateProgram), handlerOpts)
+		billingrpc.NewServer(subscriptionSvc, meter.NewReader(dbread.New(d.pgW)), endpointsSvc, affiliateProgram), handlerOpts)
 
 	// Session replay for the dashboard. Mounted with or without file storage: without
 	// it, the status says so and only the chunk reads fail.
@@ -286,11 +286,10 @@ func start(ctx context.Context, d *deps) error {
 		audiencesrpc.NewServer(coreaudiences.NewService(d.pgW, d.ch)), handlerOpts)
 	goalsSvc := coregoals.NewService(d.pgW, insightsExecutor)
 	ideasSvc := coreideas.NewService(d.pgW, insightsExecutor, goalsSvc)
+	profilesSvc := coreprofiles.NewService(d.pgW, d.ch).WithLimitedReader(insightsExecutor)
 	ideasJob := cron.NewState(d.pgRo, d.pgW, cron.JobIdeas)
 	ideasPath, ideasHandler := ideasv1connect.NewIdeasServiceHandler(
-		ideasrpc.NewServer(ideasSvc, func(ctx context.Context) (time.Time, error) {
-			return ideasJob.LastRun(ctx, cron.TaskTestIdeas)
-		}), handlerOpts)
+		ideasrpc.NewServer(ideasSvc, coreideas.NewJourneys(ideasSvc, profilesSvc), ideasJob.LastRun), handlerOpts)
 	trackingHealthSvc := coretrackinghealth.NewService(d.ch, releasesSvc)
 	trackingHealthPath, trackingHealthHandler := trackinghealthv1connect.NewTrackingHealthServiceHandler(
 		trackinghealthrpc.NewServer(trackingHealthSvc), handlerOpts)
@@ -319,12 +318,11 @@ func start(ctx context.Context, d *deps) error {
 		findingsrpc.NewServer(findingsSvc, weeksSvc), handlerOpts)
 	activityPath, activityHandler := activityv1connect.NewActivityServiceHandler(
 		activityrpc.NewServer(d.ch, insightsSvc, dbread.New(d.pgRo)), handlerOpts)
-	profilesSvc := coreprofiles.NewService(d.pgW, d.ch).WithLimitedReader(insightsExecutor)
 	sharedProfilesPath, sharedProfilesHandler := profilesv1connect.NewProfilesServiceHandler(
 		sharedprofilesrpc.NewServer(profilesSvc, insightsSvc), handlerOpts)
 
 	// SDK
-	fromVisitor := connect.WithInterceptors(pogrpc.ProxiedInterceptor(endpointsSvc))
+	fromVisitor := connect.WithInterceptors(pogrpc.SDKInterceptors(endpointsSvc)...)
 	geoProvider, err := newGeoProvider(ctx)
 	if err != nil {
 		return err

@@ -158,6 +158,7 @@ type BillingEntitlement struct {
 	BasePlanSlug            pgtype.Text
 	RecordingsMonthlyLimit  pgtype.Int8
 	RecordingsRetentionDays pgtype.Int8
+	DomainNames             bool
 }
 
 type BillingEntitlementHistory struct {
@@ -177,6 +178,7 @@ type BillingEntitlementHistory struct {
 	BasePlanSlug            pgtype.Text
 	RecordingsMonthlyLimit  pgtype.Int8
 	RecordingsRetentionDays pgtype.Int8
+	DomainNames             bool
 }
 
 type BillingMeterPeriod struct {
@@ -336,6 +338,14 @@ type DashboardTile struct {
 	UpdateTime    pgtype.Timestamptz
 }
 
+type EdgeName struct {
+	Name        string
+	Target      string
+	DropTime    pgtype.Timestamptz
+	NextAskTime pgtype.Timestamptz
+	CreateTime  pgtype.Timestamptz
+}
+
 type EmailActionToken struct {
 	ID              string
 	CustomerID      pgtype.Text
@@ -365,6 +375,8 @@ type Endpoint struct {
 	Told         string
 	Telling      bool
 	StopToldTime pgtype.Timestamptz
+	Target       string
+	FoundTarget  string
 }
 
 type ErasureBatch struct {
@@ -406,6 +418,29 @@ type Idea struct {
 	CreateTime  pgtype.Timestamptz
 	DeleteTime  pgtype.Timestamptz
 	AttemptTime pgtype.Timestamptz
+	Found       bool
+	SearchTime  pgtype.Timestamptz
+}
+
+type IdeaSearch struct {
+	ProjectID   string
+	OutcomeKey  []byte
+	Result      []byte
+	StepKeys    [][]byte
+	SearchTime  pgtype.Timestamptz
+	AttemptTime pgtype.Timestamptz
+}
+
+type IdeaTry struct {
+	ID           string
+	ProjectID    string
+	IdeaID       string
+	OutcomeKey   []byte
+	State        []byte
+	EndingNights int32
+	StartTime    pgtype.Timestamptz
+	LookTime     pgtype.Timestamptz
+	EndTime      pgtype.Timestamptz
 }
 
 type InsightShare struct {
@@ -539,6 +574,7 @@ type Project struct {
 	RecordingTriggers      []byte
 	RecordingCapped        bool
 	Proxies                []string
+	Names                  []string
 }
 
 type ProjectDeletion struct {

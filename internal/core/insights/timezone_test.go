@@ -42,7 +42,7 @@ func TestBucketExpr_NonUTCWrapsEveryGranularity(t *testing.T) {
 		{insightsv1.Granularity_GRANULARITY_MINUTE, "toStartOfMinute"},
 		{insightsv1.Granularity_GRANULARITY_HOUR, "toStartOfHour"},
 		{insightsv1.Granularity_GRANULARITY_DAY, "toStartOfDay"},
-		{insightsv1.Granularity_GRANULARITY_WEEK, "toStartOfWeek"},
+		{insightsv1.Granularity_GRANULARITY_WEEK, "toMonday"},
 		{insightsv1.Granularity_GRANULARITY_MONTH, "toStartOfMonth"},
 	}
 	for _, c := range cases {

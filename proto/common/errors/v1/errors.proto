@@ -447,6 +447,9 @@ export enum ErrorReason {
   // The idea's event or its outcome's can't be stored, or both are the same
   // event. The message says what to change. Connect code is INVALID_ARGUMENT.
   ERROR_REASON_IDEA_EVENT_INVALID = 135;
+  // Another try runs for the outcome than the one that the request names, and only
+  // one runs at a time. Nothing has begun or ended. Connect code is ABORTED.
+  ERROR_REASON_IDEA_TRY_RUNNING = 159;
 
   // Alert emails.
   // The server doesn't send that kind of alert email, so it wasn't turned on.
@@ -494,4 +497,7 @@ export enum ErrorReason {
   // No proxy can run at that address: it isn't one, it has no path, or it isn't
   // reached over https. Connect code is INVALID_ARGUMENT.
   ERROR_REASON_ENDPOINT_ADDRESS_INVALID = 157;
+  // Names on a customer's own domain come with a paid plan, and the organization has
+  // none. Connect code is FAILED_PRECONDITION.
+  ERROR_REASON_ENDPOINT_NAME_NEEDS_PLAN = 158;
 }

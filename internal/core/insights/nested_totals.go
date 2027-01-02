@@ -116,7 +116,7 @@ func nestedTotalsQuery(req *insightsv1.QueryRequest, projectID string) (string, 
 // eventCells counts the events of each combination of values (breakdown_0, breakdown_1 and so on), or adds up their
 // aggregation_property.
 func eventCells(req *insightsv1.QueryRequest, projectID string) (*chq.Query, error) {
-	conds, err := eventConditions(req, projectID)
+	conds, err := eventConditions(req, projectID, requested(req))
 	if err != nil {
 		return nil, err
 	}

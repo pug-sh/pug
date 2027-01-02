@@ -16,13 +16,13 @@ func utcBucketing(tz string) bool {
 }
 
 // bucketExpr returns the ClickHouse time-bucket expression for column at the
-// request's granularity. The column is wrapped in toTimeZone() so every toStartOf*
-// function truncates in the project's zone: this aligns day/week/month buckets (and
+// request's granularity. The column is wrapped in toTimeZone() so every function of
+// granularityFunc truncates in the project's zone: this aligns day/week/month buckets (and
 // hour buckets in fractional-offset zones) to the project's local calendar uniformly,
-// with no per-function or week-mode special casing. "" and "UTC" name 'UTC' rather
+// with no per-function special casing. "" and "UTC" name 'UTC' rather
 // than leaving the expression zone-less, which would follow the ClickHouse server's
 // zone. The result is cast back to a DateTime in that
-// zone so it is the bucket's start instant: toStartOfWeek and toStartOfMonth return a
+// zone so it is the bucket's start instant: toMonday and toStartOfMonth return a
 // Date, which the driver reads as midnight in the server's zone, not the project's. tz
 // must already be charset- and existence-validated by the caller (ExecuteQuery runs
 // tzx.Validate up front), which is what makes embedding it in the toTimeZone() and
@@ -54,7 +54,7 @@ func chartBuckets(g insightsv1.Granularity, from, to time.Time) []time.Time {
 		return chartHours(from, to)
 	case insightsv1.Granularity_GRANULARITY_DAY:
 	case insightsv1.Granularity_GRANULARITY_WEEK:
-		d, days = d-int(from.Weekday()), 7
+		d, days = d-tzx.SinceMonday(from), 7
 	case insightsv1.Granularity_GRANULARITY_MONTH:
 		d, days, months = 1, 0, 1
 	}

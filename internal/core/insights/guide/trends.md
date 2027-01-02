@@ -8,6 +8,9 @@ property of it adds up to, or a session metric. Also split by the values of prop
 - `spec.events` has an entry for each line of the chart. `event.kind` names the event, and all of
   `event.filters` have to fit. An event without a `kind` has a series per kind, or with
   `combine_kinds` one for all.
+- A saved event is one name for several events that mean the same, such as "Signed up", and
+  `list_saved_events` has the project's. To count one, set `event.kind` to "@" and its id. Then
+  `event.filters` narrow all of its events, and an event that fits several of them counts once.
 - `aggregation` says what to count: `AGGREGATION_TYPE_TOTAL`, how often, is what you get without
   one. `UNIQUE_USERS` is how many people, and `PER_USER_AVG` how often each of them. `SUM`, `AVG`,
   `MIN` and `MAX` go by the values of `aggregation_property`, such as the amount of a purchase.
@@ -23,21 +26,28 @@ property of it adds up to, or a session metric. Also split by the values of prop
   in seconds, `BOUNCE_RATE` in percent or `AVG_EVENTS_PER_SESSION`. Breakdowns go by a session's
   first event. `ENTRY` and `EXIT` count sessions by the value of their first or last one, and need
   exactly one breakdown, such as `$pathname` for landing pages. `session.scope` says which events
-  count: with only `page_view`, a bounce is a visit of one page.
+  count: with only `page_view`, a bounce is a visit of one page. Passive ones, such as a push that
+  arrived, only do if it names their `kind`.
 - With `spec.session.metric`, `filter_groups` choose whole sessions: by `$channel`,
   `$referrerDomain` or `$utmCampaign` those that began there, and by `$pathname` all that saw the
   page. `INSIGHT_TYPE_SESSION_STATS` has the rest of the rule. With `events`, they pick single
-  events.
+  events, each by its own page.
+- To count what some sessions did, such as the purchases of those from google.com, give the filter
+  the `source` `PROPERTY_SOURCE_SESSION_ENTRY`. It then asks for the value on the first page or
+  screen of an event's session, and with `SESSION_EXIT` for the one on its last. `$referrerDomain`,
+  `$channel` or `$utmCampaign` say where a session came from, and `$pathname` which page it began
+  on.
 - On many sites, only the page that a session begins on says where somebody came from. So by
-  `$channel`, `$referrerDomain` or `$utmCampaign`, split or filter sessions and not purchases: an
-  event has those of its own page, and people usually buy on a later one than they land on. For what
-  a campaign brought in, take `INSIGHT_TYPE_RETENTION`.
+  `$channel`, `$referrerDomain` or `$utmCampaign`, split sessions and not purchases: an event has
+  those of its own page, and people usually buy on a later one than they land on. For what a
+  campaign brought in over time, take `INSIGHT_TYPE_RETENTION`.
 
 ## How to read the answer
 
 - `trends.series` has an entry for each event and each combination of breakdown values.
   `event_index` is the event's index in `spec.events`. A value in `breakdown` is empty for events
   without the property.
+- `event_names` says what each saved event is called, by its `event.kind`. Say that, never the id.
 - `points` are by when an hour, day, week or month starts. One that is missing had no such event or
   session. The last one is low as long as it isn't over.
 - Only points of `TOTAL`, `SUM` and a number of sessions can be added up. With `UNIQUE_USERS`,
