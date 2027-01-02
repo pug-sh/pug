@@ -12,15 +12,10 @@ returning *;
 
 -- name: RestoreIdea :one
 -- A deleted idea has only the keys of its event and outcome, so it gets both back from whoever wrote it again. What pug tried
--- becomes the project's own in the same way. A try that still runs is one that an older server left, and ends.
-with tried as (
-  update idea_tries
-  set end_time = greatest(now(), start_time)
-  where idea_tries.project_id = @project_id and idea_id = @id and end_time is null
-)
+-- becomes the project's own in the same way.
 update ideas
 set delete_time = null, event = @event, outcome = @outcome, created_by = coalesce(created_by, @created_by)
-where ideas.project_id = @project_id and ideas.id = @id
+where project_id = @project_id and id = @id
 returning *;
 
 -- name: RenameIdea :one
@@ -30,16 +25,11 @@ where project_id = @project_id and id = @id and delete_time is null
 returning *;
 
 -- name: DeleteIdea :execrows
--- A filter can name a person, and so can a name, so nothing of what the idea said stays. Its tries hold only numbers, and the
--- one that runs ends.
-with tried as (
-  update idea_tries
-  set end_time = greatest(now(), start_time)
-  where idea_tries.project_id = @project_id and idea_id = @id and end_time is null
-)
+-- A filter can name a person, and so can a name, so nothing of what the idea said stays. Its tries hold only numbers, and a
+-- trigger ends the one that runs.
 update ideas
 set delete_time = now(), display_name = '', event = null, outcome = null
-where ideas.project_id = @project_id and ideas.id = @id and delete_time is null;
+where project_id = @project_id and id = @id and delete_time is null;
 
 -- name: SaveIdeaTest :one
 -- Stores the test that follows the one of last_test_time, which is unset when it is the first. No row comes back when the
@@ -121,6 +111,13 @@ set event = null, outcome = null
 where ideas.project_id = @project_id and ideas.outcome_key = @outcome_key and not ideas.found and ideas.search_time < @tried_before
   and ideas.delete_time is not null and ideas.event is not null;
 
+-- name: LockIdeaOrFind :one
+-- GetIdeaOrFind for whoever begins a try of it. Whoever deletes it, an older server too, waits until that is stored, so that a try
+-- never goes on without its idea.
+select * from ideas
+where project_id = @project_id and id = @id and event is not null
+for no key update;
+
 -- name: EndOtherTry :exec
 -- Ends the try that runs for an outcome, unless it is this idea's.
 update idea_tries
@@ -138,22 +135,16 @@ update idea_tries
 set end_time = greatest(@end_time::timestamptz, start_time)
 where project_id = @project_id and idea_id = @idea_id and id = @id and end_time is null;
 
--- name: EndTriesOfDeletedIdeas :exec
--- DeleteIdea ends an idea's try. An older server's leaves it running, since that knows of none.
-update idea_tries t
-set end_time = greatest(now(), t.start_time)
-from ideas i
-where i.id = t.idea_id and i.delete_time is not null and t.end_time is null;
-
--- name: MarkTryLooked :execrows
--- The nightly job marks a try before it looks at it, so it does so once a day, whether that works or not. No row means that this
--- one has no turn any more: it has ended, another run has given it its result or has looked at it since the project's midnight, or
--- the project was deleted or has got another time zone.
+-- name: MarkTryLooked :one
+-- The nightly job marks a try before it looks at it, so it does so once a day, whether that works or not, and goes on from what
+-- this returns. No row means that this one has no turn any more: it has ended, another run has given it its result or has looked at
+-- it since the project's midnight, or the project was deleted or has got another time zone.
 update idea_tries
 set look_time = @look_time
 where idea_tries.id = @id and end_time is null and state->'result' is null and look_time < @midnight
   and exists (select 1 from projects p
-    where p.id = idea_tries.project_id and p.deletion_time is null and p.reporting_timezone = @reporting_timezone);
+    where p.id = idea_tries.project_id and p.deletion_time is null and p.reporting_timezone = @reporting_timezone)
+returning *;
 
 -- name: SaveTry :exec
 -- What a night says of a try. One that has ended meanwhile, or that another run has looked at, stays as it is.

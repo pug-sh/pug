@@ -144,6 +144,10 @@ func TestATryEndsAfterAYear(t *testing.T) {
 			t.Errorf("%v on night %d: %v, want the result %v, %d needed and no day", c.verdict, c.night, try, c.want, c.needed)
 		}
 	}
+	silent := followed{Try: &ideasv1.Try{}} // a newer version could have stored it so
+	if silent.giveUp(); silent.GetResult() != ideasv1.TryResult_TRY_RESULT_CANNOT_TELL {
+		t.Errorf("one that says nothing is %v, want that pug can't tell", silent)
+	}
 }
 
 // Within the first week pug doesn't say that more people do it: a day says little, and some days of the week are unlike others.
@@ -523,6 +527,40 @@ func TestATryThatCannotBegin(t *testing.T) {
 	check("when it was deleted", begin(l.project, other), ErrNotFound)
 }
 
+// Whoever gets an error reads that nothing has begun, so what the answer says besides is read before the try is stored.
+func TestATryThatBeginsIsTold(t *testing.T) {
+	for name, sql := range map[string]string{
+		"the goals can't be read":            "alter table goals rename to no_goals",
+		"an earlier try of it can't be read": "update idea_tries set state = '[]' where end_time is not null",
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := invited(t)
+			idea, other := l.create(t, does("invite_sent"), comesBack()), l.create(t, does("search"), comesBack())
+			l.start(t, idea, at(290, 4, 0))
+			l.start(t, other, at(290, 5, 0))
+			l.before = func() error { l.before = nil; l.exec(t, sql); return nil }
+			if got, err := l.StartTry(t.Context(), l.project, "", l.person, idea.GetId(), at(290, 6, 0)); err == nil {
+				t.Errorf("StartTry = %v, want an error", got)
+			}
+			if n := l.count(t, "select count(*) from idea_tries where idea_id = $1 and end_time is null", other.GetId()); n != 1 {
+				t.Error("the other idea isn't tried any more")
+			}
+			if n := l.count(t, "select count(*) from idea_tries"); n != 2 {
+				t.Errorf("%d tries are stored, want the 2 from before", n)
+			}
+		})
+	}
+}
+
+// Once a try is stored nothing more is read. If that failed, whoever pressed it would be told that nothing has begun.
+func TestNothingIsReadOnceATryIsStored(t *testing.T) {
+	l := invited(t)
+	idea := l.create(t, does("invite_sent"), comesBack())
+	l.exec(t, "create function lose_goals() returns trigger language plpgsql as 'begin alter table goals rename to no_goals; return null; end'")
+	l.exec(t, "create trigger lose_goals after insert on idea_tries execute function lose_goals()")
+	l.start(t, idea, at(290, 4, 0))
+}
+
 // Two people can press it on two servers at once. There is one try then, and both see it.
 func TestTwoBeginATryAtOnce(t *testing.T) {
 	l := invited(t)
@@ -595,8 +633,11 @@ func TestDeletingWhatIsTried(t *testing.T) {
 		t.Errorf("Delete from another project = %v, want ErrNotFound", err)
 	}
 	l.wantRuns(t, "after somebody deleted it from another project", idea, "15 03:30 until", "15 01:00 until 15 02:00")
+	if _, err := l.Update(t.Context(), l.project, idea.GetId(), "Invite somebody"); err != nil {
+		t.Fatal(err)
+	}
 	l.delete(t, other)
-	l.wantRuns(t, "after another one was deleted", idea, "15 03:30 until", "15 01:00 until 15 02:00")
+	l.wantRuns(t, "after it got a name and another one was deleted", idea, "15 03:30 until", "15 01:00 until 15 02:00")
 	l.delete(t, idea)
 	if n := l.count(t, "select count(*) from idea_tries where end_time is null"); n != 0 {
 		t.Errorf("%d tries run, want none", n)
@@ -608,36 +649,30 @@ func TestDeletingWhatIsTried(t *testing.T) {
 	}
 }
 
-// olderDelete deletes an idea as a server does that doesn't know of tries.
-const olderDelete = "update ideas set delete_time = now(), display_name = '', event = null, outcome = null where id = $1"
+// olderDelete deletes an idea as a server does that doesn't know of tries, and olderCreate writes it down again there.
+const (
+	olderDelete = "update ideas set delete_time = now(), display_name = '', event = null, outcome = null where id = $1"
+	olderCreate = "update ideas set delete_time = null, event = $2, outcome = $3 where id = $1"
+)
 
-// A server that doesn't know of tries leaves that of an idea running which somebody deletes there, as after a rollback.
-func TestWhatAnOlderServerLeavesRunning(t *testing.T) {
+// A server that doesn't know of tries runs beside this one during a rollout, and alone after a rollback. Whoever deletes an idea there
+// ends its try all the same, and whoever writes it down again there doesn't say that they try it again.
+func TestAnOlderServerDeletesWhatIsTried(t *testing.T) {
 	l := newLab(t)
 	signup := reaches(does("signup"))
 	idea, other := l.create(t, does("invite_sent"), signup), l.create(t, does("search"), comesBack())
 	l.start(t, idea, at(290, 4, 0))
 	l.start(t, other, at(290, 4, 0))
-	l.exec(t, olderDelete, idea.GetId())
-	// Whoever writes the idea down again doesn't say that they try it again.
-	idea = l.create(t, does("invite_sent"), signup)
-	ended := idea.GetTries()
-	if len(ended) != 1 || !ended[0].HasEndTime() {
-		t.Fatalf("written down again it is %v, want the idea with the try that has ended", idea)
-	}
-	l.start(t, idea, at(290, 5, 0))
-	l.exec(t, olderDelete, idea.GetId())
-	// Nor does pug, which can find it again in its next search. Before that it looks at what the projects try.
-	if err := l.TryPass(t.Context(), at(290, 6, 0)); err != nil {
+	var event, outcome []byte
+	if err := l.pg.QueryRow(t.Context(), "select event, outcome from ideas where id = $1", idea.GetId()).Scan(&event, &outcome); err != nil {
 		t.Fatal(err)
 	}
-	if n := l.count(t, "select count(*) from idea_tries where end_time is null and idea_id = $1", idea.GetId()); n != 0 {
-		t.Error("the try of the deleted idea goes on")
+	l.exec(t, olderDelete, idea.GetId())
+	l.exec(t, olderCreate, idea.GetId(), event, outcome)
+	if tries := l.whole(t, idea).GetTries(); len(tries) != 1 || !tries[0].HasEndTime() {
+		t.Errorf("deleted and written down again, its tries are %v, want the one that has ended", tries)
 	}
 	l.wantRuns(t, "what the project still tries", other, "15 04:00 until")
-	if tries := l.create(t, does("invite_sent"), signup).GetTries(); len(tries) != 2 || !proto.Equal(tries[1], ended[0]) {
-		t.Errorf("its tries are %v, want two, and the first as it was: %v", tries, ended[0])
-	}
 }
 
 // The time of a press is taken before pug reads who came, so the later of two can be stored first. And the database ends what belongs
@@ -645,22 +680,12 @@ func TestWhatAnOlderServerLeavesRunning(t *testing.T) {
 func TestNoTryEndsBeforeItBegan(t *testing.T) {
 	l := newLab(t)
 	signup := reaches(does("signup"))
-	ahead := func() { l.exec(t, "update idea_tries set start_time = '2999-01-01Z'") }
 	for name, end := range map[string]func(idea *ideasv1.Idea){
 		"somebody begins another one": func(*ideasv1.Idea) { l.start(t, l.create(t, does("search"), signup), at(290, 3, 59)) },
 		"somebody stops it":           func(idea *ideasv1.Idea) { l.stop(t, idea, idea.GetTries()[0].GetId(), at(290, 3, 59)) },
-		"somebody deletes its idea":   func(idea *ideasv1.Idea) { ahead(); l.delete(t, idea) },
-		"somebody writes down its idea, which an older server deleted": func(idea *ideasv1.Idea) {
-			ahead()
-			l.exec(t, olderDelete, idea.GetId())
-			l.create(t, does("invite_sent"), signup)
-		},
-		"it is night, and an older server deleted its idea": func(idea *ideasv1.Idea) {
-			ahead()
-			l.exec(t, olderDelete, idea.GetId())
-			if err := l.TryPass(t.Context(), at(291, 3, 30)); err != nil {
-				t.Fatal(err)
-			}
+		"somebody deletes its idea": func(idea *ideasv1.Idea) {
+			l.exec(t, "update idea_tries set start_time = '2999-01-01Z'")
+			l.delete(t, idea)
 		},
 	} {
 		l.exec(t, "delete from idea_tries")
@@ -712,8 +737,53 @@ func TestATryThatCannotBeRead(t *testing.T) {
 	}
 }
 
-// Without the project's lock a try that begins at that moment would go on without its idea, where nobody could stop it.
-func TestDeletingWaitsForWhoBeginsATry(t *testing.T) {
+// A try never goes on without its idea, where nobody could stop it. Whoever deletes the idea while a colleague begins to try it waits
+// until that has begun, and ends it then, also on an older server.
+func TestDeletingWhatSomebodyBeginsToTry(t *testing.T) {
+	for name, remove := range map[string]func(l *lab, id string) error{
+		"here":               func(l *lab, id string) error { return l.Delete(t.Context(), l.project, id) },
+		"on an older server": func(l *lab, id string) error { _, err := l.pg.Exec(t.Context(), olderDelete, id); return err },
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := invited(t)
+			signup := reaches(does("signup"))
+			idea, other := l.create(t, does("invite_sent"), signup), l.create(t, does("search"), signup)
+			l.start(t, other, at(290, 4, 0))
+			tx, err := l.pg.Begin(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+			// Who begins one ends the other, and has to wait for it here.
+			if _, err := tx.Exec(t.Context(), "select 1 from idea_tries for update"); err != nil {
+				t.Fatal(err)
+			}
+			began, deleted := make(chan error, 1), make(chan error, 1)
+			go func() {
+				_, err := l.StartTry(t.Context(), l.project, "", l.person, idea.GetId(), at(290, 5, 0))
+				began <- err
+			}()
+			waits(t, l.store, 1, began)
+			go func() { deleted <- remove(l, idea.GetId()) }()
+			waits(t, l.store, 2, deleted)
+			if err := tx.Commit(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-began; err != nil {
+				t.Errorf("StartTry = %v, want that it began before the idea was deleted", err)
+			}
+			if err := <-deleted; err != nil {
+				t.Errorf("deleting = %v once the try had begun", err)
+			}
+			if n := l.count(t, "select count(*) from idea_tries where end_time is null"); n != 0 {
+				t.Errorf("%d tries go on, want none without its idea", n)
+			}
+		})
+	}
+}
+
+// And whoever begins to try what is just being deleted finds no such idea.
+func TestTryingWhatSomebodyDeletes(t *testing.T) {
 	l := invited(t)
 	idea := l.create(t, does("invite_sent"), reaches(does("signup")))
 	tx, err := l.pg.Begin(t.Context())
@@ -721,17 +791,23 @@ func TestDeletingWaitsForWhoBeginsATry(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
-	if err := l.writes.WithTx(tx).LockProjectForIdeas(t.Context(), l.project); err != nil {
+	if _, err := tx.Exec(t.Context(), olderDelete, idea.GetId()); err != nil {
 		t.Fatal(err)
 	}
-	deleted := make(chan error, 1)
-	go func() { deleted <- l.Delete(t.Context(), l.project, idea.GetId()) }()
-	waits(t, l.store, deleted)
+	began := make(chan error, 1)
+	go func() {
+		_, err := l.StartTry(t.Context(), l.project, "", l.person, idea.GetId(), at(290, 4, 0))
+		began <- err
+	}()
+	waits(t, l.store, 1, began)
 	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if err := <-deleted; err != nil {
-		t.Errorf("Delete = %v once the lock was free", err)
+	if err := <-began; !errors.Is(err, ErrNotFound) {
+		t.Errorf("StartTry = %v, want ErrNotFound", err)
+	}
+	if n := l.count(t, "select count(*) from idea_tries"); n != 0 {
+		t.Errorf("%d tries are stored, want none", n)
 	}
 }
 
@@ -864,6 +940,65 @@ func TestNightsWithoutALook(t *testing.T) {
 	l.before = nil
 	look(12, 24)
 	look(16, 27)
+}
+
+// A run that has lost its lock can store what it said of the night before after the next one has begun, which goes on from there.
+func TestATryGoesOnFromWhatIsStored(t *testing.T) {
+	l, idea := tried(t, reaches(does("signup")), at(307, 0, 0), 2, 9) // it keeps them from signing up
+	first := l.start(t, l.create(t, does("search"), comesBack()), lastNight)
+	l.tonight(t, idea, lastNight.Add(10*day))
+	l.exec(t, "update idea_tries set look_time = $2 where idea_id = $1", first.GetId(), lastNight)
+	l.before = func() error {
+		l.before = nil
+		l.exec(t, "update idea_tries set ending_nights = 12 where idea_id = $1", idea.GetId())
+		return nil
+	}
+	// The 13th night of 14.
+	try := l.tonight(t, idea, lastNight.Add(11*day))
+	if got, want := try.GetComparison().GetExpectedTime().AsTime(), at(302, 0, 0); !got.Equal(want) {
+		t.Errorf("pug will be sure at %v, want %v", got, want)
+	}
+}
+
+// Nobody is kept waiting for more than a year either when pug can't look at it any more, as where a project has become too big for the
+// query. What pug said last stays.
+func TestAYearWithoutALook(t *testing.T) {
+	for name, c := range map[string]struct {
+		unread error
+		fails  bool // whether the job fails
+	}{
+		"no answer": {errors.New("no answer"), true},
+		"too big":   {&insights.LimitError{Reason: commonerrorsv1.ErrorReason_ERROR_REASON_QUERY_TOO_SLOW, Message: "at a limit"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l, idea := tried(t, reaches(does("signup")), at(293, 0, 0), 9, 2)
+			was := l.tonight(t, idea, lastNight.Add(3*day))
+			if was.HasResult() || !was.GetComparison().HasNeededCount() || !was.GetComparison().HasExpectedTime() {
+				t.Fatalf("after three nights it is %v, want that it needs more people", was)
+			}
+			l.before = func() error { return c.unread }
+			after := func(days int) *ideasv1.Try {
+				t.Helper()
+				if err := l.TryPass(t.Context(), lastNight.Add(time.Duration(days)*day)); (err != nil) != c.fails {
+					t.Errorf("TryPass = %v after %d days, want an error = %t", err, days, c.fails)
+				}
+				return l.whole(t, idea).GetTries()[0]
+			}
+			if got := after(364); !proto.Equal(got, was) {
+				t.Errorf("after 364 days it is %v, want still %v", got, was)
+			}
+			want := proto.Clone(was).(*ideasv1.Try)
+			want.SetResult(ideasv1.TryResult_TRY_RESULT_CANNOT_TELL)
+			want.GetComparison().ClearNeededCount()
+			want.GetComparison().ClearExpectedTime()
+			if got := after(365); !proto.Equal(got, want) {
+				t.Errorf("after a year it is %v, want %v", got, want)
+			}
+			if n := l.count(t, "select count(*) from idea_tries where state ?| array['id', 'startTime']"); n != 0 {
+				t.Error("its id or its start is stored twice")
+			}
+		})
+	}
 }
 
 // Pug looks at a try night after night, so a try has the range of an idea's later tests from its first night on. Else luck would end
@@ -1158,6 +1293,7 @@ func TestATryThatLostItsTurn(t *testing.T) {
 		{"its idea was deleted", "delete from ideas where id = $1 and project_id = $2", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			logs := logged(t)
 			l, _, second := twoTries(t)
 			l.before = func() error {
 				l.before = nil
@@ -1170,6 +1306,9 @@ func TestATryThatLostItsTurn(t *testing.T) {
 			}
 			if got := l.tryTurns(t, lastNight); !slices.Equal(got, want) {
 				t.Errorf("the turns were %q, want %q", got, want)
+			}
+			if said := fmt.Sprintf("looked=%d failed=0 left=0", len(want)); !strings.Contains(logs.String(), said) {
+				t.Errorf("the pass says %q, want %s", logs, said)
 			}
 		})
 	}
@@ -1200,11 +1339,11 @@ func TestATryThatChangesWhilePugLooks(t *testing.T) {
 // What has ended or has a result isn't looked at, nor what belongs to a deleted project or to a newer version.
 func TestTryPassLooksOnlyAtWhatIsOpen(t *testing.T) {
 	for name, sql := range map[string]string{
-		"it has ended":                     "update idea_tries set end_time = now() where idea_id = $1",
-		"it has a result":                  `update idea_tries set state = state || '{"result": "TRY_RESULT_WORKS"}' where idea_id = $1`,
-		"its project was deleted":          "update projects set deletion_time = now() where id = (select project_id from ideas where id = $1)",
-		"its outcome is unknown":           `update ideas set outcome = '{"thirdWeekReturn": {}}' where id = $1`,
-		"an older server deleted its idea": olderDelete,
+		"it has ended":            "update idea_tries set end_time = now() where idea_id = $1",
+		"it has a result":         `update idea_tries set state = state || '{"result": "TRY_RESULT_WORKS"}' where idea_id = $1`,
+		"its project was deleted": "update projects set deletion_time = now() where id = (select project_id from ideas where id = $1)",
+		"its outcome is unknown":  `update ideas set outcome = '{"thirdWeekReturn": {}}' where id = $1`,
+		"its idea was deleted":    olderDelete,
 	} {
 		t.Run(name, func(t *testing.T) {
 			l, first, _ := twoTries(t)

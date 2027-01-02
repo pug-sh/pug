@@ -260,10 +260,10 @@ func TestADeletedIdeaStaysTried(t *testing.T) {
 	}
 }
 
-// waits returns once somebody waits for a lock in the test's database, and fails when they end without having to.
-func waits[T any](t *testing.T, s *store, ended <-chan T) {
+// waits returns once so many wait for a lock in the test's database, and fails when the last of them ends without having to.
+func waits[T any](t *testing.T, s *store, many int, ended <-chan T) {
 	t.Helper()
-	for s.count(t, "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'") == 0 {
+	for s.count(t, "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'") < many {
 		select {
 		case got := <-ended:
 			t.Fatalf("nobody waited for the lock: %v", got)
@@ -296,7 +296,7 @@ func TestSearchesAreOfOneMoment(t *testing.T) {
 		}
 		opened <- all
 	}()
-	waits(t, l.store, opened) // it has read what the last search counted, and not yet what it found
+	waits(t, l.store, 1, opened) // it has read what the last search counted, and not yet what it found
 	if err := NewService(tx, l, goals.NewService(tx, l)).search(t.Context(), l.project, signup, lastNight); err != nil {
 		t.Fatal(err)
 	}
@@ -372,6 +372,7 @@ func TestAnOlderServerTakesOverAFind(t *testing.T) {
 	if got, want := stored(), [2]int{3, 2}; got != want {
 		t.Errorf("without the searches, %d are stored and %d of them the project's, want %d and %d", got[0], got[1], want[0], want[1])
 	}
+	l.exec(t, olderDelete, kept.GetId()) // nothing of the tries is left that could refuse it
 }
 
 // The app writes down a page with and without a slash at its path's end, and somebody else perhaps only without. Two goals can

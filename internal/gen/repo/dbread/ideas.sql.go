@@ -367,7 +367,7 @@ func (q *Queries) ListIdeasToTest(ctx context.Context) ([]ListIdeasToTestRow, er
 }
 
 const listOpenTries = `-- name: ListOpenTries :many
-select t.id, t.project_id, t.idea_id, t.outcome_key, t.state, t.ending_nights, t.start_time, t.look_time, t.end_time, i.id, i.project_id, i.display_name, i.event, i.outcome, i.event_key, i.outcome_key, i.tried_count, i.test, i.test_time, i.created_by, i.create_time, i.delete_time, i.attempt_time, i.found, i.search_time, p.reporting_timezone from idea_tries t
+select t.id as try_id, i.id, i.project_id, i.display_name, i.event, i.outcome, i.event_key, i.outcome_key, i.tried_count, i.test, i.test_time, i.created_by, i.create_time, i.delete_time, i.attempt_time, i.found, i.search_time, p.reporting_timezone from idea_tries t
 join ideas i on i.id = t.idea_id
 join projects p on p.id = t.project_id
 where t.end_time is null and t.state->'result' is null and p.deletion_time is null
@@ -375,7 +375,7 @@ order by t.look_time, t.id
 `
 
 type ListOpenTriesRow struct {
-	IdeaTry           IdeaTry
+	TryID             string
 	Idea              Idea
 	ReportingTimezone string
 }
@@ -392,15 +392,7 @@ func (q *Queries) ListOpenTries(ctx context.Context) ([]ListOpenTriesRow, error)
 	for rows.Next() {
 		var i ListOpenTriesRow
 		if err := rows.Scan(
-			&i.IdeaTry.ID,
-			&i.IdeaTry.ProjectID,
-			&i.IdeaTry.IdeaID,
-			&i.IdeaTry.OutcomeKey,
-			&i.IdeaTry.State,
-			&i.IdeaTry.EndingNights,
-			&i.IdeaTry.StartTime,
-			&i.IdeaTry.LookTime,
-			&i.IdeaTry.EndTime,
+			&i.TryID,
 			&i.Idea.ID,
 			&i.Idea.ProjectID,
 			&i.Idea.DisplayName,

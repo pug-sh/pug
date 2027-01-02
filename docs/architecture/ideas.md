@@ -455,15 +455,16 @@ and not two.
 
 **What is stored.** `idea_tries` has when each one began and ended, and what pug said last, in counts and shares.
 Deleting an idea ends its try, and the tries stay with what is left of it: they are there again once somebody writes
-the same idea down or pug tries it. An older server, as after a rollback, deletes an idea without ending its try. Then the
-next nightly run ends it, or whoever writes the idea down again. When something can't be read as a try begins, nothing has
-begun and the one before it goes on.
+the same idea down or pug tries it. A trigger on `ideas` ends it, so that a server from before migration 071 does too,
+as during a rollout or after a rollback. Beginning a try locks the idea's row until it is stored, so nobody deletes the
+idea in between. When something can't be read as a try begins, nothing has begun and the one before it goes on.
 
 **When.** Beginning one reads the last 90 days, and has 55 seconds as `Test` does. Then it has its turn in the
 nightly job (`TryPass`) in the first run after its project's midnight, those that weren't looked at for the longest
-first. What can't be read stays as it was until the next night. The rules for the last 10 minutes, for two runs at
-once and for a change of the time zone are the same as for the tests. Once there is a result nobody looks at it any
-more, and it stays the project's try until somebody ends it.
+first. What can't be read stays as it was until the next night. Once its year is over it ends all the same, with what
+pug said last, or a project that has become too big for the query would wait for good. The rules for the last 10
+minutes, for two runs at once and for a change of the time zone are the same as for the tests. Once there is a result
+nobody looks at it any more, and it stays the project's try until somebody ends it.
 
 ## Limits
 
