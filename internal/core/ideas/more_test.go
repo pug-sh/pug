@@ -6,7 +6,7 @@ import "testing"
 func daily(source string, days int, came float64, did ...float64) []showed {
 	var out []showed
 	for d := range days {
-		out = append(out, showed{day: d, source: source, headcount: headcount{came: came, did: did[d%len(did)]}})
+		out = append(out, showed{day: d, source: source, came: came, did: did[d%len(did)]})
 	}
 	return out
 }

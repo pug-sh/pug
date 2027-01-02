@@ -393,8 +393,9 @@ func TestATryNeedsRoom(t *testing.T) {
 	l.searches(t, lastNight, signup)
 	found := find(t, l.searched(t, signup), "invite_sent")
 	own := l.create(t, does("event_0"), signup)
+	var last *ideasv1.Idea
 	for i := range MaxPerProject - 1 {
-		l.create(t, does(fmt.Sprint("event_", i+1)), signup)
+		last = l.create(t, does(fmt.Sprint("event_", i+1)), signup)
 	}
 	l.start(t, own, at(290, 4, 0)) // its own ideas need none
 	if _, err := l.StartTry(t.Context(), l.project, "", l.person, found.GetId(), at(290, 5, 0)); !errors.Is(err, ErrLimit) {
@@ -405,6 +406,9 @@ func TestATryNeedsRoom(t *testing.T) {
 	if n := l.count(t, "select count(*) from ideas where delete_time is null"); n != MaxPerProject {
 		t.Errorf("the project has %d ideas, want still %d", n, MaxPerProject)
 	}
+	l.delete(t, last)
+	l.start(t, found, at(290, 6, 0))
+	l.wantRuns(t, "what pug found, with room for one more", found, "15 06:00 until")
 }
 
 // A press that fails leaves everything as it was. What the project tries goes on then.
@@ -693,8 +697,8 @@ func TestManySourcesOfATry(t *testing.T) {
 		e := sees(fmt.Sprint("x", i), at(280, 0, 0).Add(time.Duration(i)*time.Minute), "/")
 		events = append(events, with(e, "$os", fmt.Sprint("System ", i)))
 	}
-	for i := range 20 { // who came from where most did
-		events = append(events, with(sees(fmt.Sprint("y", i), at(282, 0, i), "/"), "$os", "Windows"))
+	for i := range 20 { // from where most came, which is neither the first nor the last by its name
+		events = append(events, with(sees(fmt.Sprint("y", i), at(282, 0, i), "/"), "$os", "System 700"))
 	}
 	l := newLab(t, events...)
 	n := night{start: at(283, 0, 0), now: at(283, 0, 0)}
@@ -705,8 +709,8 @@ func TestManySourcesOfATry(t *testing.T) {
 	if len(n.sources) != mostSources {
 		t.Fatalf("it has %d sources, want the %d from where most came", len(n.sources), mostSources)
 	}
-	if n.sources[0].before.came != 20 {
-		t.Errorf("first is a source with %v, want the one of the 20 who came on Windows", n.sources[0])
+	if n.sources[0].before.came != 21 {
+		t.Errorf("first is a source with %v, want the one of 21", n.sources[0])
 	}
 	if all := total(n.days).before.came; all != mostSources+220 {
 		t.Errorf("%v came by the days, want all %d", all, mostSources+220)
