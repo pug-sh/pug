@@ -401,10 +401,11 @@ one in most.
 
 ## What a project tries
 
-Somebody presses "I'm trying this" on an idea, or on something that pug found, and then gets more people
-to do it. `StartTry` notes when (`try.go`). What pug found becomes the project's idea with that, if there is
-room for another. One try runs at a time for each outcome, or nobody could tell which of two it was that
-helped, so beginning one ends the other. `StopTry` ends it without another. An idea keeps all its tries.
+Somebody has changed something so that more people do what an idea is about, or what pug found, and presses
+"See if it works" on it. `StartTry` notes when (`try.go`). What pug found becomes the project's idea with
+that, if there is room for another. One try runs at a time for each outcome, or nobody could tell which of two
+it was that helped, so beginning one ends the other. `StopTry` ends it without another. An idea keeps all its
+tries.
 
 Both calls name the try that they end, since a page can be older than what a colleague has begun since,
 and nobody there has agreed to end that. `StopTry` changes nothing then. `StartTry` is refused

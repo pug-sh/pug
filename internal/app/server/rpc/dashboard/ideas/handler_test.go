@@ -461,7 +461,7 @@ func TestGet(t *testing.T) {
 	wantRefusal(t, "Get of no idea", err, connect.CodeNotFound, "IDEA_NOT_FOUND", "This project has no such idea.")
 }
 
-// Somebody presses "I'm trying this" on what pug found, everybody sees it, and somebody ends it.
+// Somebody presses "See if it works" on what pug found, everybody sees it, and somebody ends it.
 func TestATry(t *testing.T) {
 	o := open(t)
 	o.exec(t, "update projects set reporting_timezone = 'Asia/Kolkata' where id = $1", o.project)
