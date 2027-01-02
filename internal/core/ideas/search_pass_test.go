@@ -139,6 +139,9 @@ func TestSearchPassTakesTurns(t *testing.T) {
 	if want := []string{"never", "long ago", "last week", "in vain"}; !slices.Equal(got, want) {
 		t.Errorf("their turns were %q, want %q", got, want)
 	}
+	if got := l.count(t, "select count(*) from idea_searches where attempt_time is not null"); got != 0 {
+		t.Errorf("%d of them still count as tried in vain, though all of them worked", got)
+	}
 }
 
 // One that fails keeps what it had, isn't tried again that day, and keeps nobody else from a turn.
@@ -158,6 +161,9 @@ func TestSearchPassWhenReadsFail(t *testing.T) {
 	}
 	if got := l.count(t, "select count(*) from idea_searches where project_id = $1 and search_time = $2", works, lastNight); got != 1 {
 		t.Error("the other project had no search")
+	}
+	if got, err := l.Searches(t.Context(), broken); err != nil || len(got) != 0 {
+		t.Errorf("the broken one has the searches %v, %v, want none yet", got, err)
 	}
 	if got := l.looked(t, lastNight.Add(time.Hour)); len(got) != 0 {
 		t.Errorf("an hour later the searches were %q, want none", got)
