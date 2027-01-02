@@ -458,6 +458,9 @@ func TestReadWhatCameWhileTheyWereAway(t *testing.T) {
 			t.Errorf("%s: searched in state %d, with %d chances in the %d stretches of that day, want it as the second step, and in the second stretch",
 				c.name, a.path[d.at].at, a.chances(), a.day)
 		}
+		if d, got := a.deed(1); got && (a.path[d.at].at != stateOf(0, 1) || d.waited != 11*minute || !d.came) {
+			t.Errorf("%s: got it in state %d, %d ms after the last step, want the first of them 11 minutes after landing", c.name, a.path[d.at].at, d.waited)
+		}
 		if system := got.groups[a.group].system; system != "" {
 			t.Errorf("%s: was on %q that day, want none: that is where the push went", c.name, system)
 		}

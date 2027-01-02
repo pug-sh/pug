@@ -469,6 +469,18 @@ func TestTheRangeWhereSomeCountForMore(t *testing.T) {
 	}
 }
 
+// Six others say as much when each of them counts for ten as when each counts for one.
+func TestTheRangeWhereAllCountForMore(t *testing.T) {
+	six := func(each float64) sides {
+		others := side{1, 5}
+		one := cell{did: side{3, 4}, others: others.by(side{each, each}), squares: others.by(side{each * each, each * each}), sure: 6}
+		return cells{did: side{all, all}, others: side{all, all}, of: []cell{one}}.sides(1, nil)
+	}
+	if one, ten := six(1), six(10); math.Abs(one.low-ten.low) > 1e-9 || math.Abs(one.high-ten.high) > 1e-9 {
+		t.Errorf("when each counts for ten, the range is from %.4f to %.4f, want %.4f to %.4f, as when each counts for one", ten.low, ten.high, one.low, one.high)
+	}
+}
+
 // How long those who got something had been away is their average, and not that of those who are read of them. Here all of those who
 // came back are read, 10 after 40 minutes each, and a tenth of the 100 others, after an hour. So it is 58 minutes.
 func TestTheAverageWaitIsOfEverybody(t *testing.T) {
