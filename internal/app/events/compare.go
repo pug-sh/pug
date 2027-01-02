@@ -12,6 +12,7 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2/ext"
 	"github.com/google/uuid"
 
+	"github.com/pug-sh/pug/internal/app/dlq"
 	eventsworker "github.com/pug-sh/pug/internal/app/workers/events"
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
@@ -55,7 +56,7 @@ func (it item) judge(o outcome, why string) { it.batch.verdicts[it.i] = verdict{
 
 // compare gives each event of batches a verdict, as ClickHouse and Postgres have it now.
 func (c *CLI) compare(ctx context.Context, batches []*batch) error {
-	deleted, err := c.knownProjects(ctx, batches)
+	deleted, err := c.KnownProjects(ctx, dlq.Distinct(batches, func(b *batch) string { return b.projectID }))
 	if err != nil {
 		return err
 	}
@@ -85,23 +86,10 @@ func (c *CLI) compare(ctx context.Context, batches []*batch) error {
 	}
 	for _, it := range open {
 		if err := eventsworker.CheckEvent(it.event()); err != nil {
-			it.judge(cantStore, oneLine(err.Error()))
+			it.judge(cantStore, dlq.OneLine(err.Error()))
 		}
 	}
 	return nil
-}
-
-// knownProjects has the projects that Postgres knows, true if deleted.
-func (c *CLI) knownProjects(ctx context.Context, batches []*batch) (map[string]bool, error) {
-	rows, err := dbread.New(c.pg).ListKnownProjects(ctx, distinct(batches, func(b *batch) string { return b.projectID }))
-	if err != nil {
-		return nil, fmt.Errorf("look projects up in Postgres: %w", err)
-	}
-	deleted := make(map[string]bool, len(rows))
-	for _, r := range rows {
-		deleted[r.ID] = deleted[r.ID] || r.Deleted
-	}
-	return deleted, nil
 }
 
 // judgeStored returns the events that ClickHouse doesn't have.
@@ -126,13 +114,13 @@ func (c *CLI) judgeStored(ctx context.Context, open []item) ([]item, error) {
 	if !asked {
 		return open, nil
 	}
-	query, args, err := storedQuery(distinct(open, func(it item) string { return it.batch.projectID }))
+	query, args, err := storedQuery(dlq.Distinct(open, func(it item) string { return it.batch.projectID }))
 	if err != nil {
 		return nil, err
 	}
 	// ClickHouse's query cache, if a profile turns it on, goes by a query's text and not by keys.
 	fresh := ch.WithSettings(ch.Settings{"use_query_cache": 0})
-	rows, err := c.ch.Query(ch.Context(ctx, ch.WithExternalTable(keys), fresh), query, args...)
+	rows, err := c.ClickHouse.Query(ch.Context(ctx, ch.WithExternalTable(keys), fresh), query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -170,9 +158,9 @@ func (c *CLI) judgeErased(ctx context.Context, open []item) ([]item, error) {
 	if len(open) == 0 {
 		return nil, nil
 	}
-	rows, err := dbread.New(c.pg).ListErasuresOfPeople(ctx, dbread.ListErasuresOfPeopleParams{
-		ProjectIds: distinct(open, func(it item) string { return it.batch.projectID }),
-		People:     distinct(open, func(it item) string { return it.event().GetDistinctId() }),
+	rows, err := dbread.New(c.Postgres).ListErasuresOfPeople(ctx, dbread.ListErasuresOfPeopleParams{
+		ProjectIds: dlq.Distinct(open, func(it item) string { return it.batch.projectID }),
+		People:     dlq.Distinct(open, func(it item) string { return it.event().GetDistinctId() }),
 	})
 	if err != nil {
 		return nil, err
@@ -181,9 +169,11 @@ func (c *CLI) judgeErased(ctx context.Context, open []item) ([]item, error) {
 	unfinished, completed := map[person]bool{}, map[person]time.Time{}
 	for _, r := range rows {
 		p := person{r.ProjectID, r.Person}
-		if r.Open {
+		switch {
+		case r.Failed: // asked for again, it deletes these events too
+		case r.Open:
 			unfinished[p] = true
-		} else if r.CompletedAt.Time.After(completed[p]) {
+		case r.CompletedAt.Time.After(completed[p]):
 			completed[p] = r.CompletedAt.Time
 		}
 	}
@@ -223,23 +213,11 @@ func leaveRepeatsOut(seen map[eventKey]uint64, b *batch) (repeats bool) {
 		}
 		it := item{b, i}
 		if first, ok := seen[keyOf(it)]; ok {
-			it.judge(leftOut, "also in "+numberText(first))
+			it.judge(leftOut, "also in "+dlq.NumberText(first))
 			repeats = true
 		} else {
 			seen[keyOf(it)] = b.number
 		}
 	}
 	return repeats
-}
-
-// distinct leaves out a value with a NUL in it. Postgres has none, and refuses to look for one.
-func distinct[T any](from []T, value func(T) string) []string {
-	values := make([]string, 0, len(from))
-	for _, f := range from {
-		if v := value(f); !strings.Contains(v, "\x00") {
-			values = append(values, v)
-		}
-	}
-	slices.Sort(values)
-	return slices.Compact(values)
 }

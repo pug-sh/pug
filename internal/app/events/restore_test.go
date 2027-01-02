@@ -22,6 +22,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/app/cron"
+	"github.com/pug-sh/pug/internal/app/dlq"
 	eventsworker "github.com/pug-sh/pug/internal/app/workers/events"
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	coreevents "github.com/pug-sh/pug/internal/core/events"
@@ -230,7 +231,7 @@ func (s *stack) cli(t *testing.T, run func(ctx context.Context, c *CLI, out *byt
 		t.Fatalf("New: %v", err)
 	}
 	defer c.Close()
-	c.patience = 20 * time.Second
+	c.Patience = 20 * time.Second
 	var out bytes.Buffer
 	err = run(t.Context(), c, &out)
 	if text := fmt.Sprint(out.String(), err); strings.Contains(text, secret) || strings.Contains(text, "person-") {
@@ -612,7 +613,7 @@ func TestRestore_LooksAtNoneThatCameLater(t *testing.T) {
 		s.publish(t, project, newEvent())
 	}
 	_, err := s.cli(t, func(ctx context.Context, c *CLI, out *bytes.Buffer) error {
-		r := &restore{CLI: c, Since: time.Now().Add(-time.Minute), out: out, last: last}
+		r := &restore{CLI: c, Progress: dlq.NewProgress(out), Since: time.Now().Add(-time.Minute), last: last}
 		var sizes []int
 		var numbers []uint64
 		err := r.inGroups(ctx, func(group []*batch) error {
@@ -691,7 +692,7 @@ func TestRestore_WaitsForTheWorker(t *testing.T) {
 		s.publish(t, project, newEvents(2)...)
 	}
 	out, err := s.cli(t, func(ctx context.Context, c *CLI, out *bytes.Buffer) error {
-		c.patience = 100 * time.Millisecond
+		c.Patience = 100 * time.Millisecond
 		return c.Restore(ctx, out, RestoreOptions{Since: time.Now().Add(-time.Minute)})
 	})
 	if err == nil || !strings.Contains(err.Error(), "finished no batch for 100ms, with 3 batches left") {
@@ -731,7 +732,7 @@ func TestRestore_CanBeStoppedAndRunAgain(t *testing.T) {
 	out, err := s.cli(t, func(ctx context.Context, c *CLI, out *bytes.Buffer) error {
 		ctx, stop := context.WithCancel(ctx)
 		defer stop()
-		c.dlq = stoppingDLQ{c.dlq, func() {
+		c.DLQ = stoppingDLQ{c.DLQ, func() {
 			err := cron.WithLock(t.Context(), s.pg, cron.JobErasure, func(context.Context) error { return nil })
 			if !errors.Is(err, cron.ErrLockHeld) {
 				t.Errorf("an erasure pass during a restore: got %v, want %v", err, cron.ErrLockHeld)
@@ -740,8 +741,8 @@ func TestRestore_CanBeStoppedAndRunAgain(t *testing.T) {
 		}}
 		return c.Restore(ctx, out, RestoreOptions{})
 	})
-	if !errors.Is(err, errStopped) {
-		t.Errorf("a stopped restore: got %v, want %v\n%s", err, errStopped, out)
+	if !errors.Is(err, dlq.ErrStopped) {
+		t.Errorf("a stopped restore: got %v, want %v\n%s", err, dlq.ErrStopped, out)
 	}
 	if !strings.HasSuffix(out, "\n\n5 events sent to the worker, and found in ClickHouse afterwards.\n") {
 		t.Errorf("a stopped restore doesn't end with what it did:\n%s", out)
@@ -756,8 +757,8 @@ func TestRestore_CanBeStoppedAndRunAgain(t *testing.T) {
 
 // With the DLQ full, only some of the batches that fail again are in it.
 func TestSettle_KeepsWhatIsNowhereElse(t *testing.T) {
-	in := func(dlq uint64, events ...*eventsv1.Event) *batch {
-		return &batch{dlq: dlq, projectID: project, events: events, verdicts: make([]verdict, len(events))}
+	in := func(place uint64, events ...*eventsv1.Event) *batch {
+		return &batch{dlq: place, projectID: project, events: events, verdicts: make([]verdict, len(events))}
 	}
 	event := newEvent()
 	arrived, refused, lost, partly, repeat := in(1, newEvent()), in(2, event), in(3, newEvent()), in(4, newEvents(2)...), in(5, event)
@@ -766,7 +767,7 @@ func TestSettle_KeepsWhatIsNowhereElse(t *testing.T) {
 
 	got, done := settle([]*batch{arrived, refused, lost, partly, repeat}, []sending{
 		{11, []item{{arrived, 0}}}, {12, []item{{refused, 0}}}, {13, []item{{lost, 0}}}, {14, []item{{partly, 0}}},
-	}, map[uint64]failure{12: {reason: "refused"}})
+	}, map[uint64]dlq.Failure{12: {Reason: "refused"}})
 	if want := []uint64{1, 2, 5}; !slices.Equal(done, want) {
 		t.Errorf("%v leave the DLQ, want %v", done, want)
 	}
@@ -792,7 +793,7 @@ func TestRestore_SaysWhatExpired(t *testing.T) {
 	s.accept(t)
 
 	out, err := s.cli(t, func(ctx context.Context, c *CLI, out *bytes.Buffer) error {
-		c.dlq = expiringDLQ{c.dlq}
+		c.DLQ = expiringDLQ{c.DLQ}
 		return c.Restore(ctx, out, RestoreOptions{})
 	})
 	if err == nil {
@@ -863,7 +864,7 @@ func TestCompare_FindsEventsOfAnyTime(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			ch := setup(t)
-			c := &CLI{ch: ch.Conn}
+			c := &CLI{&dlq.Queue{ClickHouse: ch.Conn}}
 			var events []*eventsv1.Event
 			for _, year := range []int{1, 1899, 1969, 1970, 2026, 2107, 2262, 2299, 2500, 9999} {
 				e := newEvent()
@@ -926,7 +927,7 @@ func TestCompare_AsksClickHouseEachTime(t *testing.T) {
 		t.Fatalf("store: %v", err)
 	}
 
-	c := &CLI{ch: conn}
+	c := &CLI{&dlq.Queue{ClickHouse: conn}}
 	cached := ch.Context(t.Context(), ch.WithSettings(ch.Settings{"use_query_cache": 1}))
 	for i, e := range []*eventsv1.Event{newEvent(), kept, newEvent()} {
 		b := &batch{projectID: project, events: []*eventsv1.Event{e}, verdicts: make([]verdict, 1)}

@@ -40,13 +40,12 @@ where project_id = any(@project_ids::text[])
     or (status = 'completed' and completed_at >= @received_at::timestamptz));
 
 -- name: ListErasuresOfPeople :many
--- The erasures that name one of these people, open or completed. One that isn't frozen yet
--- (distinct_ids null) names its person only by the ids it was made with. A failed request
--- covers nothing, as above.
-select c.project_id::text as project_id, p.person::text as person, (c.status <> 'completed')::boolean as open, c.completed_at
+-- The erasures that name one of these people. One that isn't frozen yet (distinct_ids null) names
+-- its person only by the ids it was made with.
+select c.id, c.project_id::text as project_id, p.person::text as person, c.completed_at,
+  (c.status <> 'completed')::boolean as open, (c.status = 'failed')::boolean as failed
 from compliance_requests c
 cross join lateral unnest(coalesce(c.distinct_ids, '{}') || array[c.profile_id, c.external_id]) as p(person)
 where c.project_id = any(@project_ids::char(20)[])
   and c.kind = 'erase'
-  and c.status in ('pending', 'processing', 'completed')
   and p.person = any(@people::text[]);

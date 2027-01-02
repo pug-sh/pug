@@ -1219,7 +1219,7 @@ func TestBuildUpsertData_ValidationRejectsMissingFields(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := buildUpsertData(context.Background(), tc.profileID, tc.projectID, "ext1", nil, false, time.Now(), time.Now())
+			_, err := BuildUpsertData(context.Background(), tc.profileID, tc.projectID, "ext1", nil, false, time.Now(), time.Now())
 			if err == nil {
 				t.Fatal("expected error, got nil")
 			}
@@ -1231,7 +1231,7 @@ func TestBuildUpsertData_ValidationRejectsMissingFields(t *testing.T) {
 }
 
 func TestBuildUpsertData_ValidMessage(t *testing.T) {
-	data, err := buildUpsertData(context.Background(), "p1", "proj1", "ext1", map[string]any{"key": "val"}, false, time.Now(), time.Now())
+	data, err := BuildUpsertData(context.Background(), "p1", "proj1", "ext1", map[string]any{"key": "val"}, false, time.Now(), time.Now())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

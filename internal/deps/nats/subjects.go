@@ -5,10 +5,16 @@ const (
 	// Device subjects
 	DeviceOpsSubject = "devices.ops"
 
-	// Profile subjects
-	ProfileIdentifySubject = "profiles.identify"
-	ProfileAliasSubject    = "profiles.alias"
-	ProfileUpsertSubject   = "profiles.upsert"
+	// Profile subjects, each with the consumer of the one worker that stores it. A message it gave
+	// up on is in the DLQ stream too.
+	ProfilesStream          = "profiles"
+	ProfileIdentifySubject  = "profiles.identify"
+	ProfileAliasSubject     = "profiles.alias"
+	ProfileUpsertSubject    = "profiles.upsert"
+	ProfileIdentifyConsumer = "profile-identify-processor-durable"
+	ProfileAliasConsumer    = "profile-alias-processor-durable"
+	ProfileUpsertConsumer   = "profile-upsert-processor-durable"
+	DLQProfilesStream       = "dlq-profiles"
 
 	// Campaign subjects
 	CampaignScheduledSubject = "campaigns.scheduled"

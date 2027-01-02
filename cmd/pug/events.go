@@ -4,15 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
-	"os"
-	"os/signal"
-	"strconv"
-	"syscall"
 	"time"
 
 	appevents "github.com/pug-sh/pug/internal/app/events"
-	"github.com/pug-sh/pug/internal/dotenv"
 	"github.com/spf13/cobra"
 )
 
@@ -34,11 +28,11 @@ func newEventsCmd() *cobra.Command {
 		Args:         cobra.MaximumNArgs(1),
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			numbers, err := batchNumbers(args)
+			numbers, err := messageNumbers(args, "a batch number, such as `pug events failed` prints")
 			if err != nil {
 				return err
 			}
-			return withEventsCLI(cmd, func(ctx context.Context, cli *appevents.CLI) error {
+			return withDLQ(cmd, appevents.New, func(ctx context.Context, cli *appevents.CLI) error {
 				if len(numbers) == 1 {
 					return cli.FailedBatch(ctx, cmd.OutOrStdout(), numbers[0])
 				}
@@ -71,7 +65,7 @@ func newEventsCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return withEventsCLI(cmd, func(ctx context.Context, cli *appevents.CLI) error {
+			return withDLQ(cmd, appevents.New, func(ctx context.Context, cli *appevents.CLI) error {
 				return cli.Restore(ctx, cmd.OutOrStdout(), opts)
 			})
 		},
@@ -86,7 +80,7 @@ func newEventsCmd() *cobra.Command {
 func restoreOptions(cmd *cobra.Command, args []string, now time.Time) (appevents.RestoreOptions, error) {
 	var opts appevents.RestoreOptions
 	var err error
-	if opts.Batches, err = batchNumbers(args); err != nil {
+	if opts.Batches, err = messageNumbers(args, "a batch number, such as `pug events failed` prints"); err != nil {
 		return opts, err
 	}
 	opts.DryRun, _ = cmd.Flags().GetBool("dry-run")
@@ -114,18 +108,6 @@ func restoreOptions(cmd *cobra.Command, args []string, now time.Time) (appevents
 	return opts, nil
 }
 
-func batchNumbers(args []string) ([]uint64, error) {
-	numbers := make([]uint64, len(args))
-	for i, arg := range args {
-		n, err := strconv.ParseUint(arg, 10, 64)
-		if err != nil || n == 0 {
-			return nil, fmt.Errorf("%q is not a batch number, such as `pug events failed` prints", arg)
-		}
-		numbers[i] = n
-	}
-	return numbers, nil
-}
-
 // moment reads a time, or how long ago it was.
 func moment(s string, now time.Time) (time.Time, error) {
 	if ago, err := time.ParseDuration(s); err == nil && ago >= 0 {
@@ -136,20 +118,4 @@ func moment(s string, now time.Time) (time.Time, error) {
 		return time.Time{}, fmt.Errorf("%q is neither a time, such as 2026-12-30T10:00:00Z, nor how long ago, such as 2h", s)
 	}
 	return t, nil
-}
-
-func withEventsCLI(cmd *cobra.Command, fn func(context.Context, *appevents.CLI) error) error {
-	ctx, done := signal.NotifyContext(cmd.Context(), syscall.SIGINT, syscall.SIGTERM)
-	defer done()
-
-	// Only errors, since a warning about each try for a held lock says nothing the output doesn't.
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError})))
-	dotenv.LoadOrExit(ctx)
-
-	cli, err := appevents.New(ctx)
-	if err != nil {
-		return err
-	}
-	defer cli.Close()
-	return fn(ctx, cli)
 }

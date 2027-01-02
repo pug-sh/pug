@@ -298,7 +298,7 @@ func mergeAnonymous(ctx context.Context, w *profiles.Worker, natsClient *natswor
 	// Pre-commit: build and validate all outgoing NATS messages.
 	// If any message is invalid, the deferred rollback aborts the transaction
 	// so Postgres and ClickHouse stay consistent.
-	targetUpsertData, err := buildUpsertData(ctx, merged.ID, projectID, merged.ExternalID.String, merged.Properties, false, merged.CreateTime.Time, merged.UpdateTime.Time)
+	targetUpsertData, err := BuildUpsertData(ctx, merged.ID, projectID, merged.ExternalID.String, merged.Properties, false, merged.CreateTime.Time, merged.UpdateTime.Time)
 	if err != nil {
 		return err
 	}
@@ -308,7 +308,7 @@ func mergeAnonymous(ctx context.Context, w *profiles.Worker, natsClient *natswor
 	// and the soft-delete query returns only a row count. ReplacingMergeTree uses insert_time
 	// (set at CH write time via DEFAULT now64(3)) for version ordering, so
 	// these values don't affect dedup; they are purely informational.
-	anonDeleteData, err := buildUpsertData(ctx, anonymousID, projectID, "", nil, true, time.Now(), time.Now())
+	anonDeleteData, err := BuildUpsertData(ctx, anonymousID, projectID, "", nil, true, time.Now(), time.Now())
 	if err != nil {
 		return err
 	}
@@ -355,10 +355,10 @@ func mergeAnonymous(ctx context.Context, w *profiles.Worker, natsClient *natswor
 	return nil
 }
 
-// buildUpsertData constructs, validates, and marshals a ProfileUpsertMessage.
+// BuildUpsertData constructs, validates, and marshals a ProfileUpsertMessage.
 // Returns the serialized bytes ready for NATS publish, or a PermanentError
 // if the message is invalid (e.g. missing required fields).
-func buildUpsertData(ctx context.Context, profileID, projectID, externalID string, properties map[string]any, isDeleted bool, createTime, updateTime time.Time) ([]byte, error) {
+func BuildUpsertData(ctx context.Context, profileID, projectID, externalID string, properties map[string]any, isDeleted bool, createTime, updateTime time.Time) ([]byte, error) {
 	if properties == nil {
 		properties = map[string]any{}
 	}
@@ -443,7 +443,7 @@ func buildAliasData(ctx context.Context, anonymousID, targetID, externalID, proj
 // marker: the upsert worker writes the row with is_deleted=1, and queries
 // must filter on is_deleted=0.
 func publishUpsert(ctx context.Context, natsClient *natsworker.NATSClient, profileID, projectID, externalID string, properties map[string]any, isDeleted bool, createTime, updateTime time.Time) error {
-	data, err := buildUpsertData(ctx, profileID, projectID, externalID, properties, isDeleted, createTime, updateTime)
+	data, err := BuildUpsertData(ctx, profileID, projectID, externalID, properties, isDeleted, createTime, updateTime)
 	if err != nil {
 		return err
 	}

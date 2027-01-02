@@ -1,85 +1,25 @@
 package events
 
 import (
-	"context"
 	"testing"
 
-	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
 )
 
-// lateStream has one message, which is sent but arrives only after some waits in vain.
-type lateStream struct {
-	jetstream.Stream
-	t     *testing.T
-	waits int
-}
-
-func (s lateStream) CachedInfo() *jetstream.StreamInfo { return &jetstream.StreamInfo{} }
-
-func (s lateStream) OrderedConsumer(context.Context, jetstream.OrderedConsumerConfig) (jetstream.Consumer, error) {
-	return lateConsumer{t: s.t, waits: s.waits}, nil
-}
-
-type lateConsumer struct {
-	jetstream.Consumer
-	t     *testing.T
-	waits int
-}
-
-func (c lateConsumer) CachedInfo() *jetstream.ConsumerInfo {
-	return &jetstream.ConsumerInfo{NumPending: 1}
-}
-
-func (c lateConsumer) Info(ctx context.Context) (*jetstream.ConsumerInfo, error) {
-	if _, ok := ctx.Deadline(); !ok {
-		c.t.Error("the read asks NATS with no time limit, so it can wait forever")
+// The worker refuses the whole of a batch that names no project, or that it can't read.
+func TestNewBatch_SaysWhyNothingCanBeDone(t *testing.T) {
+	event := eventsv1.Event_builder{Kind: proto.String("signup"), OccurTime: timestamppb.Now()}.Build()
+	nameless, err := proto.Marshal(eventsv1.EventBatch_builder{Events: []*eventsv1.Event{event}}.Build())
+	if err != nil {
+		t.Fatal(err)
 	}
-	return &jetstream.ConsumerInfo{}, nil
-}
-
-func (c lateConsumer) Messages(...jetstream.PullMessagesOpt) (jetstream.MessagesContext, error) {
-	return &lateMessages{waits: c.waits}, nil
-}
-
-type lateMessages struct {
-	jetstream.MessagesContext
-	waits int
-}
-
-func (m *lateMessages) Stop() {}
-
-func (m *lateMessages) Next(...jetstream.NextOpt) (jetstream.Msg, error) {
-	if m.waits > 0 {
-		m.waits--
-		return nil, context.DeadlineExceeded
-	}
-	return lateMsg{}, nil
-}
-
-type lateMsg struct{ jetstream.Msg }
-
-func (lateMsg) Subject() string      { return "" }
-func (lateMsg) Headers() nats.Header { return nil }
-func (lateMsg) Data() []byte         { return nil }
-
-func (lateMsg) Metadata() (*jetstream.MsgMetadata, error) {
-	return &jetstream.MsgMetadata{Sequence: jetstream.SequencePair{Stream: 1}}, nil
-}
-
-// NATS counts a message as delivered once it is sent, so that none is pending doesn't say that
-// all have arrived. After two waits in vain the message has expired.
-func TestRead_WaitsForWhatIsOnItsWay(t *testing.T) {
-	for waits, want := range map[int]int{0: 1, 1: 1, 2: 0} {
-		got := 0
-		for _, err := range read(t.Context(), lateStream{t: t, waits: waits}, jetstream.OrderedConsumerConfig{}, 1) {
-			if err != nil {
-				t.Fatalf("read: %v", err)
-			}
-			got++
-		}
-		if got != want {
-			t.Errorf("%d waits in vain: read %d messages, want %d", waits, got, want)
+	for want, data := range map[string][]byte{"names no project": nameless, "can't be read: proto: cannot parse invalid wire-format data": {0xff}} {
+		if b := fromDLQ(&jetstream.RawStreamMsg{Data: data}); b.broken != want {
+			t.Errorf("broken = %q, want %q", b.broken, want)
 		}
 	}
 }
