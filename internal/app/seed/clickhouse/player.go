@@ -93,7 +93,8 @@ func insert[T any](ctx context.Context, ch driver.Conn, stmt string, rows []T, a
 	if len(rows) == 0 {
 		return nil
 	}
-	batch, err := ch.PrepareBatch(clickhouse.Context(ctx, clickhouse.WithSettings(clickhouse.Settings{"async_insert": 0})), stmt)
+	settings := chdeps.WithTimeLimit(ctx, clickhouse.Settings{"async_insert": 0})
+	batch, err := ch.PrepareBatch(clickhouse.Context(ctx, clickhouse.WithSettings(settings)), stmt)
 	if err != nil {
 		return fmt.Errorf("prepare an insert of the demo's: %w", err)
 	}

@@ -234,7 +234,7 @@ All projects share one ClickHouse, so each query an insight, a finding, a test o
 
 | Limit | Value | Setting |
 |---|---|---|
-| Time | 45 seconds | the query's context (`queryTimeout`) |
+| Time | 45 seconds | the query's context (`queryTimeout`), and `max_execution_time` 5 seconds later |
 | Memory | 4 GiB, or `PUG_INSIGHTS_MAX_MEMORY_USAGE` bytes | `max_memory_usage` |
 | Temporary files | 5 GiB | `max_temporary_data_on_disk_size_for_query` |
 | Queries of one project at once | half of the server's ClickHouse connections (5 of the default 10), but at least one, even if that is all it has | `WithProjectShare` (`share.go`) |
@@ -248,7 +248,7 @@ All projects share one ClickHouse, so each query an insight, a finding, a test o
 - **The answer:** a query past a limit returns a `*LimitError`, whose message says what to do, such as "This query needs too much memory. Pick a shorter time range or fewer breakdowns." A filter picker has neither, so `pickerErr` leaves that advice out, and treats a query that ran too long as one that didn't finish in time (`QUERY_OUT_OF_TIME`). An RPC answers it with the code `RESOURCE_EXHAUSTED` (`rpc.InsightErr`), an MCP tool with a tool error, and a dashboard tile with its `error_message`, so the rest of the board loads. An app that words errors itself goes by the error's reason, or a tile's `error_reason`: `QUERY_TOO_SLOW`, `QUERY_TOO_MUCH_MEMORY`, `QUERY_OUT_OF_TIME` or `TOO_MANY_QUERIES`. Viewers waiting for the same stored answer get the same message when the query hit its own limit. When it got no turn, its request ran out of time, it stalled, or the cron was running it, one of them runs it again instead: their server may have a turn free, or they may have more time.
 - **The server's own trouble is an error, not a limit.** ClickHouse uses one code for a query past its memory limit and for a server out of memory, so `limitHit` reads the message to tell them apart, and a full disk has a code of its own.
 - **A query that stalls isn't too slow.** While ClickHouse works on a query, it reports progress ten times a second over its native protocol. A query has stalled when its time runs out and ClickHouse said nothing of it for 5 seconds (`maxSilence`), because it hung, was too busy to start, or had no connection free. It has also stalled when the driver gives up on a connection for it, after 30 seconds or the `dial_timeout` in `CLICKHOUSE_URL`. It is logged as an error that says "stalled", and whoever asked reads "This query didn't finish in time. Try again in a moment." Over HTTP there are no progress reports, so a query that is too slow looks stalled too, and pug logs a warning when it connects to an `http://` or `https://` `CLICKHOUSE_URL`.
-- **New queries:** an `Executor` reaches ClickHouse only through `limitedConn.eachRow`, which sends the limits with each query. On the connection instead, clickhouse-go would replace a time limit by the caller's deadline.
+- **New queries:** an `Executor` reaches ClickHouse only through `limitedConn.eachRow`, which sends the limits with each query.
 
 ## Dashboard Window (Default Time Range + Granularity)
 

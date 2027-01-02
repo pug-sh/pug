@@ -116,7 +116,7 @@ func TestRunIsGentle(t *testing.T) {
 	if want := fmt.Sprintf("%d threads, 5000000000 bytes", max(1, cores/4)); len(sent) != 1 || sent[0] != want {
 		t.Errorf("its queries ran with %q, want %q", sent, want)
 	}
-	if seconds < 60 || seconds > 125 { // the driver adds 5
+	if seconds < 60 || seconds > 125 { // WithTimeLimit adds 5
 		t.Errorf("ClickHouse gave a query %d seconds, want 2 minutes", seconds)
 	}
 }

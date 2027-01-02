@@ -157,7 +157,8 @@ func (p *Processor) insert(ctx context.Context, msgs []decoded) (int, error) {
 
 	// Synchronous: the worker already batches, and a failed async flush fails every insert
 	// that shared it, so a message retried alone could still fail on another's data.
-	chBatch, err := p.ch.PrepareBatch(ch.Context(ctx, ch.WithSettings(ch.Settings{"async_insert": 0})), chq.EventsInsertStmt)
+	settings := clickhouse.WithTimeLimit(ctx, ch.Settings{"async_insert": 0})
+	chBatch, err := p.ch.PrepareBatch(ch.Context(ctx, ch.WithSettings(settings)), chq.EventsInsertStmt)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to prepare ClickHouse batch", slogx.Error(err), slog.Int("messages", len(msgs)), slog.Int("events", events))
 		telemetry.RecordError(ctx, err)

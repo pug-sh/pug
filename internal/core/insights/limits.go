@@ -14,6 +14,7 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 
+	chdep "github.com/pug-sh/pug/internal/deps/clickhouse"
 	commonerrorsv1 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
 	"github.com/pug-sh/pug/internal/slogx"
 )
@@ -188,14 +189,16 @@ func (c limitedConn) eachRow(ctx context.Context, what, projectID, sql string, a
 
 	quiet := &silence{since: time.Now()}
 	heard := clickhouse.WithProgress(func(*clickhouse.Progress) { quiet.end() })
-	// The settings go with the query. On the connection, the driver would replace a time limit by
-	// the caller's deadline.
-	queryCtx := clickhouse.Context(ctx, clickhouse.WithSettings(c.settings), heard)
+	queryCtx := ctx
 	if c.timeout > 0 {
 		var cancel context.CancelFunc
-		queryCtx, cancel = until(queryCtx, c.timeout)
+		queryCtx, cancel = until(ctx, c.timeout)
 		defer cancel()
 	}
+	// Over HTTP, ClickHouse doesn't notice that this side gave up. It gets 5 seconds more, so that
+	// limitHit sees the context end first and can say which limit it was.
+	c = c.with(chdep.WithTimeLimit(queryCtx, clickhouse.Settings{}))
+	queryCtx = clickhouse.Context(queryCtx, clickhouse.WithSettings(c.settings), heard)
 	fail := func(step string, err error) error {
 		limit := limitHit(queryCtx, err)
 		switch {

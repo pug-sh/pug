@@ -1,6 +1,7 @@
 package seed
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -78,8 +79,19 @@ func TestPlayer(t *testing.T) {
 		}
 	}
 	part = append(part, testStream(t, s, now.Add(time.Hour)).Until(now.Add(2 * time.Hour)).Events[0])
-	if err := first.insertEvents(ctx, part); err != nil {
+	inTime, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if err := first.insertEvents(inTime, part); err != nil {
 		t.Fatal(err)
+	}
+	// Whoever plays on after a player waits only so long for its last insert.
+	if err := ch.Exec(ctx, "SYSTEM FLUSH LOGS"); err != nil {
+		t.Fatal(err)
+	}
+	var limit uint64
+	if err := ch.QueryRow(ctx, `SELECT max(toUInt64OrZero(Settings['max_execution_time'])) FROM system.query_log
+		WHERE type = 'QueryFinish' AND query_kind = 'Insert' AND current_database = currentDatabase()`).Scan(&limit); err != nil || limit < 30 || limit > 35 {
+		t.Errorf("ClickHouse gave the insert %d seconds (err %v), want 30 to 35", limit, err)
 	}
 	second := newPlayer(first.At())
 	play(second, now)
