@@ -2951,7 +2951,9 @@ type SessionQuery_builder struct {
 	Metric *SessionMetric
 	// Optional event scope used to decide which events participate in a session
 	// metric. Empty scope means all events in the session; a kind/filters scope
-	// measures only matching events inside each session.
+	// measures only matching events inside each session. Passive events, which can
+	// come while the person isn't there ($passive), take part only under a scope
+	// that names their kind.
 	Scope *v1.EventFilter
 	// SESSION_STATS only: the metrics to compute, in the order the answer lists them.
 	// Allowed: SESSIONS, AVG_DURATION, BOUNCE_RATE and AVG_EVENTS_PER_SESSION, each at
@@ -2978,6 +2980,9 @@ func (b0 SessionQuery_builder) Build() *SessionQuery {
 //   - before: what people did up to that event
 //   - both: what people did between the two, for those who got from one to the other or, with
 //     did_not_arrive, for those who didn't
+//
+// Passive events, which can come while the person isn't there ($passive), are on no path and bridge no
+// pause, unless after, before or scope names their kind.
 type UserFlowQuery struct {
 	state                   protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_NodeKind     UserFlowQuery_NodeKind `protobuf:"varint,1,opt,name=node_kind,json=nodeKind,enum=shared.insights.v1.UserFlowQuery_NodeKind"`

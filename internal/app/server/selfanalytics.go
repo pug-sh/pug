@@ -15,5 +15,5 @@ func newSelfAnalytics(ctx context.Context, d *deps) (*selfanalytics.Sender, erro
 		return nil, err
 	}
 	slog.InfoContext(ctx, "self analytics", slog.Bool("enabled", cfg.ProjectID != ""))
-	return selfanalytics.NewSender(ctx, cfg, d.nats.GetJetStream(), d.pgRo), nil
+	return selfanalytics.NewSender(ctx, cfg, d.nats.GetJetStream(), d.pgRo, d.redis.Unwrap()), nil
 }

@@ -172,7 +172,7 @@ func (q question) scan(from, until time.Time, kinds ...string) *chq.Query {
 		Where(
 			chq.Eq("e.project_id", q.projectID),
 			chq.BotFilter(false, "e"),
-			chq.RawCond("NOT (e.passive AND "+isOne(arrivalKinds)+")"),
+			chq.Or(chq.Active("e"), chq.RawCond("NOT "+isOne(arrivalKinds))),
 			chq.Gte("e.occur_time", from),
 			chq.Lt("e.occur_time", until),
 			chq.When(len(kinds) > 0, chq.In("e.kind", kinds)),
@@ -221,7 +221,7 @@ func (q question) query() *chq.Query {
 		With("steps", q.scan(q.from, last).
 			SelectExpr("toUInt64("+strings.Join(matches, " + ")+") AS matches", args...).
 			// What came while they were away is no step, so it goes along only for an idea that is about it.
-			Where(chq.RawCond("(NOT e.passive OR bitAnd(matches, ?) > 0)", uint64(passive-1)))).
+			Where(chq.Or(chq.Active("e"), chq.RawCond("bitAnd(matches, ?) > 0", uint64(passive-1))))).
 		With("arrivals", chq.NewQuery().
 			Select(
 				"s.person AS person", "s.day AS day",
@@ -360,7 +360,7 @@ func (s *Service) withoutCookies(ctx context.Context, q question) (int64, error)
 		Where(
 			chq.Eq("e.project_id", q.projectID),
 			chq.BotFilter(false, "e"),
-			chq.RawCond("NOT e.passive"),
+			chq.Active("e"),
 			chq.Gte("e.occur_time", q.from),
 			chq.Lt("e.occur_time", q.until),
 			chq.In("e.kind", arrivalKinds),
@@ -455,7 +455,7 @@ func (s *Service) countingFrom(ctx context.Context, projectID string, now time.T
 		Where(
 			chq.Eq("e.project_id", projectID),
 			chq.BotFilter(false, "e"),
-			chq.RawCond("NOT e.passive"),
+			chq.Active("e"),
 			chq.Gte("e.occur_time", now.Add(-longest)),
 			chq.Lt("e.occur_time", now),
 			chq.In("e.kind", arrivalKinds),

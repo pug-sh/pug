@@ -1,21 +1,26 @@
 package selfanalytics
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/nats-io/nats.go/jetstream"
+	"github.com/redis/go-redis/v9"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/pug-sh/pug/internal/cookieless"
 	coreevents "github.com/pug-sh/pug/internal/core/events"
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/slogx"
+	"github.com/pug-sh/pug/internal/wellknown"
 )
 
 // A batch goes out with this many events, or a second after its first one.
@@ -23,6 +28,11 @@ const batchSize = 100
 
 // timeout is the most that sending a batch may take, and that Close waits.
 const timeout = 5 * time.Second
+
+// redisTimeout is the most that the look-ups of a batch in Redis may take together, and that one answer may. The last look-up can
+// begin just before the time is over, so a batch waits for twice as long at most. Only a new connection to a slow Redis can take
+// longer: it begins with several answers, which don't go by the time of the batch.
+const redisTimeout = time.Second / 2
 
 var droppedCounter metric.Int64Counter
 
@@ -38,6 +48,7 @@ func init() {
 type Sender struct {
 	projectID string
 	reads     *dbread.Queries
+	sessions  *cookieless.Resolver
 	publisher *coreevents.Publisher
 	waiting   chan call
 	giveUp    context.CancelFunc // ends run, also in the middle of a batch
@@ -52,8 +63,8 @@ type call struct {
 	last       bool // not an event: Close puts it behind all of them
 }
 
-// NewSender returns nil when no project is set. Close ends it, and not ctx.
-func NewSender(ctx context.Context, cfg Config, js jetstream.JetStream, pg dbread.DBTX) *Sender {
+// NewSender returns nil when no project is set. Close ends it, and not ctx. Redis knows which session of an assistant goes on.
+func NewSender(ctx context.Context, cfg Config, js jetstream.JetStream, pg dbread.DBTX, rd *redis.Client) *Sender {
 	if cfg.ProjectID == "" {
 		return nil
 	}
@@ -61,6 +72,7 @@ func NewSender(ctx context.Context, cfg Config, js jetstream.JetStream, pg dbrea
 	s := &Sender{
 		projectID: cfg.ProjectID,
 		reads:     dbread.New(pg),
+		sessions:  cookieless.New(rd.WithTimeout(redisTimeout)), // a read that waits doesn't go by its context
 		publisher: coreevents.NewPublisher(js),
 		waiting:   make(chan call, 1000),
 		giveUp:    giveUp,
@@ -179,13 +191,16 @@ func (s *Sender) send(ctx context.Context, batch []call) {
 		drop(ctx, "person", len(batch))
 		return
 	}
+	lookups, cancel := context.WithTimeout(ctx, redisTimeout)
+	defer cancel()
 	var events []*eventsv1.Event
 	for _, c := range batch {
 		person, ok := told[c.about]
 		if !ok || silent(person, c.at) {
 			continue
 		}
-		e, err := newEvent(uuid.Must(uuid.NewV7()), person.CustomerID, c.kind, c.at, c.properties)
+		id := uuid.Must(uuid.NewV7())
+		e, err := newEvent(id, person.CustomerID, s.session(lookups, id, person.CustomerID, c), c.kind, c.at, c.properties)
 		if err != nil {
 			_ = failed(ctx, "build a live event", err)
 			drop(ctx, "invalid", 1)
@@ -199,6 +214,23 @@ func (s *Sender) send(ctx context.Context, batch []call) {
 	if _, err := s.publisher.Publish(ctx, s.projectID, events); err != nil { // which has logged it
 		drop(ctx, "queue", len(events))
 	}
+}
+
+// session returns the session of c, an event with this id about the customer. Each assistant has sessions of its own, which
+// end as a visitor's without cookies do. It lists the tools by itself, so that starts none and makes none longer, and has the
+// event's id for a session while none goes on. Without an answer from Redis, an assistant has one session a day.
+func (s *Sender) session(ctx context.Context, id uuid.UUID, customerID string, c call) string {
+	if !strings.HasPrefix(c.kind, "mcp_") {
+		return sessionID(customerID, c.at)
+	}
+	whose := customerID + "|" + c.properties["clientName"].GetStringValue()
+	if wellknown.Passive(c.kind) {
+		running, _ := s.sessions.RunningSession(ctx, s.projectID, whose, c.at)
+		return cmp.Or(running, id.String())
+	}
+	day, _ := s.sessions.DayOf(c.at)
+	session, _ := s.sessions.SessionID(ctx, s.projectID, whose, day, c.at)
+	return session
 }
 
 func drop(ctx context.Context, reason string, events int) {

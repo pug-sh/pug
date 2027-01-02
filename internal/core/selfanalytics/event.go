@@ -28,23 +28,37 @@ func eventID(kind, key string) uuid.UUID {
 	return uuid.NewSHA1(namespace, []byte("event|"+kind+"|"+key))
 }
 
-// sessionID is the customer's one session on the day of at in UTC. Every event needs a session, and these come from no visit.
+// sessionID is the customer's one session on the day of at in UTC. Every event needs a session, and most of these come from no
+// visit. What an assistant does has sessions of its own (Sender.session).
 func sessionID(customerID string, at time.Time) string {
 	return uuid.NewSHA1(namespace, []byte("session|"+customerID+"|"+at.UTC().Format(time.DateOnly))).String()
 }
 
+// withoutThem are the kinds that tell a person of something that happened without them: pug noticed it, or somebody else did
+// it. wellknown.Passive has none of them, since only pug knows that of its own events.
+var withoutThem = map[string]bool{
+	"first_event_received":   true,
+	"free_events_used_up":    true,
+	"project_went_quiet":     true,
+	"workspace_role_changed": true,
+}
+
 // newEvent builds an event about a customer. It is held to every rule that an SDK's event has to pass.
-func newEvent(id uuid.UUID, customerID, kind string, at time.Time, properties props) (*eventsv1.Event, error) {
+func newEvent(id uuid.UUID, customerID, session, kind string, at time.Time, properties props) (*eventsv1.Event, error) {
+	auto := props{
+		autoprop.PropLib:      text("pug"),
+		autoprop.PropPlatform: text("server"),
+	}
+	if withoutThem[kind] {
+		auto[autoprop.PropPassive] = commonv1.PropertyValue_builder{BoolValue: proto.Bool(true)}.Build()
+	}
 	e := eventsv1.Event_builder{
-		EventId:    proto.String(id.String()),
-		DistinctId: proto.String(customerID),
-		SessionId:  proto.String(sessionID(customerID, at)),
-		Kind:       proto.String(kind),
-		OccurTime:  timestamppb.New(at),
-		AutoProperties: props{
-			autoprop.PropLib:      text("pug"),
-			autoprop.PropPlatform: text("server"),
-		},
+		EventId:          proto.String(id.String()),
+		DistinctId:       proto.String(customerID),
+		SessionId:        proto.String(session),
+		Kind:             proto.String(kind),
+		OccurTime:        timestamppb.New(at),
+		AutoProperties:   auto,
 		CustomProperties: properties,
 	}.Build()
 	if err := protovalidate.Validate(eventsv1.IncomingEvent_builder{Event: e}.Build(), protovalidate.WithFailFast()); err != nil {

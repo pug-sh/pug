@@ -348,7 +348,7 @@ func (s *server) GetProfileSessions(
 		Sessions: make([]*activityv1.ProfileSession, len(sessions)),
 	}.Build()
 	for i, sess := range sessions {
-		resp.GetSessions()[i] = activityv1.ProfileSession_builder{
+		session := activityv1.ProfileSession_builder{
 			SessionId:  proto.String(sess.SessionID),
 			StartedAt:  timestamppb.New(sess.StartedAt),
 			EndedAt:    timestamppb.New(sess.EndedAt),
@@ -360,6 +360,10 @@ func (s *server) GetProfileSessions(
 			Bot:        proto.Bool(sess.Bot),
 			Recorded:   proto.Bool(sess.HasRecording),
 		}.Build()
+		if sess.Assistant != nil {
+			session.SetAssistant(activityv1.SessionAssistant_builder{Name: proto.String(sess.Assistant.Name)}.Build())
+		}
+		resp.GetSessions()[i] = session
 	}
 	if nextCursor != nil {
 		token, err := nextCursor.Encode()

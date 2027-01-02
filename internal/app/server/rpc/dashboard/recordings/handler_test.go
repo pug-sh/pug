@@ -528,6 +528,13 @@ func TestEstimateRecordingsCountsConsentedWebSessionsOfTheMinimum(t *testing.T) 
 		// an app session: replay is web only for now
 		testutil.Event{EventID: uid("e9"), ProjectID: "proj1", DistinctID: "u4", Kind: "screen_view", SessionID: uid("app"), Auto: map[string]string{"$platform": "ios"}, OccurTime: at},
 		testutil.Event{EventID: uid("e10"), ProjectID: "proj1", DistinctID: "u4", Kind: "tap", SessionID: uid("app"), Auto: map[string]string{"$platform": "ios"}, OccurTime: at.Add(time.Minute)},
+		// one page, and a payment that fails later: passive, so it doesn't make the visit longer
+		testutil.Event{EventID: uid("e11"), ProjectID: "proj1", DistinctID: "u5", Kind: "page_view", SessionID: uid("paid"), Auto: web, OccurTime: at},
+		testutil.Event{EventID: uid("e12"), ProjectID: "proj1", DistinctID: "u5", Kind: "payment_failed", SessionID: uid("paid"), Auto: web, OccurTime: at.Add(time.Minute)},
+		// long enough without its passive event, whose bot tag makes the whole session a bot's too
+		testutil.Event{EventID: uid("e13"), ProjectID: "proj1", DistinctID: "u6", Kind: "page_view", SessionID: uid("pushed"), Auto: web, OccurTime: at},
+		testutil.Event{EventID: uid("e14"), ProjectID: "proj1", DistinctID: "u6", Kind: "notification_received", SessionID: uid("pushed"), Auto: map[string]string{"$platform": "web", "$bot": "true"}, OccurTime: at.Add(10 * time.Second)},
+		testutil.Event{EventID: uid("e15"), ProjectID: "proj1", DistinctID: "u6", Kind: "click", SessionID: uid("pushed"), Auto: web, OccurTime: at.Add(time.Minute)},
 	)
 
 	resp, err := f.srv.EstimateRecordings(asMember(), connect.NewRequest(&recordingsv1.EstimateRecordingsRequest{}))

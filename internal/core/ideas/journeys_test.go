@@ -573,8 +573,8 @@ func TestJourneysBesideOthers(t *testing.T) {
 	}
 }
 
-// However many bots there are, people who came back in another week, or people who came once and got a push since or a bill
-// long before, they don't take everybody else's place.
+// However many bots there are, people who came back in another week, or people who came on one day alone and got a push since
+// or a bill long before, they don't take everybody else's place.
 func TestJourneysInACrowd(t *testing.T) {
 	ch := newClickHouse(t)
 	events := []testutil.Event{
@@ -584,7 +584,7 @@ func TestJourneysInACrowd(t *testing.T) {
 		regular, pushed, billed, bot := fmt.Sprint("regular", i), fmt.Sprint("pushed", i), fmt.Sprint("billed", i), fmt.Sprint("bot", i)
 		events = append(events,
 			sees(regular, at(1, 9, 0), "/"), sees(regular, at(29, 9, 0), "/"),
-			sees(pushed, at(21, 9, 0), "/"), acts(pushed, at(23, 9, 0), "notification_received"),
+			sees(pushed, at(21, 9, 0), "/"), sees(pushed, at(21, 15, 0), "/"), acts(pushed, at(23, 9, 0), "notification_received"),
 			acts(billed, at(11, 9, 0), "invoice_paid"), sees(billed, at(29, 9, 0), "/"),
 			with(sees(bot, at(2, 9, 0), "/"), autoprop.PropBot, "true"), with(sees(bot, at(29, 9, 0), "/"), autoprop.PropBot, "true"))
 	}

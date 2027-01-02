@@ -209,6 +209,14 @@ func TestIntegration_PathsAfterAndBefore(t *testing.T) {
 		{"as many steps before it as there are columns", flowQuery{Before: bought, MaxHops: proto.Int32(2)}, "added 1m, paid 2m, bought 3m", ".added > paid > bought"},
 		{"within an hour before it", flowQuery{Before: bought, Within: within(time.Hour)}, "viewed -1m, viewed 0, added 40m, bought 1h", ".viewed > $came_back_later > added > bought"},
 		{"no longer than that", flowQuery{Before: bought, Within: within(time.Hour)}, "viewed -0.001s, added 40m, bought 1h", ".added > bought"},
+
+		// notification_received and payment_failed are passive, so they are on a path only where it is about them.
+		{"a passive event", flowQuery{After: signedUp}, "signed_up 0, notification_received 1m, viewed 2m", "signed_up > viewed."},
+		{"one doesn't keep a visit going", flowQuery{After: signedUp}, "signed_up 0, notification_received 20m, viewed 45m", "signed_up."},
+		{"after one, without the others", flowQuery{After: kindIs("notification_received")}, "viewed 0, notification_received 1m, payment_failed 2m, viewed 3m, notification_received 4m, bought 5m", "notification_received > viewed > notification_received > bought."},
+		{"what led to one", flowQuery{Before: kindIs("payment_failed")}, "viewed 0, notification_received 1m, bought 2m, payment_failed 3m", ".viewed > bought > payment_failed"},
+		{"one in scope", flowQuery{After: signedUp, Scope: kindIs("notification_received")}, "signed_up 0, notification_received 1m, payment_failed 2m, viewed 3m", "signed_up > notification_received."},
+		{"an active event of any kind", flowQuery{After: kindIs("", equals("page", "home"))}, "notification_received@home 0, viewed@home 1m, bought 2m", " > bought."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			project := fmt.Sprintf("acme-%d", i)
@@ -251,6 +259,9 @@ func TestIntegration_PathsOfSessions(t *testing.T) {
 		{"none that is shown", flowQuery{LeaveOut: []string{"ping"}}, "ping 0, ping 1m", "nobody"},
 		{"some events only", flowQuery{Scope: kindIs("", equals("page", "home"))}, "viewed@home 0, added@faq 1m, bought@home 2m", "viewed > bought."},
 		{"by page", flowQuery{NodeKind: byPage, NodeProperty: proto.String("page")}, "viewed@home 0, added 1m, bought@home 2m, viewed@faq 3m", "home > faq."},
+		{"passive events are no steps", flowQuery{}, "notification_received 0, viewed 1m, payment_failed 2m, bought 3m", "viewed > bought."},
+		{"and no session of their own", flowQuery{}, "notification_received 0, payment_failed 1m", "nobody"},
+		{"some passive events only", flowQuery{Scope: kindIs("notification_received")}, "viewed 0, notification_received 1m, payment_failed 2m", "notification_received."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			project := fmt.Sprintf("acme-%d", i)
@@ -364,6 +375,18 @@ func TestIntegration_PathsWithoutSessionsOfBots(t *testing.T) {
 				}
 			}
 		})
+	}
+
+	// A passive event is no step, and still says that a bot is at work.
+	crawled = inSession("zoe's", story("zoe", "viewed 0, notification_received 1m, bought 2m"))
+	crawled[1].props = []string{"$bot", "true"}
+	insertActions(t, ch.Conn, "acme-passive", slices.Concat(inSession("ann's", story("ann", "viewed 0, bought 1m")), crawled)...)
+	for bots, sessions := range map[bool]int{false: 1, true: 2} {
+		req := pathsReq(flowQuery{})
+		req.GetSpec().SetIncludeBots(bots)
+		if got, want := flowText(askPaths(t, e, "acme-passive", req, pathsNow)), fmt.Sprintf(bought, sessions); got != want {
+			t.Errorf("a bot's passive event, bots: %t\ngot\n%s\n\nwant\n%s", bots, got, want)
+		}
 	}
 }
 
@@ -514,6 +537,11 @@ func TestIntegration_PathsBetween(t *testing.T) {
 		{"a second too late", within(time.Hour), "signed_up 999ms, viewed 1m, bought 1h0m1s", false, "signed_up > viewed."},
 		{"past the last day", within(3 * day), "signed_up 277h, viewed 277h5m, bought 340h", true, "signed_up > viewed > $came_back_later > bought"},
 		{"started past the last day", within(3 * day), "signed_up 277h, viewed 277h5m, signed_up 340h, bought 350h", false, "signed_up > viewed > $came_back_later > signed_up."},
+
+		{"past a passive event", buying, "signed_up 0, notification_received 1m, bought 2m", true, "signed_up > $arrived > $arrived > bought"},
+		{"which doesn't keep a visit going", buying, "signed_up 0, notification_received 20m, bought 45m", false, "signed_up."},
+		{"to a passive event", flowQuery{After: signedUp, Before: kindIs("payment_failed")}, "signed_up 0, notification_received 1m, bought 2m, payment_failed 3m", true, "signed_up > bought > $arrived > payment_failed"},
+		{"from one", flowQuery{After: kindIs("notification_received"), Before: bought}, "notification_received 0, payment_failed 1m, viewed 2m, bought 3m", true, "notification_received > viewed > $arrived > bought"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			project := fmt.Sprintf("acme-%d", i)
