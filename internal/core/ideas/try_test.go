@@ -760,6 +760,31 @@ func TestTwoPagesThatDoNotShowTheSame(t *testing.T) {
 	l.wantRuns(t, "on the page that shows what runs", idea, "15 05:00 until")
 }
 
+// A colleague can begin and stop a try of the same idea while pug still counts for somebody who pressed before. The one that runs isn't
+// the newest then, and another press still changes nothing.
+func TestTheTryThatRunsIsNotTheNewest(t *testing.T) {
+	l := invited(t)
+	signup := reaches(does("signup"))
+	idea, other := l.create(t, does("invite_sent"), signup), l.create(t, does("search"), signup)
+	shown := l.start(t, other, at(290, 3, 0)).GetTries()[0].GetId()
+	l.before = func() error {
+		l.before = nil
+		l.stop(t, other, shown, at(290, 4, 1))
+		newer := l.start(t, idea, at(290, 4, 2)).GetTries()[0].GetId()
+		l.stop(t, idea, newer, at(290, 4, 3))
+		return nil
+	}
+	began, err := l.press(t, idea, shown, at(290, 4, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.wantRuns(t, "after both", idea, "15 04:02 until 15 04:03", "15 04:00 until")
+	l.asked = nil
+	if got, err := l.press(t, idea, "", at(290, 5, 0)); err != nil || !proto.Equal(got, began) || len(l.asked) != 0 {
+		t.Errorf("pressed again: StartTry = %v, %v after the queries %q, want %v and none", got, err, l.asked, began)
+	}
+}
+
 func TestStoppingATry(t *testing.T) {
 	l := invited(t)
 	signup := reaches(does("signup"))

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -157,10 +158,10 @@ func (s *Service) StopTry(ctx context.Context, projectID, id, tryID string, now 
 	return s.Get(ctx, projectID, id)
 }
 
-// isTried is whether a try of an idea runs, which is the newest then.
+// isTried is whether a try of an idea runs. That needn't be the newest: another can have begun and ended while pug still counted for
+// this one.
 func isTried(idea *ideasv1.Idea) bool {
-	tries := idea.GetTries()
-	return len(tries) > 0 && !tries[0].HasEndTime()
+	return slices.ContainsFunc(idea.GetTries(), func(try *ideasv1.Try) bool { return !try.HasEndTime() })
 }
 
 // triesOf reads the tries of some of the project's ideas, by the idea, the newest first.
