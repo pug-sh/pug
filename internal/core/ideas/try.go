@@ -362,15 +362,11 @@ func (s *Service) TryPass(ctx context.Context, now time.Time) error {
 	}
 	var n tally
 	for _, row := range rows {
-		clock := byClock(ctx, row.IdeaTry.ProjectID, row.ReportingTimezone, now)
-		if !row.IdeaTry.LookTime.Time.Before(midnight(clock, 0)) {
-			continue
-		}
 		if isLate(ctx) {
 			n.left++
 			continue
 		}
-		err := s.attemptTry(ctx, row, clock)
+		err := s.attemptTry(ctx, row, byClock(ctx, row.IdeaTry.ProjectID, row.ReportingTimezone, now))
 		if stop := stoppedBy(ctx, err); stop != nil {
 			return stop
 		}
@@ -383,9 +379,9 @@ func (s *Service) TryPass(ctx context.Context, now time.Time) error {
 	return nil
 }
 
-// attemptTry marks a try as looked at, and then looks at it. It returns ErrNotFound when it isn't to be looked at any more: it
-// has ended meanwhile, another pass has looked at it, its project was deleted or has got another time zone, or only a newer
-// version knows its outcome.
+// attemptTry marks a try as looked at, and then looks at it. It returns ErrNotFound when it isn't to be looked at now: a pass
+// has looked at it today, it has ended meanwhile, its project was deleted or has got another time zone, or only a newer version
+// knows its outcome.
 func (s *Service) attemptTry(ctx context.Context, row dbread.ListOpenTriesRow, now time.Time) error {
 	id, at := row.IdeaTry.ID, postgres.NewTimestamptz(now)
 	marked, err := s.writes.MarkTryLooked(ctx, dbwrite.MarkTryLookedParams{
