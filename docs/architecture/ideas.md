@@ -404,7 +404,8 @@ four weeks before that day. Whoever came earlier on the day itself is in neither
 counts once their first 24 hours are over, and a visit once its day is. All of this has to be so:
 
 - The try has run for a week. A day says little, and weekends are unlike other days.
-- Ten people or more did it since.
+- Ten people or more did it since. For a goal the shares are of visits, and one person who looks at the new button
+  every day soon has ten of those.
 - The share of those who do is higher by a quarter or more than it would be if each system and source did it as
   often as before. An ad can bring people who would have done it anyway.
 - That is more than chance, also beside how far the shares of single days lie apart, which is more than chance

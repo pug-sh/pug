@@ -186,6 +186,7 @@ type night struct {
 	comesBack     bool      // the outcome is coming back
 	from, until   time.Time // when those came who are in days and sources
 	days, sources []turnout
+	people        float64   // how many did it since, each counted once
 	says          finding   // of those who came since it began, or, as it begins, of those who came lately
 	seen          time.Time // until when those came since it began whom says is about
 }
@@ -194,6 +195,12 @@ type night struct {
 func (n night) asks() asked {
 	return asked{tries: 1, again: true, comesBack: n.comesBack, written: n.start}
 }
+
+// What a row of turnouts is about, by which of the day and the system it isn't grouped by. The one about everybody is by neither.
+const (
+	ofDay    = 0b01
+	ofSource = 0b10
+)
 
 // turnouts reads who came in the weeks before a try began and since, and who of them did it. New people count from counting on,
 // and once their first day is over.
@@ -212,32 +219,36 @@ func (s *Service) turnouts(ctx context.Context, projectID string, idea *ideasv1.
 	start := n.start.UnixMilli()
 	query := q.query().
 		With("turnout", chq.NewQuery().
-			Select("os", "channel", "bitTest(did, 0) AS does").
+			Select("person", "os", "channel", "bitTest(did, 0) AS does").
 			SelectExpr("came >= ? AS since", start).
 			SelectExpr("toInt64(toDate(fromUnixTimestamp64Milli(came), ?)) AS local_day", q.zone().String()).
 			From("arrivals").
 			// Who came before it began on its first day belongs to neither.
 			Where(chq.Or(chq.Lt("came", midnight(n.start, 0).UnixMilli()), chq.Gte("came", start)))).
-		Select("toUInt8(grouping(local_day)) AS is_source",
-			"countIf(NOT since) AS came_before", "countIf(NOT since AND does)", "countIf(since)", "countIf(since AND does)").
+		Select("toUInt8(grouping(local_day, os)) AS part",
+			"countIf(NOT since) AS came_before", "countIf(NOT since AND does)", "countIf(since)", "countIf(since AND does)",
+			"uniqExactIf(person, since AND does)").
 		From("turnout").
-		GroupBy("GROUPING SETS ((local_day), (os, channel))").
-		OrderBy("is_source", "came_before DESC", "os", "channel").
-		LimitBy(mostSources, "is_source").
+		GroupBy("GROUPING SETS ((local_day), (os, channel), ())").
+		OrderBy("part", "came_before DESC", "os", "channel").
+		LimitBy(mostSources, "part").
 		WithStandardGrouping()
 	return s.each(ctx, "how many do it", projectID, query, func(rows driver.Rows) error {
 		var (
-			isSource                                   uint8
-			cameBefore, didBefore, cameSince, didSince uint64
+			part                                               uint8
+			cameBefore, didBefore, cameSince, didSince, people uint64
 		)
-		if err := rows.Scan(&isSource, &cameBefore, &didBefore, &cameSince, &didSince); err != nil {
+		if err := rows.Scan(&part, &cameBefore, &didBefore, &cameSince, &didSince, &people); err != nil {
 			return err
 		}
 		t := turnout{headcount{float64(cameBefore), float64(didBefore)}, headcount{float64(cameSince), float64(didSince)}}
-		if isSource == 1 {
-			n.sources = append(n.sources, t)
-		} else {
+		switch part {
+		case ofDay:
 			n.days = append(n.days, t)
+		case ofSource:
+			n.sources = append(n.sources, t)
+		default:
+			n.people = float64(people)
 		}
 		return nil
 	})
@@ -267,7 +278,7 @@ func (n night) after(was *ideasv1.Try) *ideasv1.Try {
 	most := c.GetNeededCount() // that an answer takes, as for an idea
 	c.ClearNeededCount()
 	c.ClearExpectedTime()
-	more := n.until.Sub(n.start) >= soonest && moreDoIt(n.days, n.sources, was.GetMoreDoIt())
+	more := n.until.Sub(n.start) >= soonest && moreDoIt(n.days, n.sources, n.people, was.GetMoreDoIt())
 	came := total(n.days)
 	try := ideasv1.Try_builder{Before: came.before.count(), Since: came.since.count(), MoreDoIt: &more, Verdict: &verdict, Comparison: c}.Build()
 

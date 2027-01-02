@@ -27,7 +27,8 @@ func showing(nights int, v ideasv1.Verdict, did float64) night {
 	days, sources := turnouts(daily("Direct", 28, 100, 10), daily("Direct", 7, 100, did))
 	return night{
 		start: pressed, now: at(100+nights, 3, 30), from: at(72, 0, 0), until: at(100+nights, 0, 0), seen: at(100+nights, 0, 0),
-		days: days, sources: sources, says: finding{verdict: v, comparison: ideasv1.Comparison_builder{DidCount: proto.Int64(40)}.Build()},
+		days: days, sources: sources, people: total(days).since.did,
+		says: finding{verdict: v, comparison: ideasv1.Comparison_builder{DidCount: proto.Int64(40)}.Build()},
 	}
 }
 
@@ -209,6 +210,7 @@ func TestWhatATryTakes(t *testing.T) {
 		n := begins(true, half)
 		n.now, n.until, n.seen = at(128, 3, 30), at(127, 0, 0), at(114, 0, 0)
 		n.days, n.sources = turnouts(daily("Direct", 28, 10, 4), daily("Direct", 27, 10, 5))
+		n.people = total(n.days).since.did
 		n.says = finding{
 			verdict: ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE, did: did, enough: enough, views: views, pace: half, tries: 1,
 			comparison: ideasv1.Comparison_builder{DidCount: proto.Int64(int64(did)), NeededCount: proto.Int64(480)}.Build(),
@@ -237,6 +239,7 @@ func TestWhatATryTakes(t *testing.T) {
 	// Nine of ten do it now. The weeks before say nothing any more about how fast they come.
 	works := later(20, false)
 	works.days, works.sources = turnouts(daily("Direct", 28, 10, 4), daily("Direct", 27, 10, 9))
+	works.people = total(works.days).since.did
 	check("once more people do it", works.after(back), 130, in(110, 27*9/26.5))
 }
 
@@ -723,6 +726,36 @@ func TestWhoCameOnTheDayItBegan(t *testing.T) {
 	}
 	if did, of := try.GetComparison().GetDidCount(), try.GetSince().GetDidCount(); did != 4 || of != 4 {
 		t.Errorf("%d and %d did it since, want 4", did, of)
+	}
+}
+
+// Five on the team who look at the new button every day aren't more people, though each day of each is another visit.
+func TestManyVisitsOfAFew(t *testing.T) {
+	events := append(visitors("v", 492, at(126, 2, 0)), visitors("w", 33, at(290, 5, 0))...)
+	comes := func(who string, d int, kind string) {
+		events = append(events, sees(who, at(d, 12, 0), "/"), acts(who, at(d, 12, 1), kind))
+	}
+	for i := range 6 { // before the try
+		comes(fmt.Sprint("b", i), 270+i, "tour_taken")
+	}
+	for d := range 10 {
+		for i := range 5 {
+			comes(fmt.Sprint("t", i), 290+d, "tour_taken")
+		}
+		comes(fmt.Sprint("n", d), 290+d, "quiz_done")
+	}
+	l := newLab(t, events...)
+	team := l.start(t, l.create(t, does("tour_taken"), reaches(does("signup"))), lastNight)
+	ten := l.start(t, l.create(t, does("quiz_done"), reaches(does("order_placed"))), lastNight)
+	for _, c := range []struct {
+		idea *ideasv1.Idea
+		did  int64
+		want bool
+	}{{team, 50, false}, {ten, 10, true}} {
+		try := l.tonight(t, c.idea, lastNight.Add(11*day))
+		if did, more := try.GetSince().GetDidCount(), try.GetMoreDoIt(); did != c.did || more != c.want {
+			t.Errorf("%s: %d visits since with it, and more_do_it = %t, want %d and %t", c.idea.GetEvent().GetKind(), did, more, c.did, c.want)
+		}
 	}
 }
 

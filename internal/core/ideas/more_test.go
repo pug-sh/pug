@@ -49,6 +49,7 @@ func TestWhetherMoreDoIt(t *testing.T) {
 	for _, c := range []struct {
 		name          string
 		before, since []showed
+		people        float64 // who did it since, unless each came once
 		was, want     bool
 	}{
 		{name: "half as many more", before: before, since: daily("Direct", 7, 100, 15), want: true},
@@ -64,6 +65,16 @@ func TestWhetherMoreDoIt(t *testing.T) {
 		{name: "a quarter more, for certain", before: daily("Direct", 28, 10_000, 1000), since: daily("Direct", 28, 10_000, 1250), want: true},
 		{name: "only nine people", before: daily("Direct", 28, 100, 0), since: daily("Direct", 9, 10, 1)},
 		{name: "ten people", before: daily("Direct", 28, 100, 0), since: daily("Direct", 10, 10, 1), want: true},
+		{
+			name: "nine from where they came before, and nine others", before: daily("Direct", 28, 100, 0),
+			since: append(daily("Direct", 9, 10, 1), daily("Email", 9, 5, 1)...),
+		},
+		{
+			name: "ten from where they came before, and ten others", before: daily("Direct", 28, 100, 0),
+			since: append(daily("Direct", 10, 10, 1), daily("Email", 10, 5, 1)...), want: true,
+		},
+		{name: "nine people in many visits", before: before, since: daily("Direct", 7, 100, 15), people: 9},
+		{name: "ten people in many visits", before: before, since: daily("Direct", 7, 100, 15), people: 10, want: true},
 		{
 			name:   "an ad that brings those who do it anyway",
 			before: append(daily("Direct", 28, 90, 9), daily("Paid Search", 28, 10, 5)...),
@@ -90,7 +101,10 @@ func TestWhetherMoreDoIt(t *testing.T) {
 		{name: "or nobody comes from where they came before", before: before, since: daily("Email", 28, 100, 50), was: true},
 	} {
 		days, sources := turnouts(c.before, c.since)
-		if got := moreDoIt(days, sources, c.was); got != c.want {
+		if c.people == 0 {
+			c.people = total(days).since.did
+		}
+		if got := moreDoIt(days, sources, c.people, c.was); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}

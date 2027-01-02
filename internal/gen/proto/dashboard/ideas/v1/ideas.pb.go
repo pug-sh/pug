@@ -4773,7 +4773,7 @@ type Try_builder struct {
 	// Who came since it began.
 	Since *TryCount
 	// More people do it than before: clearly so and by a quarter or more, beside people on the same system and from the same
-	// source. It takes a week at least. Then it stays until no more of them do it than before.
+	// source. It takes a week and ten people at least. Then it stays until no more of them do it than before.
 	MoreDoIt *bool
 	// What a test says of those who came since it began, of them alone. It is worked out anew every night.
 	// VERDICT_NEEDS_MORE_PEOPLE at first.

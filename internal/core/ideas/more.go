@@ -3,7 +3,7 @@ package ideas
 import "math"
 
 const (
-	// fewestDo is how many people have to have done it since.
+	// fewestDo is how many people have to have done it since, and in how many arrivals that had others like them before.
 	fewestDo = 10
 	// aQuarter is how much higher the share has to be than it was. Shares also move by themselves.
 	aQuarter = 0.25
@@ -29,12 +29,13 @@ func total(of []turnout) turnout {
 }
 
 // moreDoIt reports whether clearly more of those who came since a try began do it than of those who came before, by the days and
-// by the systems and sources they came on. was is what it said the last time: a yes stays until no more of them do it than before.
+// by the systems and sources they came on. people is how many did it since: one person can do it in many visits. was is what it said
+// the last time: a yes stays until no more of them do it than before.
 //
 // An ad can bring people who do it anyway, so it sets those who came since beside people on the same system and from the same
 // source. And a share goes up and down from day to day by more than chance, so it takes as much more as the days lie further
 // apart than chance puts them.
-func moreDoIt(days, sources []turnout, was bool) bool {
+func moreDoIt(days, sources []turnout, people float64, was bool) bool {
 	var alike headcount // who came since, and like whom some came before. Only they count
 	var expected, variance float64
 	for _, s := range sources {
@@ -55,7 +56,7 @@ func moreDoIt(days, sources []turnout, was bool) bool {
 		before, since = append(before, d.before), append(since, d.since)
 	}
 	variance *= max(unevenness(before), unevenness(since))
-	return alike.did >= fewestDo && alike.came >= total(days).since.came/2 && alike.did >= (1+aQuarter)*expected &&
+	return people >= fewestDo && alike.did >= fewestDo && alike.came >= total(days).since.came/2 && alike.did >= (1+aQuarter)*expected &&
 		alike.did-expected > wider*width(1)*math.Sqrt(variance)
 }
 
