@@ -31,7 +31,7 @@ const (
 	mostLookedAt = 200
 	// mostIDs is how many ids somebody has at most. Who has more is an account that many people use.
 	mostIDs = 100
-	// mostOfADay is how many events of somebody's day are read.
+	// mostOfADay is how many events of somebody's day are read: the last ones before they reached an event, or else the first.
 	mostOfADay = 2000
 	// recentArrivals is how many arrivals the others of an event are picked from, and recently how old those are at most.
 	recentArrivals = 200_000
@@ -137,7 +137,7 @@ func (j *Journeys) lookUp(ctx context.Context, projectID string, some []*person)
 type person struct {
 	stay
 	id         string // their profile's, or else the one that their events have
-	came       int64  // 0 while it isn't known
+	came       int64  // that day for the first time, or 0 while it isn't known
 	reached    int64  // 0 when the outcome is coming back
 	returns    int    // the days on which they came again
 	secondWeek bool   // one of these was in their second week
@@ -154,10 +154,10 @@ type stay struct {
 // offline, and would change a list that somebody is paging through.
 func storedBefore(then time.Time) chq.Condition { return chq.Lt("e.insert_time", then) }
 
-// journeys are those who got to an outcome before now, which is by the project's clock, with what they did before. First
-// come those who tell most: who came back in the second week before who came back at another time, and then who came or did
-// the event last. Not first who did it most, which in a small project is the team itself. Those with nothing to tell are at
-// the end.
+// journeys are those who got to an outcome before now, which is by the project's clock, each with one visit: the one on which
+// they did the event, until then, or the first of whoever came back. First come those who tell most: who came back in the
+// second week before who came back at another time, and then who came or did the event last. Not first who did it most, which
+// in a small project is the team itself. Those with nothing to tell are at the end.
 func (s *Service) journeys(ctx context.Context, projectID string, outcome *ideasv1.Outcome, now time.Time) ([]*person, error) {
 	find := s.whoCameBack
 	if outcome.HasSameDayEvent() {
@@ -170,16 +170,19 @@ func (s *Service) journeys(ctx context.Context, projectID string, outcome *ideas
 		return nil, err
 	}
 	people = people[:min(len(people), mostShown)]
-	var days []way
+	var ways [][]moment
 	var h habits
 	g, together := errgroup.WithContext(ctx)
-	g.Go(func() (err error) { days, err = s.ways(together, projectID, people, now); return err })
+	g.Go(func() (err error) {
+		ways, err = s.ways(together, projectID, people, outcome.HasSameDayEvent(), now)
+		return err
+	})
 	g.Go(func() (err error) { h, err = s.habits(together, projectID, others, now); return err })
 	if err := g.Wait(); err != nil {
 		return nil, err
 	}
 	for i, p := range people {
-		p.journey = days[i].journey(p, h)
+		p.journey = p.tells(ways[i], h)
 	}
 	first(people, func(p *person) bool { return len(p.journey.GetSteps()) > 0 })
 	return people, nil
@@ -437,8 +440,9 @@ func during(projectID string, stays []stay, now time.Time) *chq.Query {
 		)
 }
 
-// things is during with what each event was, as a thing. It has only arrivals and what says what somebody did.
-func things(projectID string, stays []stay, now time.Time) *chq.Query {
+// things is during with what each event was, as a thing. It has only arrivals, what says what somebody did, and what meets one
+// of also.
+func things(projectID string, stays []stay, now time.Time, also ...chq.Condition) *chq.Query {
 	property := func(name string) string { return chq.PropertyExprAliased(name, "e") }
 	text, screen, byItself := property("text"), property("screenName"), goals.ComesByItself("e.kind")
 	return during(projectID, stays, now).
@@ -450,13 +454,13 @@ func things(projectID string, stays []stay, now time.Time) *chq.Query {
 		SelectExpr("multiIf(kind = 'page_view', replaceRegexpOne(e.pathname, '([^/])/$', '\\\\1'), "+
 			"kind = 'click', if(lengthUTF8("+text+") <= ? AND NOT match(concat("+property("id")+", ' ', "+property("class")+"), ?), "+text+", ''), "+
 			"kind != 'screen_view', '', "+screen+" != '', "+screen+", "+property("screen_name")+") AS value", goals.MaxActionRunes, cookieBanner).
-		Where(chq.Or(
+		Where(chq.Or(append(also,
 			chq.In("e.kind", arrivalKinds),
 			chq.And(
 				chq.RawCond("NOT has(?, e.kind)", slices.Concat(goals.NotSuggested, silent)),
 				chq.RawCond("NOT "+byItself.SQL(), byItself.Args()...),
 			),
-		))
+		)...))
 }
 
 // habits is what people did during these stays.
@@ -485,68 +489,78 @@ func (s *Service) habits(ctx context.Context, projectID string, others []stay, n
 	return h, err
 }
 
-// way is how somebody came, and what they did from then on.
-type way struct {
-	session, channel, referrer, source, campaign string // of the event that they came with
-
-	landing thing
-	day     []moment
-}
-
-// ways reads what each of some people did during their stay, which begins as they come.
-func (s *Service) ways(ctx context.Context, projectID string, people []*person, now time.Time) ([]way, error) {
-	query := things(projectID, stays(people), now).
+// ways is what each of some people did on one visit during their stay: on the last one, which is the one on which they reached
+// an event, or else on the first.
+func (s *Service) ways(ctx context.Context, projectID string, people []*person, last bool, now time.Time) ([][]moment, error) {
+	reached := make([]int64, len(people))
+	for i, p := range people {
+		reached[i] = p.reached
+	}
+	order := []string{"at", "if(has(['" + strings.Join(arrivalKinds, "', '") + "'], kind), 0, 1)", "event"}
+	for i := range order {
+		if last {
+			order[i] += " DESC"
+		}
+	}
+	// What they reached is read whatever it is, since it says which visit that was.
+	query := things(projectID, stays(people), now, chq.RawCond("at = arrayElement(?, who)", reached)).
 		Select(
 			"if(kind = 'search', "+chq.PropertyExprAliased("query", "e")+", '') AS term",
 			"if(empty(e.session_id), '', toString(e.session_id))", "e.channel", "e.referrer_domain", "e.utm_source", "e.utm_campaign").
-		OrderBy("who", "at", "if(has(['"+strings.Join(arrivalKinds, "', '")+"'], kind), 0, 1)", "event").
+		OrderBy(append([]string{"who"}, order...)...).
 		LimitBy(mostOfADay, "who")
 	type row struct {
 		who, event uint32
 		at         int64
 	}
 	var before row
-	all := make([]way, len(people))
+	all := make([][]moment, len(people))
 	err := s.each(ctx, "what some people did", projectID, query, func(rows driver.Rows) error {
 		var (
-			r    row
-			m    moment
-			with way
+			r row
+			m moment
 		)
 		if err := rows.Scan(&r.who, &r.at, &r.event, &m.kind, &m.property, &m.value, &m.term,
-			&with.session, &with.channel, &with.referrer, &with.source, &with.campaign); err != nil {
+			&m.session, &m.channel, &m.referrer, &m.source, &m.campaign); err != nil {
 			return err
 		}
 		if r == before {
 			return nil // a copy, which stands right beside it
 		}
 		before, m.at = r, r.at
-		w := &all[r.who-1]
-		if w.day == nil {
-			*w = with
-		}
-		if w.landing.kind == "" && slices.Contains(landingKinds, m.kind) {
-			w.landing = m.thing
-		}
-		w.day = append(w.day, m)
+		all[r.who-1] = append(all[r.who-1], m)
 		return nil
 	})
+	for i, day := range all {
+		if last {
+			slices.Reverse(day)
+		}
+		all[i] = visit(day, last)
+	}
 	return all, err
 }
 
-// journey is w as p's, without their profile.
-func (w way) journey(p *person, others habits) *ideasv1.Journey {
+// tells is p's journey, by what they did on a visit. It doesn't say who they are.
+func (p *person) tells(visit []moment, others habits) *ideasv1.Journey {
+	came := moment{at: p.came}
+	if len(visit) > 0 { // or they have been deleted since they were found
+		came = visit[0]
+	}
+	var landing thing
+	if i := slices.IndexFunc(visit, func(m moment) bool { return slices.Contains(landingKinds, m.kind) }); i >= 0 {
+		landing = visit[i].thing
+	}
 	// A URL can hold any bytes, and an answer with others than characters couldn't be sent.
 	text := func(s string) *string { return proto.String(strings.ToValidUTF8(s, "\uFFFD")) }
 	arrival := ideasv1.Arrival_builder{
-		Channel: text(w.channel), ReferrerDomain: text(w.referrer), UtmSource: text(w.source), UtmCampaign: text(w.campaign),
+		Channel: text(came.channel), ReferrerDomain: text(came.referrer), UtmSource: text(came.source), UtmCampaign: text(came.campaign),
 	}
-	if readable(w.landing.value) {
-		arrival.Landing = goals.EventFor(w.landing.kind, w.landing.property, w.landing.value)
+	if readable(landing.value) {
+		arrival.Landing = goals.EventFor(landing.kind, landing.property, landing.value)
 	}
 	journey := ideasv1.Journey_builder{
-		SessionId: &w.session, StartTime: timestamppb.New(time.UnixMilli(p.came)), Arrival: arrival.Build(),
-		Steps: tell(w.day, w.landing, p.reached, others),
+		SessionId: &came.session, StartTime: timestamppb.New(time.UnixMilli(came.at)), Arrival: arrival.Build(),
+		Steps: tell(visit, landing, p.reached, others),
 	}
 	if p.reached != 0 {
 		journey.OutcomeTime = timestamppb.New(time.UnixMilli(p.reached))

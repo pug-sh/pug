@@ -53,6 +53,43 @@ func told(steps []*ideasv1.Step) []string {
 	return out
 }
 
+func TestVisit(t *testing.T) {
+	// Each letter is an event of the visit with that name, in the order in which they came, and a dot one that a server sent.
+	for _, c := range []struct{ day, reached, cameBack string }{
+		{"", "", ""},
+		{"aa", "aa", "aa"},
+		{"aab", "b", "aa"},
+		{"abab", "bb", "aa"},
+		{"aba", "aa", "aa"},
+		{"abc", "c", "a"},
+		{"a.b.", "b.", "a"},
+		{".a.b", "b", ".a.b"},
+		{"a.a.b", "b", "a.a"},
+		{"a..", "a..", "a"},
+		{".a", "a", ".a"},
+		{"..", "..", ".."},
+	} {
+		for last, want := range map[bool]string{true: c.reached, false: c.cameBack} {
+			var day []moment
+			for i, name := range strings.Split(c.day, "") {
+				day = append(day, moment{at: int64(i), origin: origin{session: strings.Trim(name, ".")}})
+			}
+			var got strings.Builder
+			before := int64(-1)
+			for _, m := range visit(day, last) {
+				got.WriteString(cmp.Or(m.session, "."))
+				if m.at <= before {
+					t.Errorf("%s: not in order any more", c.day)
+				}
+				before = m.at
+			}
+			if got.String() != want {
+				t.Errorf("of %q the visit is %q, want %q, where the last one is asked for: %t", c.day, got.String(), want, last)
+			}
+		}
+	}
+}
+
 func TestTell(t *testing.T) {
 	landing := named("page_view", "/guide")
 	// Of 100 people so many did each.

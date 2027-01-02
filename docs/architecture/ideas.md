@@ -261,21 +261,26 @@ for it, and the app says so.
 
 Most projects have too few people for any answer. Until they have enough, `ListJourneys` shows a few who
 got to an outcome, each with what they did before, and that is where somebody gets an idea of their own.
-It stores nothing (`journeys.go`, and `journey.go` for what is told of a day).
+It stores nothing (`journeys.go`, and `journey.go` for what is told of a visit).
 
 **Who is shown.** It looks at the last 90 days.
 
-- **Coming back:** new people who came again 24 hours later or after that, with their first 24 hours.
-  Those who did so in the second week are first, and then whoever came last.
+- **Coming back:** new people who came again 24 hours later or after that, with their first visit. Those
+  who did so in the second week are first, and then whoever came last.
 - **An event on the same day:** people who did it for the first time ever, on a day on which they had
-  come, with that day until then. Whoever did it last is first.
+  come, with the visit on which they did it, until then. Whoever did it last is first.
 
 It never begins with whoever came back most often. In a small project that is the team itself, and it was
 also there first, so it comes at the end. Who reached an event, and when, is the same as in a test
 (`addReached`). Unlike in a test, people of a project's first 28 days and of the last 14 are there too, since
 nothing is compared.
 
-**What is told** is at most four things, in the order in which they first did them, each with how many
+**Only one visit is told** (`visit`). Somebody can come several times that day, and the app links to the
+visit, so whoever follows the link finds there what the list says. What a server sent knows no session, and
+belongs to the visit in the middle of which it came. Where a server sends the page views too, it isn't known
+which visit it was. Then it is all of their first 24 hours, or that day until then, and there is no session.
+
+**What is told of it** is at most four things, in the order in which they first did them, each with how many
 times. Left out is:
 
 - Where they landed. It is in `arrival`, with the channel, the referrer and the campaign.
@@ -315,7 +320,8 @@ Each call reads the events again, since a first day can still be going on. An ev
 coming back four, or five with visits. Then each person on the page is looked up. People are found first and
 their ids put into the next query, which then reads only what is theirs. ClickHouse takes no query of more
 than 256 KiB, so somebody with more than 100 ids is left out, and where all of them have many, fewer than
-200 are looked at. At most 2,000 events of a day are read.
+200 are looked at. At most 2,000 events of a day are read: the last ones before they reached an event, or
+else the first.
 
 ## What pug tries by itself
 

@@ -89,6 +89,12 @@ func showScenes(t *testing.T, outcome *ideasv1.Outcome, now time.Time, scenes []
 	}
 }
 
+// elsewhere is the event as one of another visit at the same time.
+func elsewhere(e testutil.Event) testutil.Event {
+	e.SessionID = uuid.NewSHA1(uuid.Nil, []byte(e.SessionID)).String()
+	return e
+}
+
 // says is an event with a property of the project's own, or one that an SDK sends as such.
 func says(e testutil.Event, property, value string) testutil.Event {
 	e.Custom = map[string]string{property: value}
@@ -176,12 +182,27 @@ func TestFirstDays(t *testing.T) {
 	}
 	showScenes(t, comesBack(), at(30, 12, 0), []scene{
 		{
-			name: "what they did within 24 hours",
+			name: "only what they did on that visit",
 			did: []testutil.Event{
-				sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 5), "product_viewed"), acts("ada", at(11, 8, 59), "add_to_cart"),
-				acts("ada", at(11, 9, 0), "purchase"), back,
+				sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 5), "product_viewed"), sees("ada", at(10, 12, 0), "/"),
+				acts("ada", at(10, 12, 5), "add_to_cart"), back,
 			},
-			want: []string{"10 09:00, back on 1, product_viewed, add_to_cart"},
+			want: []string{"10 09:00, back on 1, product_viewed"},
+		},
+		{
+			name: "what a server sent during that visit",
+			did: []testutil.Event{
+				sees("ada", at(10, 9, 0), "/"), unseen(acts("ada", at(10, 9, 5), "coupon_applied")), acts("ada", at(10, 9, 10), "product_viewed"),
+				unseen(acts("ada", at(10, 9, 15), "account_imported")), back,
+			},
+			want: []string{"10 09:00, back on 1, coupon_applied, product_viewed"},
+		},
+		{
+			name: "within 24 hours where a server sends the pages",
+			did: []testutil.Event{
+				unseen(sees("ada", at(10, 9, 0), "/")), unseen(acts("ada", at(11, 8, 59), "add_to_cart")), unseen(acts("ada", at(11, 9, 0), "purchase")), back,
+			},
+			want: []string{"10 09:00, back on 1, add_to_cart"},
 		},
 		{
 			name: "nothing from before they came",
@@ -291,6 +312,46 @@ func TestWhoReachedAnEvent(t *testing.T) {
 			want: []string{"10 09:00, after 10m0s, search"},
 		},
 		{
+			name: "on a later visit that day",
+			did: []testutil.Event{
+				sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 5), "product_viewed"), sees("ada", at(10, 13, 0), "/"),
+				acts("ada", at(10, 13, 5), "search"), acts("ada", at(10, 13, 10), "signup"),
+			},
+			want: []string{"10 13:00, after 10m0s, search"},
+		},
+		{
+			name: "while they were on another visit too, as with two devices",
+			did: []testutil.Event{
+				sees("ada", at(10, 9, 0), "/"), elsewhere(sees("ada", at(10, 9, 1), "/")), acts("ada", at(10, 9, 5), "product_viewed"),
+				elsewhere(acts("ada", at(10, 9, 6), "search")), elsewhere(acts("ada", at(10, 9, 10), "signup")), acts("ada", at(10, 9, 11), "add_to_cart"),
+			},
+			want: []string{"10 09:01, after 9m0s, search"},
+		},
+		{
+			name: "as a server said during a visit",
+			did: []testutil.Event{
+				sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 5), "product_viewed"), sees("ada", at(10, 13, 0), "/"),
+				unseen(acts("ada", at(10, 13, 5), "coupon_applied")), acts("ada", at(10, 13, 6), "search"), unseen(acts("ada", at(10, 13, 10), "signup")),
+			},
+			want: []string{"10 13:00, after 10m0s, coupon_applied, search"},
+		},
+		{
+			name: "after more that day than is read",
+			did: slices.Concat(
+				[]testutil.Event{sees("ada", at(10, 9, 0), "/")},
+				slices.Repeat([]testutil.Event{acts("ada", at(10, 9, 5), "product_viewed")}, mostOfADay),
+				[]testutil.Event{sees("ada", at(10, 13, 0), "/"), acts("ada", at(10, 13, 5), "search"), acts("ada", at(10, 13, 10), "signup")},
+			),
+			want: []string{"10 13:00, after 10m0s, search"},
+		},
+		{
+			name: "where a server sends the pages",
+			did: []testutil.Event{
+				unseen(sees("ada", at(10, 9, 0), "/")), unseen(acts("ada", at(10, 12, 0), "product_viewed")), unseen(acts("ada", at(10, 13, 0), "signup")),
+			},
+			want: []string{"10 09:00, after 4h0m0s, product_viewed"},
+		},
+		{
 			name: "only the first time",
 			did: []testutil.Event{
 				sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 10), "signup"), sees("ada", at(12, 9, 0), "/"), acts("ada", at(12, 9, 20), "signup"),
@@ -386,6 +447,17 @@ func TestWhoPaid(t *testing.T) {
 }
 
 // Days are the project's: in India one begins at 18:30 UTC.
+func TestWhoPlayedAVideo(t *testing.T) {
+	// Playing one is never told of anybody, but it still says which visit that was.
+	showScenes(t, reaches(does("video_play")), at(30, 12, 0), []scene{{
+		name: "as the first thing on a later visit",
+		did: []testutil.Event{
+			sees("ada", at(10, 9, 0), "/"), acts("ada", at(10, 9, 5), "product_viewed"), acts("ada", at(10, 13, 0), "video_play"),
+		},
+		want: []string{"10 13:00, after 0s"},
+	}})
+}
+
 func TestJourneysByTheProjectsClock(t *testing.T) {
 	t.Run("coming back", func(t *testing.T) {
 		showScenes(t, comesBack(), inIndia(30, 12, 0), []scene{{
@@ -402,8 +474,8 @@ func TestJourneysByTheProjectsClock(t *testing.T) {
 			},
 			{
 				name: "on one day in India, and on two in UTC",
-				did:  []testutil.Event{sees("ada", inIndia(10, 5, 0), "/"), acts("ada", inIndia(10, 6, 0), "signup")},
-				want: []string{"9 23:30, after 1h0m0s"},
+				did:  []testutil.Event{sees("ada", inIndia(10, 5, 0), "/"), acts("ada", inIndia(10, 5, 50), "signup")},
+				want: []string{"9 23:30, after 50m0s"},
 			},
 		})
 	})
@@ -418,8 +490,7 @@ func TestHowTheyCame(t *testing.T) {
 		return says(acts(who, at(10, 9, 1), "screen_view"), "screenName", name)
 	}
 	page := from(sees("page", at(10, 9, 0), "/pricing/"), "Email", "mail.example.com", "newsletter", "spring")
-	sent := sees("sent by a server", at(10, 9, 0), "/")
-	sent.SessionID = uuid.Nil.String()
+	again := from(sees("again", at(10, 15, 0), "/docs"), "Organic Search", "search.example.com", "", "")
 	id := project(t, ch, []testutil.Event{
 		page, from(sees("page", at(10, 9, 5), "/docs"), "Direct", "", "", ""),
 		acts("screen", at(10, 9, 0), "app_open"), screen("screen", "Home"),
@@ -432,14 +503,13 @@ func TestHowTheyCame(t *testing.T) {
 		acts("page", at(10, 9, 10), "signup"), acts("screen", at(10, 9, 10), "signup"), acts("nothing", at(10, 9, 10), "signup"),
 		acts("first the app", at(10, 9, 10), "signup"), acts("a link to the app", at(10, 9, 10), "signup"),
 		acts("nameless", at(10, 9, 10), "signup"), acts("address", at(10, 9, 10), "signup"), acts("garbled", at(10, 9, 10), "signup"),
-		sent, acts("sent by a server", at(10, 9, 10), "signup"),
+		from(sees("again", at(10, 9, 0), "/pricing"), "Email", "", "newsletter", "spring"), again, acts("again", at(10, 15, 10), "signup"),
+		unseen(sees("sent by a server", at(10, 9, 0), "/")), unseen(acts("sent by a server", at(10, 9, 10), "signup")),
 	})
-	// A server's events of the very moment they came, which know no session.
+	// A server's events of the very moment they came.
 	var atOnce []testutil.Event
 	for range 12 {
-		e := acts("page", at(10, 9, 0), "greeted")
-		e.SessionID = uuid.Nil.String()
-		atOnce = append(atOnce, e)
+		atOnce = append(atOnce, unseen(acts("page", at(10, 9, 0), "greeted")))
 	}
 	insert(t, ch, id, atOnce)
 	got := map[string]*ideasv1.Journey{}
@@ -467,6 +537,7 @@ func TestHowTheyCame(t *testing.T) {
 		"nameless":          arrival("", "", "", "", nil),
 		"address":           arrival("", "", "", "", nil),
 		"garbled":           arrival("Paid Search", "", "caf\ufffd", "caf\ufffd", pages("/")),
+		"again":             arrival("Organic Search", "search.example.com", "", "", pages("/docs", "/docs/")),
 	} {
 		if !proto.Equal(got[name].GetArrival(), want) {
 			t.Errorf("%s came by %v, want %v", name, got[name].GetArrival(), want)
@@ -476,11 +547,10 @@ func TestHowTheyCame(t *testing.T) {
 		}
 	}
 
-	if s := got["page"].GetSessionId(); s != page.SessionID {
-		t.Errorf("the session is %s, want the one they came with, %s", s, page.SessionID)
-	}
-	if s := got["sent by a server"].GetSessionId(); s != "" {
-		t.Errorf("without a session it is %s, want none", s)
+	for name, want := range map[string]string{"page": page.SessionID, "again": again.SessionID, "sent by a server": ""} {
+		if s := got[name].GetSessionId(); s != want {
+			t.Errorf("%s: the session is %q, want that of the visit on which they signed up, %q", name, s, want)
+		}
 	}
 	if got["page"].GetProfile().GetActivity() == nil {
 		t.Errorf("a visitor is %v, want who they are with what Profiles sums up", got["page"])

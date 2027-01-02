@@ -59,11 +59,22 @@ func inIndia(d, h, m int) time.Time { return time.Date(2026, 3, d, h, m, 0, 0, i
 
 var india = time.FixedZone("Asia/Kolkata", 5*60*60+30*60)
 
-// acts is an event of kind that who did at t.
+// acts is an event of kind that who did at t, on that hour's visit.
 func acts(who string, t time.Time, kind string) testutil.Event {
 	return testutil.Event{
-		EventID: uuid.NewString(), DistinctID: who, Kind: kind, SessionID: uuid.NewString(), Auto: map[string]string{}, OccurTime: t,
+		EventID: uuid.NewString(), DistinctID: who, Kind: kind, SessionID: visitAt(t), Auto: map[string]string{}, OccurTime: t,
 	}
+}
+
+// visitAt is the session that everybody is on at t, by the clock that t has. Each hour has one of its own.
+func visitAt(t time.Time) string {
+	return uuid.NewSHA1(uuid.Nil, []byte(t.Format("2006-01-02 15"))).String()
+}
+
+// unseen is the event as a server sends it, which knows no session.
+func unseen(e testutil.Event) testutil.Event {
+	e.SessionID = uuid.Nil.String()
+	return e
 }
 
 func sees(who string, t time.Time, path string) testutil.Event {
