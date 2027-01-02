@@ -1,6 +1,7 @@
 package selfanalytics
 
 import (
+	"bufio"
 	"context"
 	"net"
 	"slices"
@@ -167,46 +168,92 @@ func TestAssistantSessions(t *testing.T) {
 	}
 }
 
-// A Redis that doesn't answer takes no event along. Nobody knows then which session goes on, so an assistant has one a day for
-// each person.
-func TestSenderWithoutRedis(t *testing.T) {
-	f := newFixture(t)
-	ada := f.newCustomer("ada@example.com", day(1))
-	hangs, err := net.Listen("tcp", "127.0.0.1:0") // whoever connects waits for an answer in vain
+// slowRedis is a Redis that says to every command that it failed. That takes it so long, once somebody is connected.
+func slowRedis(t *testing.T, late time.Duration) *redis.Client {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := redis.NewClient(&redis.Options{Addr: hangs.Addr().String(), ReadTimeout: 2 * timeout})
-	t.Cleanup(func() { _, _ = client.Close(), hangs.Close() })
-	s := NewSender(t.Context(), Config{ProjectID: f.project}, f.js, f.pg, client)
-	const calls = 20 // that would be dropped if one waited as long as the client does, or each of them for a second
-	for i := range calls {
-		s.waiting <- call{
-			about: subject{customerID: ada}, kind: "mcp_tool_called", at: day(5).Add(time.Duration(i) * time.Hour),
-			properties: props{"clientName": text([]string{"ChatGPT", "Cursor"}[i%2])},
+	var connected atomic.Bool
+	serve := func(conn net.Conn) {
+		defer conn.Close()
+		for lines := bufio.NewScanner(conn); lines.Scan(); {
+			if !strings.HasPrefix(lines.Text(), "*") { // as each command begins
+				continue
+			}
+			if connected.Load() {
+				select {
+				case <-time.After(late):
+				case <-t.Context().Done():
+					return
+				}
+			}
+			if _, err := conn.Write([]byte("-ERR it failed\r\n")); err != nil {
+				return
+			}
 		}
 	}
-	s.waiting <- call{
-		about: subject{customerID: ada}, kind: "mcp_tools_listed", at: day(5).Add(calls * time.Hour), // after all of them
-		properties: props{"clientName": text("ChatGPT")},
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go serve(conn)
+		}
+	}()
+	client := redis.NewClient(&redis.Options{Addr: listener.Addr().String(), ReadTimeout: 2 * timeout})
+	t.Cleanup(func() { _, _ = client.Close(), listener.Close() })
+	if err := client.Ping(t.Context()).Err(); err == nil || !strings.Contains(err.Error(), "it failed") {
+		t.Fatalf("connecting: %v", err)
 	}
-	s.Close(t.Context())
+	connected.Store(true)
+	return client
+}
 
-	events := f.queued()
-	if len(events) != calls+1 {
-		t.Fatalf("%d events were sent, want all %d", len(events), calls+1)
-	}
-	if last := events[calls]; last.GetSessionId() != last.GetEventId() {
-		t.Errorf("a list of the tools is in the session %s, want its own", last.GetSessionId())
-	}
-	first, second := events[0].GetSessionId(), events[1].GetSessionId()
-	if first == second || first == sessionID(ada, day(5)) || second == sessionID(ada, day(5)) {
-		t.Errorf("the assistants are in the sessions %s and %s, want one for each", first, second)
-	}
-	for i, e := range events[:calls] {
-		if want := []string{first, second}[i%2]; e.GetSessionId() != want {
-			t.Errorf("call %d is in the session %s, want %s", i, e.GetSessionId(), want)
-		}
+// A Redis that doesn't answer, or only after a while, takes no event along, and it holds up a batch for a second at most. Nobody
+// knows then which session goes on, so an assistant has one a day for each person.
+func TestSenderWithoutRedis(t *testing.T) {
+	for name, late := range map[string]time.Duration{"it never answers": time.Hour, "each answer comes just in time": redisTimeout * 9 / 10} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			ada := f.newCustomer("ada@example.com", day(1))
+			s := NewSender(t.Context(), Config{ProjectID: f.project}, f.js, f.pg, slowRedis(t, late))
+			const calls = 20 // that would be dropped if one waited as long as the client does, or each of them for redisTimeout
+			for i := range calls {
+				s.waiting <- call{
+					about: subject{customerID: ada}, kind: "mcp_tool_called", at: day(5).Add(time.Duration(i) * time.Hour),
+					properties: props{"clientName": text([]string{"ChatGPT", "Cursor"}[i%2])},
+				}
+			}
+			s.waiting <- call{
+				about: subject{customerID: ada}, kind: "mcp_tools_listed", at: day(5).Add(calls * time.Hour), // after all of them
+				properties: props{"clientName": text("ChatGPT")},
+			}
+			start := time.Now()
+			s.Close(t.Context())
+			if took := time.Since(start); took > 1500*time.Millisecond { // which leaves some time for Postgres and the queue
+				t.Errorf("the batch took %s, want about a second at most", took)
+			}
+
+			events := f.queued()
+			if len(events) != calls+1 {
+				t.Fatalf("%d events were sent, want all %d", len(events), calls+1)
+			}
+			if last := events[calls]; last.GetSessionId() != last.GetEventId() {
+				t.Errorf("a list of the tools is in the session %s, want its own", last.GetSessionId())
+			}
+			first, second := events[0].GetSessionId(), events[1].GetSessionId()
+			if first == second || first == sessionID(ada, day(5)) || second == sessionID(ada, day(5)) {
+				t.Errorf("the assistants are in the sessions %s and %s, want one for each", first, second)
+			}
+			for i, e := range events[:calls] {
+				if want := []string{first, second}[i%2]; e.GetSessionId() != want {
+					t.Errorf("call %d is in the session %s, want %s", i, e.GetSessionId(), want)
+				}
+			}
+		})
 	}
 }
 

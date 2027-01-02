@@ -29,8 +29,10 @@ const batchSize = 100
 // timeout is the most that sending a batch may take, and that Close waits.
 const timeout = 5 * time.Second
 
-// redisTimeout is the most of it that a batch may wait for Redis.
-const redisTimeout = time.Second
+// redisTimeout is the most that the look-ups of a batch in Redis may take together, and that one answer may. The last look-up can
+// begin just before the time is over, so a batch waits for twice as long at most. Only a new connection to a slow Redis can take
+// longer: it begins with several answers, which don't go by the time of the batch.
+const redisTimeout = time.Second / 2
 
 var droppedCounter metric.Int64Counter
 
