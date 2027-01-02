@@ -655,27 +655,60 @@ func TestReadVisitsOnOddDays(t *testing.T) {
 	}
 }
 
-// Only so many steps of a day are read. Neither copies of them nor what came while somebody was away take the others' places.
+// Only so many steps of a day are read, and as many of the things that came while somebody was away. Copies of them take nobody's
+// place, and what came takes none of the steps', or an idea about a push would change what another one says.
 func TestReadALongDay(t *testing.T) {
 	ch := newClickHouse(t)
 	var events []testutil.Event
-	for who, others := range map[string]int{"ada": mostSteps - 2, "bo": mostSteps - 1} {
-		events = append(events, sees(who, at(10, 9, 0), "/"))
-		for i := range others { // two at a time, which aren't copies of each other
-			events = append(events, acts(who, at(10, 9, 1).Add(time.Duration(i/2)*time.Second), "scrolled"))
+	many := func(n int, e func(when time.Time) testutil.Event) {
+		for i := range n { // two at a time, which aren't copies of each other
+			events = append(events, e(at(10, 9, 1).Add(time.Duration(i/2)*time.Second)))
 		}
-		events = append(events, acts(who, at(10, 10, 0), "search"))
 	}
-	events = append(events, whileAway(acts("ada", at(10, 9, 30), "report_mailed")))
+	scrolls := func(who string) func(time.Time) testutil.Event {
+		return func(when time.Time) testutil.Event { return acts(who, when, "scrolled") }
+	}
+	gets := func(who, about string) func(time.Time) testutil.Event {
+		return func(when time.Time) testutil.Event {
+			return with(acts(who, when, "notification_received"), "about", about)
+		}
+	}
+	for _, who := range []string{"ada", "bo", "cy", "dee", "eve"} {
+		events = append(events, sees(who, at(10, 9, 0), "/"), acts(who, at(10, 10, 0), "search"))
+	}
+	many(mostSteps-2, scrolls("ada"))
+	many(mostSteps-1, scrolls("bo"))
+	many(mostSteps-2, scrolls("cy"))
+	many(mostSteps, gets("cy", "a sale"))
+	many(mostSteps-1, gets("dee", "a sale"))
+	many(mostSteps, gets("eve", "a sale"))
+	for _, who := range []string{"dee", "eve"} {
+		events = append(events, gets(who, "an answer")(at(10, 9, 30)))
+	}
+	events = append(events, whileAway(acts("dee", at(10, 9, 20), "report_mailed"))) // no idea is about it, so it takes no place
 	id := project(t, ch, events)
 	for range 2 {
 		insert(t, ch, id, events)
 	}
-	c, _ := reads(insights.NewExecutor(ch)).see(t, id, about(does("signup"), does("search")), window{at(5, 0, 0), at(20, 0, 0)})
-	got := inWords(c, "search")
+	ideas := about(does("signup"), does("search"), does("notification_received", is("about", "an answer")))
+	c, _ := reads(insights.NewExecutor(ch)).see(t, id, ideas, window{at(5, 0, 0), at(20, 0, 0)})
+	got := inWords(c, "search", "answer")
 	slices.Sort(got)
-	if want := []string{"10 09:00", "10 09:00 search"}; !slices.Equal(got, want) {
-		t.Errorf("visits = %q, want %q: one searches as the last step that is read, the other a step later", got, want)
+	want := []string{
+		"10 09:00",               // bo searches a step later than the last that counts
+		"10 09:00 search",        // ada as the last one
+		"10 09:00 search",        // cy as well, whatever they got
+		"10 09:00 search",        // eve got the answer after as many other pushes as are read
+		"10 09:00 search answer", // dee got it as the last of those
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("visits = %q, want %q", got, want)
+	}
+	// bo was there for an hour after the last step that counts, and not for the rest of the day.
+	if want := (time.Hour - time.Minute - (mostSteps-2)/2*time.Second).Milliseconds(); !slices.ContainsFunc(c.arrivals, func(a arrival) bool {
+		return len(a.deeds) == 0 && int64(a.path[len(a.path)-1].waited) == want
+	}) {
+		t.Errorf("nobody waited for %d ms after the last step that counts", want)
 	}
 }
 

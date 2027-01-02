@@ -169,9 +169,10 @@ A test looks at the last 90 days. Only an idea that still needs more people gets
 four times as long to read. Whatever is older never counts.
 
 One query counts everybody, so `arrival_count` and `reached_count` are exact. A second one reads what
-a sample of them did, at most 300 steps each. An event that is stored twice is one step. Who is in the
-sample goes by a hash of the person and the day, so it is the same people every night. It has three
-parts:
+a sample of them did, at most 300 steps each. What came while they were away has a limit of its own,
+300 as well, so an idea about a push changes nothing for the others. An event that is stored twice is
+one step. Who is in the sample goes by a hash of the person and the day, so it is the same people every
+night. It has three parts:
 
 - Of those who did it, up to about 1,900 who reached the outcome and as many who didn't.
 - Ten times as many of everybody. Only those who had been as active are any use, and they are few when
