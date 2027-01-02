@@ -107,7 +107,6 @@ type crew struct {
 // readThings reads what all crews do at once, since a query takes as long for one. Each does things that no other does.
 func readThings(t *testing.T, crews []crew, outcome []stored, w window) []candidate {
 	t.Helper()
-	ch := newClickHouse(t)
 	var events []testutil.Event
 	var want []string
 	for _, c := range crews {
@@ -116,18 +115,14 @@ func readThings(t *testing.T, crews []crew, outcome []stored, w window) []candid
 		}
 		want = append(want, c.want...)
 	}
-	id := project(t, ch, events)
-	q, err := ask(id, outcome, w)
-	if err != nil {
-		t.Fatal(err)
-	}
-	found, err := reads(insights.NewExecutor(ch)).candidates(t.Context(), q)
-	if err != nil {
-		t.Fatal(err)
-	}
+	found := hears(t, events, outcome, w)
 	var got []string
 	for _, c := range found {
-		got = append(got, fmt.Sprintf("%v %s, %v reached", c.did.n(), strings.TrimSpace(c.kind+" "+c.value), c.did.reached))
+		one := fmt.Sprintf("%v %s, %v reached", c.did.n(), strings.TrimSpace(c.kind+" "+c.value), c.did.reached)
+		if c.people != c.did.n() {
+			one += fmt.Sprintf(", by %v people", c.people)
+		}
+		got = append(got, one)
 	}
 	if !slices.IsSortedFunc(found, func(a, b candidate) int {
 		if a.isEvent() != b.isEvent() {
@@ -141,6 +136,21 @@ func readThings(t *testing.T, crews []crew, outcome []stored, w window) []candid
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Errorf("found %q, want %q", got, want)
+	}
+	return found
+}
+
+// hears is what a search hears of in these events.
+func hears(t *testing.T, events []testutil.Event, outcome []stored, w window) []candidate {
+	t.Helper()
+	ch := newClickHouse(t)
+	q, err := ask(project(t, ch, events), outcome, w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, err := reads(insights.NewExecutor(ch)).candidates(t.Context(), q)
+	if err != nil {
+		t.Fatal(err)
 	}
 	return found
 }
@@ -176,7 +186,7 @@ func TestWhatVisitorsDid(t *testing.T) {
 		{"in two visits each", 6, func(who string, came time.Time) []testutil.Event {
 			next := came.Add(3 * day)
 			return []testutil.Event{sees(who, came, "/"), acts(who, minute(came, 1), "note_saved"), sees(who, next, "/"), acts(who, minute(next, 1), "note_saved")}
-		}, []string{`12 note_saved, 0 reached`}},
+		}, []string{`12 note_saved, 0 reached, by 6 people`}},
 		{"a page, with a slash at its end or without", 12, func(who string, came time.Time) []testutil.Event {
 			path := "/pricing"
 			if came.Minute()%2 == 0 {
@@ -225,6 +235,31 @@ func TestWhatVisitorsDid(t *testing.T) {
 			return after(event("video_started"))("cookieless-"+who, came)
 		}, []string{`12 video_started, 0 reached`}},
 	}, about(does("signup"), does("nothing")), window{at(5, 0, 0), at(20, 0, 0)})
+}
+
+// Events, pages and buttons have their own places. Else 200 kinds of events would leave none for the pages and the buttons, though a
+// search tries hardly any of those kinds.
+func TestASearchHearsOfAllThree(t *testing.T) {
+	var events []testutil.Event
+	for i := range fewestKnown {
+		who, came := fmt.Sprint("v", i), at(10, 9, i)
+		events = append(events, sees(who, came, "/"))
+		for j := range mostKnown + 1 {
+			then := came.Add(time.Duration(j+1) * time.Second)
+			events = append(events, acts(who, then, fmt.Sprint("step_", j)), sees(who, then, fmt.Sprint("/page/", j)), presses(who, then, fmt.Sprint("Go to ", j)))
+		}
+	}
+	got := map[string]int{}
+	for _, c := range hears(t, events, about(does("signup"), does("nothing")), window{at(5, 0, 0), at(20, 0, 0)}) {
+		if c.isEvent() {
+			got["event"]++
+		} else {
+			got[c.kind]++
+		}
+	}
+	if want := map[string]int{"event": mostKnown, "page_view": mostKnown, "click": mostKnown}; !maps.Equal(got, want) {
+		t.Errorf("a search hears of %v, want %v", got, want)
+	}
 }
 
 // For coming back, what counts is what new people did in their first 24 hours.
@@ -354,9 +389,9 @@ func rank(t thing) int {
 	return 1
 }
 
-// did is a thing that the arrivals from the ith to before the nth did, the last of them on April 20.
+// did is a thing that the arrivals from the ith to before the nth did, each of them somebody else, and the last of them on April 20.
 func did(kind, value string, i, n int) candidate {
-	return candidate{thing: named(kind, value), did: side{not: float64(n - i)}, last: at(51, 9, 0), some: hashes(i, n, true)}
+	return candidate{thing: named(kind, value), did: side{not: float64(n - i)}, people: float64(n - i), last: at(51, 9, 0), some: hashes(i, n, true)}
 }
 
 // pages are n of them, each opened by 400 others, the first by the most.
@@ -377,7 +412,7 @@ func paths(n int) (out []string) {
 // tries is what a search tries of what it found.
 func tries(found []candidate, who counted, since time.Time, outcome *ideasv1.Outcome, own []stored, tried []thing) []candidate {
 	possible, theirs := could(found, who, since, outcome, own)
-	return choose(possible, theirs, tried)
+	return choose(possible, theirs, tried, fewestTry)
 }
 
 func TestWhatASearchTries(t *testing.T) {
@@ -385,6 +420,7 @@ func TestWhatASearchTries(t *testing.T) {
 	since := at(30, 0, 0)
 	own := func(events ...*commonv1.EventFilter) []stored { return about(nil, events...) }
 	until := func(c candidate, last time.Time) candidate { c.last = last; return c }
+	by := func(c candidate, people float64) candidate { c.people = people; return c }
 	reaching := func(c candidate, reached float64) candidate {
 		c.did = side{reached: reached, not: c.did.n() - reached}
 		return c
@@ -402,6 +438,11 @@ func TestWhatASearchTries(t *testing.T) {
 			name:  "what a hundred did or more",
 			found: []candidate{did("a", "", 0, 100), did("b", "", 200, 299)},
 			want:  []string{"a"},
+		},
+		{
+			name:  "what a hundred people did, and not what somebody on the team does every day",
+			found: []candidate{by(did("page_view", "/orders", 0, 365), 1), by(did("a", "", 400, 765), 99), by(did("b", "", 800, 1165), 100)},
+			want:  []string{"b"},
 		},
 		{
 			name:  "what at most 8 in 10 did",
@@ -500,6 +541,20 @@ func TestWhatASearchTries(t *testing.T) {
 		if !slices.Equal(got, c.want) {
 			t.Errorf("%s: a search tries %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+// Without a minimum it is what a search will try once more people have come: what few did as well, and still no other name for an
+// idea of the project's, and no more than there is room for.
+func TestWhatASearchWillTry(t *testing.T) {
+	found := append(pages(mostTried, 1000), did("rare", "", 0, 10), did("joined", "", 100, 120), did("click", "Join", 100, 120))
+	possible, theirs := could(found, counted{came: side{not: 1e6}}, at(30, 0, 0), comesBack(), about(nil, does("joined")))
+	var got []string
+	for _, one := range choose(possible, theirs, nil, 0) {
+		got = append(got, strings.TrimSpace(one.kind+" "+one.value))
+	}
+	if want := append(paths(mostTried-1), "rare"); !slices.Equal(got, want) {
+		t.Errorf("a search will try %q, want %q", got, want)
 	}
 }
 

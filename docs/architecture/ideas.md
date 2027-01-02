@@ -321,9 +321,12 @@ Few teams write an idea down. So once a week pug tries what people did anyway, i
 back and one for each of the project's goals (`search.go`). What it tries is tested like any idea, and
 `ListSearches` returns all of it: what holds up, what doesn't, and what pug can't say yet.
 
-**What it tries** (`candidates.go`) is the events of a kind, the pages and the buttons that 100 arrivals
-or more did within a year and at most 8 in 10, if somebody still did in the last 30 days that count. An
-app's screens aren't among them, as with the suggestions for goals. It leaves out:
+**What it tries** (`candidates.go`) is the events of a kind, the pages and the buttons that 100 people or
+more did within a year, in at most 8 in 10 arrivals, if somebody still did in the last 30 days that count.
+People are counted for this, since an arrival is a person's day when the outcome is an event: a page that
+somebody on the team opens every day would soon have 100 of those. A visitor without cookies is somebody
+else each day here too. An app's screens aren't among them, as with the suggestions for goals. It leaves
+out:
 
 - **What nobody can be asked to do** (`askable`, `unasked`). That is what isn't told of somebody's day
   either, such as signing in, a cookie banner's buttons, and a push or anything else that came while they
@@ -346,11 +349,12 @@ something that means nothing then held up at some time in fewer than 3 of 100 pr
 didn't keep to that.
 
 **When nothing has an answer yet**, a search says how many people it takes until the first of these things
-has one, and when that many will have come (`estimate.go`). A thing that half of all people do has its
-answer first, and then only how many reach the outcome counts. Most ranges come out wider than these
-numbers alone make them, by a factor that was measured: 9 in 10 of the first answers come by the day that
-was named. The price is that it names none in about half of the projects that do get an answer within
-a year.
+has one, and when that many will have come (`estimate.go`). It goes by what it will try then, so also by
+what fewer than 100 people have done so far, and names no number before 100 will have. A thing that half of
+all people do has its answer first, and then only how many reach the outcome counts. Most ranges come out
+wider than these numbers alone make them, by a factor that was measured: 9 in 10 of the first answers come
+by the day that was named. The price is that it names none in about half of the projects that do get an
+answer within a year.
 
 **What it is good for otherwise.** What doesn't hold up for one outcome can still be needed for another, so
 every idea and every find says two more things (`finds.go`):
@@ -413,6 +417,6 @@ An idea's filter can name a person, as a goal's can, and data-subject erasure do
 (`erasure.md`, "What erasure leaves"). Since what an idea says can't change, somebody on the team has to
 delete it.
 
-What pug tried by itself has the path of a page or the text of a button that 100 visitors or more had,
+What pug tried by itself has the path of a page or the text of a button that 100 people or more had,
 and none with an email address in it. Its outcome is a goal's, whose filter can name a person. Once
 somebody has deleted or changed that goal, the next run of the job takes out everything that was tried for it.

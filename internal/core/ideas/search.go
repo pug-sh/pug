@@ -54,7 +54,7 @@ func (s *Service) search(ctx context.Context, projectID string, outcome *ideasv1
 		return err
 	}
 	possible, theirs := could(found, who, p.year.until.Add(-lately), outcome, before.own)
-	trials, finds, err := before.try(choose(possible, theirs, before.tried), now)
+	trials, finds, err := before.try(choose(possible, theirs, before.tried, fewestTry), now)
 	if err != nil {
 		return broken(ctx, err)
 	}
@@ -77,7 +77,7 @@ func (s *Service) search(ctx context.Context, projectID string, outcome *ideasv1
 		result.SetCountingStartTime(timestamppb.New(p.counting))
 	}
 	if !hasAnswer {
-		needed := firstAnswer(who.came, possible, comesBack)
+		needed := firstAnswer(who.came, choose(possible, theirs, before.tried, 0), comesBack) // what it will try once more have come
 		if at := p.year.pace(who).when(needed, comesBack); needed > who.came.n() && !at.IsZero() {
 			result.SetNeededArrivalCount(roundUp(needed))
 			result.SetExpectedTime(timestamppb.New(at))

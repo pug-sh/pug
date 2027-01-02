@@ -153,9 +153,9 @@ export message GetResponse {
 }
 
 // Search is what pug tried by itself for an outcome, once a week: the events of a kind, the pages and the buttons that 100
-// arrivals or more did within a year and at most 8 in 10, if somebody still did in the last 30 days that count. It tries nothing
-// that people can't be asked to do: what a site or an app sends by itself, signing in, a dialog's or a cookie banner's buttons,
-// and what went wrong or was undone.
+// people or more did within a year, in at most 8 in 10 arrivals, if somebody still did in the last 30 days that count. It tries
+// nothing that people can't be asked to do: what a site or an app sends by itself, signing in, a dialog's or a cookie banner's
+// buttons, and what went wrong or was undone.
 export message Search {
   Outcome outcome = 1;
   // The project's goal with this outcome's event. Empty when it is coming back.

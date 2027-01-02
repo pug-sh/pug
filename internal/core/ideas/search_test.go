@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"google.golang.org/protobuf/proto"
 
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	ideasv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/ideas/v1"
 	"github.com/pug-sh/pug/internal/testutil"
 )
@@ -80,8 +82,8 @@ func TestASearch(t *testing.T) {
 	}
 }
 
-// comers are n people who come one an hour. Each does one thing, or nothing, and one in so many reaches the outcome, or nobody when that
-// is 0.
+// comers are n people who come one an hour. Each does the same, which is nothing or a few kinds of events with spaces between them,
+// and one in so many reaches the outcome, or nobody when that is 0.
 type comers struct {
 	n           int
 	first       time.Time
@@ -98,6 +100,7 @@ func TestASearchWithoutAnAnswer(t *testing.T) {
 	for _, c := range []struct {
 		name       string
 		outcome    *ideasv1.Outcome
+		own        *commonv1.EventFilter // what the project has as an idea about it
 		came       []comers
 		arrivals   int64
 		cookieless int64 // people without cookies who came as well
@@ -108,6 +111,12 @@ func TestASearchWithoutAnAnswer(t *testing.T) {
 		{
 			name: "a goal", outcome: reaches(does("signup")), came: halves(at(286, 5, 0)), arrivals: 180,
 			needed: 1300, expected: at(313, 12, 12), // 1296 of them
+		},
+		{
+			// Those who search also look something up, so that is only another name for what has its own test.
+			name: "a goal, and most do what the project has as an idea", outcome: reaches(does("signup")), own: does("looked_up"),
+			came:     []comers{{90, at(286, 5, 0), "", "search looked_up", 0}, {90, at(286, 5, 0), "", "", 1}, {30, at(286, 5, 0), "", "film_watched", 0}},
+			arrivals: 210, needed: 3600, expected: at(349, 21, 48), // 3528 of them, as one in seven watches the film
 		},
 		{
 			name: "coming back", outcome: comesBack(), came: append(halves(at(272, 5, 0)), settled), arrivals: 180, cookieless: 2,
@@ -129,8 +138,8 @@ func TestASearchWithoutAnAnswer(t *testing.T) {
 				for j := range g.n {
 					who, came := fmt.Sprint(i, " ", j), g.first.Add(time.Duration(j)*time.Hour)
 					events = append(events, with(sees(who, came, "/"), "$os", g.system))
-					if g.did != "" {
-						events = append(events, acts(who, came.Add(time.Minute), g.did))
+					for _, kind := range strings.Fields(g.did) {
+						events = append(events, acts(who, came.Add(time.Minute), kind))
 					}
 					if g.oneIn > 0 && j%g.oneIn == 0 {
 						events = append(events, acts(who, came.Add(2*time.Minute), "signup"), sees(who, came.Add(8*day), "/"))
@@ -142,6 +151,9 @@ func TestASearchWithoutAnAnswer(t *testing.T) {
 			}
 			l := newLab(t, events...)
 			l.goal(t, "Sign up", "signup")
+			if c.own != nil {
+				l.create(t, c.own, c.outcome)
+			}
 			l.searches(t, lastNight, c.outcome)
 			s := l.searched(t, c.outcome)
 			for _, f := range s.GetFinds() {
