@@ -121,13 +121,13 @@ update idea_tries
 set end_time = @end_time
 where project_id = @project_id and outcome_key = @outcome_key and idea_id <> @idea_id and end_time is null;
 
--- name: StartTry :exec
+-- name: CreateTry :exec
 -- Nothing changes while one runs, which is this idea's then: somebody else has just begun it.
 insert into idea_tries (id, project_id, idea_id, outcome_key, state, start_time, look_time)
 values (@id, @project_id, @idea_id, @outcome_key, @state, @start_time, @start_time)
 on conflict (project_id, outcome_key) where end_time is null do nothing;
 
--- name: StopTry :exec
+-- name: EndTry :exec
 update idea_tries
 set end_time = @end_time
 where project_id = @project_id and idea_id = @idea_id and end_time is null;

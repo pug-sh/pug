@@ -155,22 +155,29 @@ func TestAFindBecomesTheProjects(t *testing.T) {
 	}
 }
 
+// come are n visitors who do one thing each. So many in 100 of them sign up.
+func come(name string, n int, first time.Time, every time.Duration, kind string, often int) (out []testutil.Event) {
+	for i := range n {
+		who, came := fmt.Sprint(name, i), first.Add(time.Duration(i)*every)
+		out = append(out, sees(who, came, "/"), acts(who, came.Add(time.Minute), kind))
+		if i*7%100 < often {
+			out = append(out, acts(who, came.Add(5*time.Minute), "signup"))
+		}
+	}
+	return out
+}
+
+// inTurns are visitors who come for 75 days from one on. Every other one invites a friend, and of those so many more sign up that it
+// is enough for an idea's first test, and not for a later one.
+func inTurns(from int) []testutil.Event {
+	return append(come("a", 300, at(from, 2, 0), 6*time.Hour, "invite_sent", 40), come("b", 300, at(from, 5, 0), 6*time.Hour, "search", 30)...)
+}
+
 // What pug tries has the wider range from its first search on, and keeps it when somebody takes it up. Else what pug can't say yet
 // could hold up the next night, with nothing new. Nor does that range get any wider with what pug tries later.
 func TestAFindKeepsItsRange(t *testing.T) {
 	signup := reaches(does("signup"))
-	come := func(name string, n int, first time.Time, every time.Duration, kind string, often int) (out []testutil.Event) {
-		for i := range n {
-			who, came := fmt.Sprint(name, i), first.Add(time.Duration(i)*every)
-			out = append(out, sees(who, came, "/"), acts(who, came.Add(time.Minute), kind))
-			if i*7%100 < often {
-				out = append(out, acts(who, came.Add(5*time.Minute), "signup"))
-			}
-		}
-		return out
-	}
-	// A lead that is enough for an idea's first test, and not for a later one.
-	events := append(come("a", 300, at(205, 2, 0), 6*time.Hour, "invite_sent", 40), come("b", 300, at(205, 5, 0), 6*time.Hour, "search", 30)...)
+	events := inTurns(205)
 	l := newLab(t, events...)
 	insert(t, l.ch, l.other, events)
 	own := l.createIn(t, l.other, does("invite_sent"), signup)

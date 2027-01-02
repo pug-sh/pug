@@ -61,6 +61,34 @@ func (q *Queries) CreateIdea(ctx context.Context, arg CreateIdeaParams) (Idea, e
 	return i, err
 }
 
+const createTry = `-- name: CreateTry :exec
+insert into idea_tries (id, project_id, idea_id, outcome_key, state, start_time, look_time)
+values ($1, $2, $3, $4, $5, $6, $6)
+on conflict (project_id, outcome_key) where end_time is null do nothing
+`
+
+type CreateTryParams struct {
+	ID         string
+	ProjectID  string
+	IdeaID     string
+	OutcomeKey []byte
+	State      []byte
+	StartTime  pgtype.Timestamptz
+}
+
+// Nothing changes while one runs, which is this idea's then: somebody else has just begun it.
+func (q *Queries) CreateTry(ctx context.Context, arg CreateTryParams) error {
+	_, err := q.db.Exec(ctx, createTry,
+		arg.ID,
+		arg.ProjectID,
+		arg.IdeaID,
+		arg.OutcomeKey,
+		arg.State,
+		arg.StartTime,
+	)
+	return err
+}
+
 const deleteIdea = `-- name: DeleteIdea :execrows
 with tried as (
   update idea_tries
@@ -108,6 +136,23 @@ func (q *Queries) EndOtherTry(ctx context.Context, arg EndOtherTryParams) error 
 		arg.OutcomeKey,
 		arg.IdeaID,
 	)
+	return err
+}
+
+const endTry = `-- name: EndTry :exec
+update idea_tries
+set end_time = $1
+where project_id = $2 and idea_id = $3 and end_time is null
+`
+
+type EndTryParams struct {
+	EndTime   pgtype.Timestamptz
+	ProjectID string
+	IdeaID    string
+}
+
+func (q *Queries) EndTry(ctx context.Context, arg EndTryParams) error {
+	_, err := q.db.Exec(ctx, endTry, arg.EndTime, arg.ProjectID, arg.IdeaID)
 	return err
 }
 
@@ -508,50 +553,5 @@ type SaveTryParams struct {
 // What a night says of a try. One that has ended meanwhile, or that another run has looked at, stays as it is.
 func (q *Queries) SaveTry(ctx context.Context, arg SaveTryParams) error {
 	_, err := q.db.Exec(ctx, saveTry, arg.State, arg.ID, arg.LookTime)
-	return err
-}
-
-const startTry = `-- name: StartTry :exec
-insert into idea_tries (id, project_id, idea_id, outcome_key, state, start_time, look_time)
-values ($1, $2, $3, $4, $5, $6, $6)
-on conflict (project_id, outcome_key) where end_time is null do nothing
-`
-
-type StartTryParams struct {
-	ID         string
-	ProjectID  string
-	IdeaID     string
-	OutcomeKey []byte
-	State      []byte
-	StartTime  pgtype.Timestamptz
-}
-
-// Nothing changes while one runs, which is this idea's then: somebody else has just begun it.
-func (q *Queries) StartTry(ctx context.Context, arg StartTryParams) error {
-	_, err := q.db.Exec(ctx, startTry,
-		arg.ID,
-		arg.ProjectID,
-		arg.IdeaID,
-		arg.OutcomeKey,
-		arg.State,
-		arg.StartTime,
-	)
-	return err
-}
-
-const stopTry = `-- name: StopTry :exec
-update idea_tries
-set end_time = $1
-where project_id = $2 and idea_id = $3 and end_time is null
-`
-
-type StopTryParams struct {
-	EndTime   pgtype.Timestamptz
-	ProjectID string
-	IdeaID    string
-}
-
-func (q *Queries) StopTry(ctx context.Context, arg StopTryParams) error {
-	_, err := q.db.Exec(ctx, stopTry, arg.EndTime, arg.ProjectID, arg.IdeaID)
 	return err
 }

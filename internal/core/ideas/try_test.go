@@ -21,18 +21,23 @@ import (
 // pressed is when the tries of the tests without a database begin.
 var pressed = at(100, 12, 0)
 
-// said is a try after the night so many days after it began, on which those who came since have this verdict. more is whether
-// clearly more of them did it than before.
+// showing is the night so many days after a try began, when those who came since have this verdict. Of 100 a day so many did it, and
+// ten before.
+func showing(nights int, v ideasv1.Verdict, did float64) night {
+	days, sources := turnouts(daily("Direct", 28, 100, 10), daily("Direct", 7, 100, did))
+	return night{
+		start: pressed, now: at(100+nights, 3, 30), from: at(72, 0, 0), until: at(100+nights, 0, 0), seen: at(100+nights, 0, 0),
+		days: days, sources: sources, says: finding{verdict: v, comparison: ideasv1.Comparison_builder{DidCount: proto.Int64(40)}.Build()},
+	}
+}
+
+// said is a try after that night. more is whether clearly more people do it than before.
 func said(was *ideasv1.Try, nights int, v ideasv1.Verdict, more bool) *ideasv1.Try {
 	did := 10.0
 	if more {
 		did = 15
 	}
-	days, sources := turnouts(daily("Direct", 28, 100, 10), daily("Direct", 7, 100, did))
-	return night{
-		start: pressed, now: at(100+nights, 3, 30), from: at(72, 0, 0), until: at(100+nights, 0, 0), seen: at(100+nights, 0, 0),
-		days: days, sources: sources, says: finding{verdict: v, comparison: ideasv1.Comparison_builder{DidCount: proto.Int64(40)}.Build()},
-	}.after(was)
+	return showing(nights, v, did).after(was)
 }
 
 // It works as soon as pug can say so. Everything else that ends a try has to be so for two weeks.
@@ -148,6 +153,21 @@ func TestMoreDoItAfterAWeek(t *testing.T) {
 	}
 }
 
+// Once more people do it, that stays so until no more of them do than before, or it would come and go with a few people.
+func TestMoreDoItUntilTheyDoNot(t *testing.T) {
+	const tooFew = ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE
+	yes, no := said(nil, 8, tooFew, true), said(nil, 8, tooFew, false)
+	for _, c := range []struct {
+		was  *ideasv1.Try
+		did  float64
+		want bool
+	}{{yes, 11, true}, {yes, 10, false}, {no, 11, false}} {
+		if got := showing(9, tooFew, c.did).after(c.was).GetMoreDoIt(); got != c.want {
+			t.Errorf("with %v of 100 after a night with more_do_it = %t pug says %t, want %t", c.did, c.was.GetMoreDoIt(), got, c.want)
+		}
+	}
+}
+
 // How many it takes for an answer, and when they will have done it.
 func TestWhatATryTakes(t *testing.T) {
 	// Half of everybody reached the outcome, and there are many of them. Then 130 have to do it for coming back until half of the
@@ -173,6 +193,7 @@ func TestWhatATryTakes(t *testing.T) {
 	check("coming back", back, 130, at(100, 12, 0).Add(130*day/4+14*day))
 	check("a goal", begins(false, half).first(), 62, at(100, 12, 0).Add(62*day/4))
 	check("when nearly nobody reached it", begins(true, pace{came: side{9, 9991}, rates: side{all, all}}).first(), 0, time.Time{})
+	check("when nine of 100 reached it", begins(true, pace{came: side{9, 91}, rates: side{all, all}}).first(), 0, time.Time{})
 
 	// 130 of these would take over a year, so there is no day.
 	slow := begins(true, half)
@@ -206,6 +227,11 @@ func TestWhatATryTakes(t *testing.T) {
 	}
 	check("once enough did it", later(80, true, alike(40)).after(back), 250, in(170, perDay))
 	check("when an answer was likely by now", later(300, true, alike(150)).after(back), 480, in(180, perDay))
+	// Another 110 take half a year at the pace of so long a try, and its year is over in three weeks.
+	late := later(20, false)
+	late.start = at(127, 0, 0).Add(-345 * day)
+	late.from = late.start.Add(-beforeTry)
+	check("when they come after the try's year", late.after(back), 130, time.Time{})
 	// A night on which too few had reached the outcome to say anything doesn't keep pug from it later.
 	check("once enough reached it", later(20, false).after(&ideasv1.Try{}), 130, in(110, perDay))
 	// Nine of ten do it now. The weeks before say nothing any more about how fast they come.
@@ -675,6 +701,24 @@ func TestATryNightByNight(t *testing.T) {
 	}
 }
 
+// Pug looks at a try night after night, so a try has the range of an idea's later tests from its first night on. Else luck would end
+// more of them.
+func TestATryHasTheWiderRange(t *testing.T) {
+	signup := reaches(does("signup"))
+	events := inTurns(205)
+	l := newLab(t, events...)
+	insert(t, l.ch, l.other, events)
+	own := l.createIn(t, l.other, does("invite_sent"), signup)
+	if got, err := l.Test(t.Context(), l.other, "", own.GetId(), lastNight); err != nil || got.GetTest().GetVerdict() != ideasv1.Verdict_VERDICT_HOLDS_UP {
+		t.Fatalf("an idea's first test says %v, %v, want that it holds up, or the width decides nothing here", got.GetTest(), err)
+	}
+	idea := l.create(t, does("invite_sent"), signup)
+	l.start(t, idea, at(204, 12, 0)) // before the first of them came
+	if got := l.tonight(t, idea, lastNight); got.GetVerdict() != ideasv1.Verdict_VERDICT_NEEDS_MORE_PEOPLE {
+		t.Errorf("a try with the same people says %v, want that it needs more", got)
+	}
+}
+
 // Who came before the press on its day belongs neither to the time before it nor to the time since.
 func TestWhoCameOnTheDayItBegan(t *testing.T) {
 	l := newLab(t, append(visitors("v", 492, at(126, 2, 0)), brought(at(290, 1, 0), at(291, 0, 0), 9, 2)...)...)
@@ -897,12 +941,19 @@ func TestTryPassLooksOnlyAtWhatIsOpen(t *testing.T) {
 		"it has a result":         `update idea_tries set state = state || '{"result": "TRY_RESULT_WORKS"}' where idea_id = $1`,
 		"its project was deleted": "update projects set deletion_time = now() where id = (select project_id from ideas where id = $1)",
 		"its outcome is unknown":  `update ideas set outcome = '{"thirdWeekReturn": {}}' where id = $1`,
+		// An older server doesn't know of tries, and leaves this one running.
+		"an older server deleted its idea": "update ideas set delete_time = now(), event = null, outcome = null where id = $1",
 	} {
 		t.Run(name, func(t *testing.T) {
 			l, first, _ := twoTries(t)
 			l.exec(t, sql, first.GetId())
 			if got, want := l.tryTurns(t, lastNight), []string{l.other}; !slices.Equal(got, want) {
 				t.Errorf("the turns were %q, want %q", got, want)
+			}
+			// Nor does the job fail when there is no other.
+			l.exec(t, "delete from idea_tries where idea_id <> $1", first.GetId())
+			if got := l.tryTurns(t, lastNight.Add(day)); len(got) != 0 {
+				t.Errorf("alone it had the turns %q, want none", got)
 			}
 		})
 	}

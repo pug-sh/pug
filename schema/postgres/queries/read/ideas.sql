@@ -73,9 +73,9 @@ order by start_time desc, id desc;
 
 -- name: ListOpenTries :many
 -- The tries of live projects that run and have no result yet, each with its idea and its project's time zone, the longest unseen
--- first.
+-- first. An older server that deletes an idea doesn't know of its try, and leaves it running.
 select sqlc.embed(t), sqlc.embed(i), p.reporting_timezone from idea_tries t
 join ideas i on i.id = t.idea_id
 join projects p on p.id = t.project_id
-where t.end_time is null and t.state->'result' is null and p.deletion_time is null
+where t.end_time is null and t.state->'result' is null and i.delete_time is null and p.deletion_time is null
 order by t.look_time, t.id;

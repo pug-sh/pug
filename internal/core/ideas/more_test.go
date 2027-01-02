@@ -1,6 +1,9 @@
 package ideas
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 // daily are so many days on which as many people came each, from one source, and so many of them did something, in turns.
 func daily(source string, days int, came float64, did ...float64) []showed {
@@ -69,13 +72,18 @@ func TestWhetherMoreDoIt(t *testing.T) {
 		{name: "days that were as uneven before", before: daily("Direct", 28, 100, 2, 18), since: daily("Direct", 7, 100, 18, 12)},
 		{name: "one day that is out of the ordinary", before: before, since: daily("Direct", 7, 100, 10, 10, 10, 10, 10, 10, 60)},
 		{
-			name:   "mostly people from where hardly anybody came before",
+			name:   "mostly people from where only four came before",
 			before: append(daily("Direct", 28, 100, 10), daily("Email", 1, 4, 0)...),
-			since:  append(daily("Direct", 7, 100, 15), daily("Email", 7, 110, 50)...),
+			since:  append(daily("Direct", 7, 100, 15), daily("Email", 7, 110, 99)...),
 		},
 		{
-			name: "some from where nobody came before", before: before,
-			since: append(daily("Direct", 7, 100, 15), daily("Email", 7, 90, 0)...), want: true,
+			name:   "mostly people from where five came before",
+			before: append(daily("Direct", 28, 100, 10), daily("Email", 1, 5, 0)...),
+			since:  append(daily("Direct", 7, 100, 15), daily("Email", 7, 110, 99)...), want: true,
+		},
+		{
+			name: "half of them from where nobody came before", before: before,
+			since: append(daily("Direct", 7, 100, 15), daily("Email", 7, 100, 0)...), want: true,
 		},
 		{name: "once it was so, a little is enough", before: before, since: daily("Direct", 28, 100, 11), was: true, want: true},
 		{name: "until no more do it than before", before: before, since: daily("Direct", 28, 100, 10), was: true},
@@ -84,6 +92,31 @@ func TestWhetherMoreDoIt(t *testing.T) {
 		days, sources := turnouts(c.before, c.since)
 		if got := moreDoIt(days, sources, c.was); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// Only days on which somebody came say anything, and two of them say too little.
+func TestHowUnevenDaysAre(t *testing.T) {
+	day := func(did float64) headcount { return headcount{100, did} }
+	nobody := headcount{}
+	for _, c := range []struct {
+		name string
+		days []headcount
+		want float64
+	}{
+		{"no day", nil, 1},
+		{"days alike", []headcount{day(20), day(20), day(20)}, 1},
+		{"days as far apart as chance puts them, or less", []headcount{day(18), day(20), day(22)}, 1},
+		{"one day that stands out", []headcount{day(10), day(10), day(40)}, 18.75},
+		{"and a day on which nobody came", []headcount{day(10), nobody, day(10), day(40)}, 18.75},
+		{"two days", []headcount{day(10), day(40)}, 1},
+		{"two days and one on which nobody came", []headcount{day(10), nobody, day(40)}, 1},
+		{"nobody did it", []headcount{day(0), day(0), day(0)}, 1},
+		{"everybody did", []headcount{day(100), day(100), day(100)}, 1},
+	} {
+		if got := unevenness(c.days); math.Abs(got-c.want) > 1e-9 {
+			t.Errorf("%s: they lie %v times as far apart, want %v", c.name, got, c.want)
 		}
 	}
 }

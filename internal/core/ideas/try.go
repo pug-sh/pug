@@ -67,7 +67,7 @@ func (s *Service) StartTry(ctx context.Context, projectID, timezone, customerID,
 			}); err != nil {
 				return err
 			}
-			return writes.StartTry(ctx, dbwrite.StartTryParams{
+			return writes.CreateTry(ctx, dbwrite.CreateTryParams{
 				ID: xid.New().String(), ProjectID: projectID, IdeaID: id, OutcomeKey: row.OutcomeKey, State: state, StartTime: postgres.NewTimestamptz(now),
 			})
 		})
@@ -107,7 +107,7 @@ func (s *Service) takeUp(ctx context.Context, tx pgx.Tx, projectID, customerID, 
 // StopTry ends the try of an idea that runs. What it said so far stays with the idea. When none runs, nothing changes. It
 // returns ErrNotFound when there is no such idea.
 func (s *Service) StopTry(ctx context.Context, projectID, id string, now time.Time) (*ideasv1.Idea, error) {
-	if err := s.writes.StopTry(ctx, dbwrite.StopTryParams{ProjectID: projectID, IdeaID: id, EndTime: postgres.NewTimestamptz(now)}); err != nil {
+	if err := s.writes.EndTry(ctx, dbwrite.EndTryParams{ProjectID: projectID, IdeaID: id, EndTime: postgres.NewTimestamptz(now)}); err != nil {
 		return nil, broken(ctx, fmt.Errorf("stop the try of idea %s: %w", id, err))
 	}
 	return s.Get(ctx, projectID, id)

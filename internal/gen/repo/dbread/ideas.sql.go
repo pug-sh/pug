@@ -370,7 +370,7 @@ const listOpenTries = `-- name: ListOpenTries :many
 select t.id, t.project_id, t.idea_id, t.outcome_key, t.state, t.start_time, t.look_time, t.end_time, i.id, i.project_id, i.display_name, i.event, i.outcome, i.event_key, i.outcome_key, i.tried_count, i.test, i.test_time, i.created_by, i.create_time, i.delete_time, i.attempt_time, i.found, i.search_time, p.reporting_timezone from idea_tries t
 join ideas i on i.id = t.idea_id
 join projects p on p.id = t.project_id
-where t.end_time is null and t.state->'result' is null and p.deletion_time is null
+where t.end_time is null and t.state->'result' is null and i.delete_time is null and p.deletion_time is null
 order by t.look_time, t.id
 `
 
@@ -381,7 +381,7 @@ type ListOpenTriesRow struct {
 }
 
 // The tries of live projects that run and have no result yet, each with its idea and its project's time zone, the longest unseen
-// first.
+// first. An older server that deletes an idea doesn't know of its try, and leaves it running.
 func (q *Queries) ListOpenTries(ctx context.Context) ([]ListOpenTriesRow, error) {
 	rows, err := q.db.Query(ctx, listOpenTries)
 	if err != nil {
