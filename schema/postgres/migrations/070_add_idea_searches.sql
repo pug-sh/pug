@@ -4,15 +4,17 @@
 -- somebody deleted, and what reads the project's ideas leaves out both. There are three kinds of rows:
 --   The project's own has no delete_time, and its event and outcome.
 --   One that pug tried has a delete_time, and its event and outcome. search_time is when a search last tried it. found says that it
---     never was the project's own. One that was, and that somebody deleted, still counts as tried for the project's next ideas.
+--     never was the project's own: it has had its delete_time from the start. Postgres works that out, since an older server that
+--     takes one over doesn't know of it. One that was the project's own, and that somebody deleted, still counts as tried for the
+--     project's next ideas.
 --   A deleted one has a delete_time, and only the keys of its event and outcome.
 alter table ideas
-  add column found boolean not null default false,
+  add column found boolean not null generated always as (coalesce(delete_time = create_time and event is not null, false)) stored,
   add column search_time timestamptz,
   drop constraint ideas_deleted,
   add constraint ideas_deleted check (
-    case when delete_time is null then event is not null and outcome is not null and not found
-    else (event is null) = (outcome is null) and display_name = '' and not (found and event is null) end);
+    case when delete_time is null then event is not null and outcome is not null
+    else (event is null) = (outcome is null) and display_name = '' end);
 -- For the list of what a search tried, or it would go through the deleted ones too.
 create index ideas_tried_idx on ideas (project_id, outcome_key) where delete_time is not null and event is not null;
 

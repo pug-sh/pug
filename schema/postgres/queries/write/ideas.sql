@@ -14,7 +14,7 @@ returning *;
 -- A deleted idea has only the keys of its event and outcome, so it gets both back from whoever wrote it again. What pug tried
 -- becomes the project's own in the same way.
 update ideas
-set delete_time = null, found = false, event = @event, outcome = @outcome, created_by = coalesce(created_by, @created_by)
+set delete_time = null, event = @event, outcome = @outcome, created_by = coalesce(created_by, @created_by)
 where project_id = @project_id and id = @id
 returning *;
 
@@ -74,14 +74,15 @@ set result = excluded.result, step_keys = excluded.step_keys, search_time = excl
 where idea_searches.search_time is not distinct from sqlc.narg('last_search_time')::timestamptz;
 
 -- name: SaveFind :exec
--- What a search found out about something that it tried. What has become the project's own idea meanwhile stays as it is.
+-- What a search found out about something that it tried. What has become the project's own idea meanwhile stays as it is, also
+-- when somebody has tested it since and then deleted it. A new one has the same create_time and delete_time, which makes it found.
 insert into ideas (
-  id, project_id, event, outcome, event_key, outcome_key, tried_count, test, test_time, create_time, delete_time, search_time, found)
+  id, project_id, event, outcome, event_key, outcome_key, tried_count, test, test_time, create_time, delete_time, search_time)
 values (
-  @id, @project_id, @event, @outcome, @event_key, @outcome_key, @tried_count, @test, @search_time, @search_time, @search_time, @search_time, true)
+  @id, @project_id, @event, @outcome, @event_key, @outcome_key, @tried_count, @test, @search_time, @search_time, @search_time, @search_time)
 on conflict (project_id, outcome_key, event_key) do update
 set event = excluded.event, outcome = excluded.outcome, test = excluded.test, test_time = excluded.test_time, search_time = excluded.search_time
-where ideas.delete_time is not null;
+where ideas.delete_time is not null and (ideas.test_time is null or ideas.test_time <= excluded.test_time);
 
 -- name: ForgetOutcomes :exec
 -- Takes out what pug tried for anything that is no outcome of the project's any more, such as a goal that somebody deleted: its

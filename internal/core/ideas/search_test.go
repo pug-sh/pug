@@ -248,6 +248,23 @@ func TestASearchBesideAnotherOne(t *testing.T) {
 	if got := kinds(l.searched(t, signup).GetFinds()); !slices.Equal(got, []string{"search"}) {
 		t.Errorf("pug tried %q, want only what nobody has as an idea", got)
 	}
+
+	// Nor does a search take a test back to an older one, when somebody tested what it tries and then deleted it.
+	tested := lastNight.Add(14*day + time.Hour)
+	meanwhile(func() {
+		searching := l.create(t, does("search"), signup)
+		if _, err := l.Test(t.Context(), l.project, "", searching.GetId(), tested); err != nil {
+			t.Fatal(err)
+		}
+		l.delete(t, searching)
+	})
+	l.searches(t, lastNight.Add(14*day), signup)
+	if got := l.searched(t, signup).GetFinds(); len(got) != 0 {
+		t.Errorf("pug tried %v, want nothing of what somebody knows more about", got)
+	}
+	if n := l.count(t, "select count(*) from ideas where event is null and test_time = $1", tested); n != 1 {
+		t.Error("the later test of what somebody deleted is gone")
+	}
 }
 
 // What the project has as an idea has its test every night, so a search reads only who came and what they did, and no more about it.

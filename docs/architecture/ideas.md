@@ -368,10 +368,14 @@ every idea and every find says two more things (`finds.go`):
 nothing takes it for one of the project's. Writing it down makes it the project's own, with its id, its
 date, its test and the number it was tried as. Deleting that leaves only its hashes, as with any idea, and
 the next search may try it again and goes on from its last test. `found` says that it was never the
-project's own, and such a row doesn't count as tried for the ideas that the team writes down.
-`idea_searches` has the last search for each outcome, and a find counts as listed while it was in that one.
-A search stores everything in one transaction, or nothing when it couldn't read something. What no search
-tried for a year is deleted, and so is everything about a goal that is gone.
+project's own, and such a row doesn't count as tried for the ideas that the team writes down. Postgres
+works that out: a find has had its `delete_time` from the start. So it stays right when an older server,
+which doesn't know of `found`, takes a find over as if somebody had deleted it. `idea_searches` has the
+last search for each outcome, and a find counts as listed while it was in that one. A search stores
+everything in one transaction, or nothing when it couldn't read something, and `ListSearches` reads at one
+moment, so what was found is never listed beside another search's counts. What no search tried for a year
+is deleted. Everything about a goal that is gone goes in the job's next run (`ForgetGoals`), also when
+nobody searches any more.
 
 **When.** The nightly job searches after its tests (`SearchPass`), for each outcome in the first run
 after the seventh midnight since its last search. An outcome without a search, such as a new goal, has

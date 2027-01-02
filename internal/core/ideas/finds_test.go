@@ -323,6 +323,50 @@ func TestSearchesTakeOneConnection(t *testing.T) {
 	}
 }
 
+// A server of the version before runs beside this one during a rollout, and alone when somebody goes back to it. What pug tried
+// looks to it like something that somebody deleted, so it takes that over, and can delete it. It knows nothing of who tried it.
+func TestAnOlderServerTakesOverAFind(t *testing.T) {
+	l := invited(t)
+	signup := reaches(does("signup"))
+	goal := l.goal(t, "Sign up", "signup")
+	l.searches(t, lastNight.Add(-7*day), signup)
+	kept, deleted := find(t, l.searched(t, signup), "invite_sent"), find(t, l.searched(t, signup), "search")
+	for _, f := range []*ideasv1.Idea{kept, deleted} { // as its RestoreIdea does
+		l.exec(t, "update ideas set delete_time = null, event = event, outcome = outcome where project_id = $1 and id = $2", l.project, f.GetId())
+	}
+	l.exec(t, `update ideas set delete_time = now(), display_name = '', event = null, outcome = null
+		where project_id = $1 and id = $2 and delete_time is null`, l.project, deleted.GetId()) // as its DeleteIdea does
+
+	next := l.create(t, does("tour_taken"), signup)
+	if got := l.count(t, "select tried_count from ideas where id = $1", next.GetId()); got != 3 {
+		t.Errorf("the project's next idea counts as its %dth, want the 3rd after those two", got)
+	}
+	// Neither what a search tidies up nor the end of the goal takes what is the project's own, or that the other one was tried.
+	l.exec(t, "update ideas set search_time = $2 where id = $1", kept.GetId(), lastNight.Add(-366*day))
+	l.searches(t, lastNight, signup)
+	if err := l.goals.Delete(t.Context(), l.project, goal, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.ForgetGoals(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	l.whole(t, kept)
+	l.whole(t, next)
+	stored := func() [2]int {
+		return [2]int{l.count(t, "select count(*) from ideas"), l.count(t, "select count(*) from ideas where delete_time is null")}
+	}
+	if got, want := stored(), [2]int{3, 2}; got != want {
+		t.Errorf("%d are stored and %d of them the project's, want %d and %d", got[0], got[1], want[0], want[1])
+	}
+	migrations := testutil.PostgresMigrations(t, &testutil.TestPostgres{PgW: l.pg})
+	if _, err := migrations.DownTo(t.Context(), 69); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := stored(), [2]int{3, 2}; got != want {
+		t.Errorf("without the searches, %d are stored and %d of them the project's, want %d and %d", got[0], got[1], want[0], want[1])
+	}
+}
+
 // The app writes down a page with and without a slash at its path's end, and somebody else perhaps only without. Two goals can
 // have the same event, and then the first one is named.
 func TestAPageHoweverItIsWritten(t *testing.T) {
